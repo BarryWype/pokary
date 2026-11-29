@@ -136,7 +136,7 @@ type DungeonMap = { locationId: string; templateId: string; seed: string; width:
 - The template is picked by seed. Each zone gets its room types from per-zone weights and quotas in `src/content/locations.ts`. The outer zone always holds at least one Camp, at most one Pedlar, and a Fight next to the start. Each wing holds one Shrine or Cache and a Camp in at least one wing.
 - Enemies come from the location's pool: Rat Cellar and Goblin Warren mobs, with group sizes from PQ's encounter pools. Elites are PQ `:elite` mobs. The mini-bosses and the gatekeeper are tier 1 bosses that aren't the location's boss (Rat King or Goblin Chief, whichever isn't drawn as the boss), scaled by `miniBossScale`.
 - Threats per room: 0 to 1 in the outer zone, 1 in the wings, 2 for the boss, at level 1 or 2. They're drawn with PQ's tier 1 threat weights from the families that tier 1 enemies carry (Beasts, Darkness, Poison, Traps).
-- The danger band compares the room's estimated enemy power with the party's power at generation time, with cut-offs in config. It's refreshed whenever the map is shown.
+- The danger band is the share of 12 seeded fights the squad wins as it stands (HP, consumables, boons), with Auto on. It's worked out whenever the map is shown.
 
 ### Exploration rules, all pure, on `RunState`
 
@@ -230,10 +230,10 @@ Each commit has `npm test`, `npm run typecheck` and `npm run lint` passing. Noth
 | Rooms per map | 16–24 (from the template) | `templates/cave.ts` |
 | Room type quotas per zone | outer: 1–2 camps, ≤1 pedlar, 1–2 traps, 1 event; wings: 1 shrine or cache each, 1 camp across them | `locations.ts` |
 | Threats per room | outer 0–1, wings 1, boss 2; levels 1–2 | `locations.ts` |
-| Danger band cut-offs | safe < 0.8 × party power ≤ risky < 1.3 × ≤ deadly | `locations.ts` |
+| Danger band | share of 12 simulated fights won: safe ≥ 90%, risky ≥ 60%, else deadly. A fresh level 1 squad rates the boss safe, so the boss may need to be tougher | `locations.ts` |
 | `miniBossScale`, gatekeeper scale | 0.7, 0.8 of a tier boss | `locations.ts` |
 | Keys for the boss door | 2 of 3 | `locations.ts` |
-| `campHeal`, `campReviveHp` | 50%, 25% | `locations.ts` |
+| `campHeal`, `campReviveHp` | 50%, 25%. The antechamber before the boss is always a camp | `locations.ts` |
 | Wipe injury | 1 run | `roster.ts` |
 | Elite and mini-boss rewards | pick 1 of 3 | `loot.ts` |
 | Starting gold, pedlar prices | 0; potion 15, lockpick 10 | `loot.ts` |

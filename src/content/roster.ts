@@ -1,5 +1,11 @@
 import type { HeroClassId } from '@/game/types';
 
+/** The classes a new player picks from, one hero of each (later: each evolves into one of three). */
+export const baseClasses: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cleric', 'thief', 'scholar'];
+
+/** A new player's squad, picked from the offer of one hero per base class. */
+export const squadSize = 3;
+
 /** The recruit roll (see taverns/roll.ts). */
 export const recruitRules = {
   roll: {
