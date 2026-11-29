@@ -85,12 +85,14 @@ Change:
 
 ## 8. Order of work (one commit each, `npm test` + `typecheck` + `lint` green)
 
+Executed order (each step committed with green `npm test` + `typecheck` + `lint`):
+
 1. Room types + generation + run rules + blind `knowledge` (logic + tests) — §3, §2 logic, D1.
+3. Remove auto firing in the engine + rework expedition tests — §6 (done before the migration so v2 can strip `auto`).
 2. Save migration v1→v2 — §7.
-3. Remove auto firing in the engine + rework expedition tests — §6.
 4. Screens: blind map, loot-only room screen, fight screen without Auto and without hint glow, plus the one-time first-fight tutorial — §2, §3, §6.
-5. Character sheet + inventory + `equipGear` — §4, §5 display.
-6. Store screen + hall wiring; remove pedlar — §1.
+5. Character sheet + inventory + `equipGear`/`equipConsumable` — §4, §5 display.
+6. Store screen + hall/squad wiring; no pedlar during runs — §1.
 
 ## 9. Decisions
 
