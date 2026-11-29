@@ -6,6 +6,7 @@ import { Button } from '@/components/Button';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
+import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { ThreatSockets } from '@/components/ThreatSockets';
 import { bossById, mobById } from '@/content/enemies';
@@ -112,6 +113,7 @@ function HeroFigure({
 export default function Fight() {
   const run = useRunRoute('fight');
   const profile = useGameStore((s) => s.profile);
+  const updateProfile = useGameStore((s) => s.updateProfile);
   const recordFight = useGameStore((s) => s.recordFight);
   const finishFight = useGameStore((s) => s.finishFight);
   const insets = useSafeAreaInsets();
@@ -132,6 +134,8 @@ export default function Fight() {
   const [flashes, setFlashes] = useState<Record<string, Flash>>({});
   const [lines, setLines] = useState<string[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
+  // The one-time tutorial on the first fight: nothing fires on its own.
+  const [tutorial, setTutorial] = useState(() => !!(profile && !profile.seenTutorial && pending));
 
   // A fight replayed to its end only needs its outcome.
   useEffect(() => {
@@ -161,10 +165,10 @@ export default function Fight() {
 
   const done = view?.done ?? true;
   useEffect(() => {
-    if (paused || picking || done) return;
+    if (paused || picking || tutorial || done) return;
     const timer = setInterval(tick, fightRules.roundMs / speed);
     return () => clearInterval(timer);
-  }, [paused, picking, done, speed, tick]);
+  }, [paused, picking, tutorial, done, speed, tick]);
 
   if (!run || !profile || !pending || !setup || !view) return null;
   const room = run.map.rooms[pending.roomId];
@@ -304,6 +308,23 @@ export default function Fight() {
         })}
         {pendingCount > 0 ? <Text style={styles.queued}>{`${pendingCount} order${pendingCount > 1 ? 's' : ''} for the next round`}</Text> : null}
       </View>
+      {tutorial ? (
+        <View style={styles.tutorial}>
+          <Panel>
+            <Text style={styles.tutorialTitle}>First fight</Text>
+            <Text style={styles.tutorialText}>
+              Nothing acts on its own: a hero’s special and consumable fire only when you tap them, at the start of the next round. Tap an enemy to focus attacks on it; drag a hero sideways to change rows.
+            </Text>
+            <Button
+              title="Got it"
+              onPress={() => {
+                setTutorial(false);
+                updateProfile((p) => ({ ...p, seenTutorial: true }));
+              }}
+            />
+          </Panel>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -340,4 +361,7 @@ const styles = StyleSheet.create({
   spent: { opacity: 0.4 },
   actionText: { color: ui.onWood, fontSize: 14, flexShrink: 1 },
   queued: { color: ui.brassLight, fontSize: 13, textAlign: 'center' },
+  tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  tutorialTitle: { fontSize: 24, color: ui.onWood, marginBottom: 8 },
+  tutorialText: { color: ui.onWood, fontSize: 16, marginBottom: 12 },
 });

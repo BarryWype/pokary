@@ -23,7 +23,7 @@ jest.mock('expo-router', () => ({
 }));
 
 const offer = startingOffer('screens');
-const profile = newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens');
+const profile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
 const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
 /** The run inside the fight room next to the way in. */
 const inFight = () => {
@@ -102,6 +102,20 @@ describe('the screens', () => {
     expect(pending).toMatchObject({ kind: 'fight', round: 2 });
     act(() => jest.advanceTimersByTime(fightRules.roundMs * (fightRules.maxRounds + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
+  });
+
+  it('shows the first-fight tutorial once: the fight waits for it, and dismissing marks it seen', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, seenTutorial: false }, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    expect(textOf(tree)).toContain('Nothing acts on its own');
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', round: 0 });
+    const gotIt = tree.root.findAllByProps({ title: 'Got it' })[0];
+    act(() => gotIt.props.onPress());
+    expect(useGameStore.getState().profile!.seenTutorial).toBe(true);
+    expect(textOf(tree)).not.toContain('Nothing acts on its own');
   });
 
   it('comes back to a lost fight paused at the round it reached', () => {
