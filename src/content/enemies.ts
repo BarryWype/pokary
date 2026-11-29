@@ -371,3 +371,6 @@ export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {
   const archetype = archetypeOf(def);
   return archetype === 'brute' ? 'Crushing blow' : archetype === 'caster' ? 'Hex' : 'Heavy blow';
 };
+
+/** Boss levers on the clock (doc section 5): enrage adds haste below half HP; the boss's allies catch its speed aura. */
+export const bossClockRules = { enrageHaste: 1.25, auraHaste: 1.15 };

@@ -114,6 +114,17 @@ describe('the screens', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroId } });
   });
 
+  it('shows the hero’s action time on the sheet', () => {
+    const heroes = profile.roster.heroes;
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    mockRouteParams = { id: heroes[1].id };
+    const tree = render(<HeroSheet />);
+    expect(textOf(tree)).toMatch(/Acts every \d+\.\d s/);
+    act(() => tree.unmount());
+  });
+
   it('steps to the next mercenary sheet, with no arrow on the last one', () => {
     const heroes = profile.roster.heroes;
     act(() => {

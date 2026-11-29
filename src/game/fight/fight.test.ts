@@ -625,6 +625,63 @@ describe('speed effects and traits on the clock', () => {
   });
 });
 
+describe('bosses on the clock', () => {
+  const bossRules = {
+    ...fightRules,
+    damageVariance: 0,
+    enemyHpScale: 1,
+    bossHpScale: 1,
+    enemyDamageScale: 1,
+    bossDamageScale: 1,
+    maxSeconds: 20,
+  };
+  const enrageBoss = () =>
+    room([{ id: 'boss', name: 'boss', hp: 2000, damage: 0, damageType: 'power', speed: 5, tags: ['humanoid'], effect: 'enrage' } as const], { isBoss: true });
+
+  it('an enraged boss (below half HP) hastes ×1.25 and acts sooner', () => {
+    // The hero (speed 6) lands 1100 at tick 40, putting the 2000 HP boss below half.
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 1100, speed: 6 }))];
+    const s = createFight(h(), enrageBoss(), 'enrage', undefined, bossRules);
+    expect(view(s).enemies[0].hasted).toBe(false);
+    const atkTicks: number[] = [];
+    // The hero's first hit (tick 28) puts the boss below half; from the next tick it hastes.
+    while (!s.done && !view(s).enemies[0].hasted) {
+      const { events } = step(s, []);
+      for (const e of events) if (e.kind === 'attack') atkTicks.push(s.tick);
+    }
+    expect(view(s).enemies[0].hasted).toBe(true);
+    while (!s.done && atkTicks.length < 3) {
+      const { events } = step(s, []);
+      for (const e of events) if (e.kind === 'attack') atkTicks.push(s.tick);
+    }
+    const gaps = atkTicks.slice(1).map((t, i) => t - atkTicks[i]);
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(gaps.every((g) => g <= 36)).toBe(true); // 4.0 s actions hasted to ~3.2 s (32 ticks)
+  });
+
+  it('a boss’s allies catch its speed aura; the boss itself does not', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 }))];
+    const bossRoom = () =>
+      room(
+        [
+          { id: 'boss', name: 'boss', hp: 1e6, damage: 0, damageType: 'power', speed: 5, tags: ['humanoid'], effect: 'enrage' } as const,
+          mob('add0', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }),
+          mob('add1', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }),
+        ],
+        { isBoss: true },
+      );
+    const s = createFight(h(), bossRoom(), 'aura', undefined, bossRules);
+    const v = view(s);
+    expect(v.enemies[0].hasted).toBe(false);
+    expect(v.enemies[1].hasted).toBe(true);
+    expect(v.enemies[2].hasted).toBe(true);
+    // The aura shortens the adds' action time.
+    expect(v.enemies[1].actionTime).toBeLessThan(v.enemies[0].actionTime);
+    const plain = createFight(h(), room([mob('add0', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]), 'aura', undefined, bossRules);
+    expect(view(plain).enemies[0].hasted).toBe(false);
+  });
+});
+
 describe('the end of a room fight', () => {
   it('is won when every enemy falls, lost when every hero does, a timeout when the clock runs out', () => {
     expect(outcome(playOut(party(), room([mob('weak', { hp: 5, damage: 0 })]), 'win').state)!.result).toBe('won');

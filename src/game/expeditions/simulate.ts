@@ -1,7 +1,7 @@
 import { affixById, type AffixEffect } from '@/content/affixes';
 import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
-import { clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
+import { bossClockRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
 import { clockFillPerTick, emptyFx, fillPerTick, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
@@ -2050,9 +2050,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             const extra = rowHaste && hero.row === 'back' ? rowHaste.multiplier : 1;
             hero.gauge = Math.min(2, hero.gauge + clockFillPerTick(fillPerTick(hero.member.speed, 'hero'), hero.fx, tick, extra));
           }
-          for (const enemy of enemies)
-            if (enemy.hp > 0 && enemy.windUp === null)
-              enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(fillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy'), enemy.fx, tick));
+          for (const enemy of enemies) {
+            if (enemy.hp <= 0 || enemy.windUp !== null) continue;
+            // An enraged boss (below half HP) hastes.
+            const bossDef = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
+            if (bossDef?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2 && !enemy.fx.haste)
+              enemy.fx = withHaste(enemy.fx, bossClockRules.enrageHaste, Number.MAX_SAFE_INTEGER);
+            enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(fillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy'), enemy.fx, tick));
+          }
           const full = [
             ...alive().map((h) => ({ side: 'hero' as const, actor: h as HeroState | EnemyState, i: heroes.indexOf(h), over: h.gauge - 1 })),
             ...enemies.filter((e) => e.hp > 0).map((e) => ({ side: 'enemy' as const, actor: e as HeroState | EnemyState, i: enemies.indexOf(e), over: e.gauge - 1 })),
@@ -2125,6 +2130,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         hero.fx = emptyFx();
         if (underwater) hero.fx = withSlow(hero.fx, fightRules.clock.underwaterSlow, Number.MAX_SAFE_INTEGER);
       }
+      // A boss's allies catch its speed aura all fight.
+      if (isBoss) for (const enemy of enemies) if (enemy.hp > 0 && enemy !== bossOf()) enemy.fx = withHaste(enemy.fx, bossClockRules.auraHaste, Number.MAX_SAFE_INTEGER);
       // On the clock every enemy commits its intent as its gauge starts.
       for (const enemy of enemies) if (enemy.hp > 0) enemy.intent = rollIntent(enemy);
       // A turned ambush: the enemies start at 0, and the effect is logged as in round mode.

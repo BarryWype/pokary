@@ -29,6 +29,7 @@ import { specials } from '@/content/specials';
 import { traitById } from '@/content/traits';
 import { slotNames } from '@/content/ui';
 import { equipFromBag, heroBag, slotFit, unequip, type BagEntry, type SheetSlot } from '@/game/equipment/bag';
+import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import type { Profile } from '@/game/profile';
 import { hasPotionSlot, heroStats } from '@/game/team/team';
@@ -101,17 +102,22 @@ function wornEntry(hero: HeroState, slot: SheetSlot): BagEntry | null {
 }
 
 /** A row of stats; against `base`, each with its change, green when better and red when worse. */
-function StatLine({ summary, base, muted }: { summary: Summary; base?: Summary; muted?: boolean }) {
+function StatLine({ summary, base, muted, heroSpeed }: { summary: Summary; base?: Summary; muted?: boolean; heroSpeed?: number }) {
   const shown = SUMMARY_LABELS.filter(([key]) => summary[key] !== 0 || (base && base[key] !== 0));
   return (
     <View style={styles.statLine}>
       {shown.map(([key, label]) => {
         const delta = base ? summary[key] - base[key] : 0;
+        // Speed also reads as action time: "+1 Spd (-0.2 s)".
+        const dSec = key === 'spd' && delta !== 0 && heroSpeed !== undefined ? actionTime(heroSpeed, 'hero') - actionTime(heroSpeed + delta, 'hero') : 0;
         return (
           <View key={key} style={styles.stat}>
             <Text style={[styles.statText, muted && styles.secondary]}>{`${label} ${summary[key]}`}</Text>
             {delta !== 0 ? (
-              <Text style={[styles.statText, { color: delta > 0 ? sheet.better : sheet.worse }]}>{delta > 0 ? `▲+${delta}` : `▼${delta}`}</Text>
+              <Text style={[styles.statText, { color: delta > 0 ? sheet.better : sheet.worse }]}>
+                {delta > 0 ? `▲+${delta}` : `▼${delta}`}
+                {dSec !== 0 ? ` (${dSec > 0 ? '-' : '+'}${Math.abs(dSec).toFixed(1)} s)` : ''}
+              </Text>
             ) : null}
           </View>
         );
@@ -321,6 +327,7 @@ export default function HeroSheet() {
                     summary={bar.summary}
                     base={selectedLook && selectedFit === null && !isConsumableSlot(drawerSlot) ? (equippedLook?.summary ?? summaryOf([])) : undefined}
                     muted={!selectedLook}
+                    heroSpeed={stats.speed}
                   />
                 ) : (
                   <Text numberOfLines={1} style={[styles.statText, styles.secondary]}>{bar.text ?? ''}</Text>
@@ -463,6 +470,7 @@ export default function HeroSheet() {
             <Text style={styles.heading}>Stats</Text>
             <Text style={styles.statsText}>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
             <Text style={styles.statsText}>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
+            <Text style={styles.statsText}>{`Acts every ${actionTime(stats.speed, 'hero').toFixed(1)} s`}</Text>
           </Panel>
 
           <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
