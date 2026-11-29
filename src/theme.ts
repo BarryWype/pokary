@@ -62,3 +62,24 @@ export const slotGrid = {
   rimBottom: '#110D0D',
   innerLine: '#1C1413',
 };
+
+/** Worn bronze, for the frames of the hero sheet (assets/images/bronze). */
+export const bronze = {
+  body: '#8A6A3F',
+  highlight: '#B58F5A',
+  shadow: '#4A3520',
+  patina: '#4F7D68',
+};
+
+/** The hero sheet's equipment card and its drawer. */
+export const sheet = {
+  divider: '#544B47',
+  xpFill: '#84755C',
+  emptyDash: '#3A3230',
+  portraitGlow: 'radial-gradient(circle closest-side, #2A201D 0%, rgba(42,32,29,0) 100%)',
+  drawerFill: 'linear-gradient(180deg, #211B1A 0%, #1A1514 100%)',
+  better: '#8FBF6A',
+  worse: '#C8604C',
+  /** Item names, by rarity. */
+  rarityText: { common: '#BDB2A5', uncommon: '#7FB35A', rare: '#6C9AD0', legendary: '#C9A24A' },
+};
