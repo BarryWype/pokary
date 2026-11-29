@@ -62,7 +62,16 @@ export const useGameStore = create<GameState>()(
         },
         updateRun: withRun,
         enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
-        openDoor: (door, how) => withRun((run, profile) => runRules.openDoor(run, profile.roster, door, how)),
+        // A lockpick is spent from the profile's stock; the run only records the door opened.
+        openDoor: (door, how) => {
+          const { run, profile } = get();
+          if (!run || !profile) return;
+          if (how === 'lockpick' && profile.lockpicks <= 0) return;
+          set({
+            run: runRules.openDoor(run, profile.roster, door, how, profile.lockpicks),
+            profile: how === 'lockpick' ? { ...profile, lockpicks: profile.lockpicks - 1 } : profile,
+          });
+        },
         recordFight: (inputs, round) => withRun((run) => runRules.recordInputs(run, inputs, round)),
         finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
         bankRun: () => {

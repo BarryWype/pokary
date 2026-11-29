@@ -1,7 +1,6 @@
 import { dungeonById } from '@/content/dungeons';
 import { mobById } from '@/content/enemies';
 import { mapRules, type LocationDef } from '@/content/locations';
-import { roomEvents } from '@/content/roomEvents';
 
 import { createRng, type Rng } from '../generation/rng';
 import type { ActiveThreat, ThreatId, ThreatLevel } from '../types';
@@ -54,21 +53,6 @@ const shuffled = <T>(rng: Rng, items: T[]) => {
   return out;
 };
 
-/** Distances from `from` over the doors, within `allowed`. */
-function distances(doors: Door[], from: string, allowed: (id: string) => boolean) {
-  const seen = new Map([[from, 0]]);
-  const queue = [from];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    for (const next of neighbours(doors, id)) {
-      if (seen.has(next) || !allowed(next)) continue;
-      seen.set(next, seen.get(id)! + 1);
-      queue.push(next);
-    }
-  }
-  return seen;
-}
-
 /** A location's map from a seed: a template, its rooms' types, enemies, threats and seeds. */
 export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const rng = createRng(`${seed}|map`);
@@ -78,36 +62,38 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const charOf = new Map(cells.map(({ cell, char }) => [roomId(cell), char]));
   const start = roomId(cells.find((c) => c.char === 'S')!.cell);
 
-  // Types: the fixed rooms first, then the outer and wing rooms.
+  // Types: the fixed rooms first, then the outer and wing rooms drawn by weight.
   const types = new Map<string, RoomType>();
+  /** The fixed fight rooms: the gatekeeper and the wing ends keep their own enemies and scale. */
+  const special = new Map<string, 'gate' | 'wingEnd'>();
   for (const [id, char] of charOf) {
     if (char === 'S') types.set(id, 'start');
-    else if (char === 'G') types.set(id, 'gatekeeper');
-    else if (char === 'D') types.set(id, 'camp');
+    else if (char === 'G') {
+      types.set(id, 'fight');
+      special.set(id, 'gate');
+    } else if (char === 'D') types.set(id, 'nothing');
     else if (char === 'X') types.set(id, 'boss');
-    else if (WING_ENDS[char]) types.set(id, 'miniBoss');
+    else if (WING_ENDS[char]) {
+      types.set(id, 'fight');
+      special.set(id, 'wingEnd');
+    }
   }
   const sideRooms = new Set(doors.filter((d) => d.lock === 'side').flatMap((d) => [d.a, d.b]).filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1));
-  for (const id of sideRooms) types.set(id, 'cache');
+  for (const id of sideRooms) types.set(id, 'loot');
+  const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
   const outer = shuffled(rng, [...charOf].filter(([id, char]) => char === 'o' && !types.has(id)).map(([id]) => id));
-  outer.forEach((id, i) => types.set(id, mapRules.outerRooms[i] ?? 'fight'));
+  for (const id of outer) types.set(id, weightOf(mapRules.outerWeights));
   // A fight right by the way in.
   const byStart = neighbours(doors, start).filter((id) => charOf.get(id) === 'o');
   if (!byStart.some((id) => types.get(id) === 'fight')) {
+    const swap = byStart.find((id) => !sideRooms.has(id)) ?? byStart[0];
     const fight = outer.find((id) => types.get(id) === 'fight');
-    if (fight) {
-      const swap = byStart[0];
-      types.set(fight, types.get(swap)!);
-      types.set(swap, 'fight');
-    }
+    if (fight && fight !== swap) types.set(fight, types.get(swap)!);
+    types.set(swap, 'fight');
   }
   for (const wing of ['a', 'b', 'c']) {
     const rooms = [...charOf].filter(([, char]) => char === wing).map(([id]) => id);
-    const end = [...charOf].find(([, char]) => char === wing.toUpperCase())![0];
-    // Nearest the entrance first: the wing's end is the farthest.
-    const fromEnd = distances(doors, end, (id) => charOf.get(id)?.toLowerCase() === wing);
-    rooms.sort((x, y) => fromEnd.get(y)! - fromEnd.get(x)!);
-    rooms.forEach((id, i) => types.set(id, i === 0 ? (rng.chance(0.5) ? 'shrine' : 'cache') : mapRules.wingExtras[rng.int(0, mapRules.wingExtras.length - 1)]));
+    for (const id of rooms) types.set(id, weightOf(mapRules.wingWeights));
   }
 
   // Enemies: the pools' fights and bosses.
@@ -118,11 +104,10 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const boss = bosses[0];
   const rival = bosses[1] ?? bosses[0];
   const weakMobs = [...new Set(fights.flatMap((e) => e.mobs.map((g) => g.mobId)))];
-  const enemiesOf = (type: RoomType): { enemies: string[]; scale: number } => {
+  const enemiesOf = (id: string, type: RoomType): { enemies: string[]; scale: number } => {
+    if (special.get(id) === 'gate') return { enemies: [rival], scale: mapRules.scales.gatekeeper };
+    if (special.get(id) === 'wingEnd') return { enemies: [rival, weakMobs[rng.int(0, weakMobs.length - 1)]], scale: mapRules.scales.miniBoss };
     if (type === 'fight') return { enemies: bandOf(), scale: 1 };
-    if (type === 'elite') return { enemies: bandOf(), scale: mapRules.scales.elite };
-    if (type === 'gatekeeper') return { enemies: [rival], scale: mapRules.scales.gatekeeper };
-    if (type === 'miniBoss') return { enemies: [rival, weakMobs[rng.int(0, weakMobs.length - 1)]], scale: mapRules.scales.miniBoss };
     if (type === 'boss') return { enemies: [boss], scale: 1 };
     return { enemies: [], scale: 1 };
   };
@@ -144,14 +129,13 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   for (const { cell: [x, y], char } of cells) {
     const id = roomId([x, y]);
     const type = types.get(id)!;
-    const { enemies, scale } = enemiesOf(type);
+    const { enemies, scale } = enemiesOf(id, type);
     const fighting = enemies.length > 0;
     const zone = ZONES[char];
     const count =
-      type === 'trap' ? 0 : type === 'boss' ? mapRules.threats.boss : type === 'gatekeeper' ? mapRules.threats.gate
+      type === 'trap' ? 0 : type === 'boss' ? mapRules.threats.boss : zone === 'gate' ? mapRules.threats.gate
         : !fighting ? 0 : zone === 'outer' ? (rng.chance(mapRules.outerThreatChance) ? 1 : 0) : mapRules.threats.wing;
     const threats: ActiveThreat[] = type === 'trap' ? [{ id: 'traps', level: levelOf(mapRules.trapLevels) }] : threatsFor(count, enemies);
-    const decoys = weakMobs.filter((m) => !enemies.includes(m));
     rooms[id] = {
       id,
       x,
@@ -163,8 +147,6 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       scale,
       threats,
       ...(WING_ENDS[char] ? { keyFor: WING_ENDS[char] } : {}),
-      ...(fighting && decoys.length > 0 ? { decoy: decoys[rng.int(0, decoys.length - 1)] } : {}),
-      ...(type === 'event' ? { eventId: roomEvents[rng.int(0, roomEvents.length - 1)].id } : {}),
     };
   }
   return { locationId: location.id, templateId: template.id, mirrored, seed, width, height, rooms, doors, start };

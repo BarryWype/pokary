@@ -6,13 +6,13 @@ import { enterRoom, startRun } from '@/game/dungeon/run';
 import { newProfile, startingOffer } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 
-import Home from './index';
-import Location from './location';
-import Fight from './run/fight';
-import RunMap from './run/map';
-import RoomChoice from './run/room';
-import RunSummary from './run/summary';
-import Squad from './squad';
+import Home from '@/app/index';
+import Location from '@/app/location';
+import Fight from '@/app/run/fight';
+import RunMap from '@/app/run/map';
+import RoomChoice from '@/app/run/room';
+import RunSummary from '@/app/run/summary';
+import Squad from '@/app/squad';
 
 const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), push: jest.fn(), back: jest.fn() };
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
@@ -116,12 +116,12 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain('round 3');
   });
 
-  it('offers a room’s choices and a finished run’s summary', () => {
+  it('shows a loot room’s finds and a finished run’s summary', () => {
     const run = fresh();
     act(() => {
-      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'event', roomId: run.map.start, eventId: 'lostLantern' } } });
+      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId: run.map.start, finds: [{ kind: 'gold', amount: 12 }] } } });
     });
-    expect(textOf(render(<RoomChoice />))).toContain('Lost lantern');
+    expect(textOf(render(<RoomChoice />))).toContain('12 gold');
     act(() => screen!.unmount());
     act(() => {
       useGameStore.setState({ run: { ...run, status: 'left', loot: { ...run.loot, gold: 12 } } });

@@ -15,6 +15,8 @@ export type Profile = {
   roster: Roster;
   /** Owned consumables not in a hero's slot, by item id. */
   consumables: Record<string, number>;
+  /** Lockpicks for side doors, bought at the store between runs. */
+  lockpicks: number;
   gold: number;
   runsPlayed: number;
   /** Heroes sitting out after a wipe, with the runs they still sit out. */
@@ -22,6 +24,8 @@ export type Profile = {
   squad: SquadSlot[];
   /** The tavern's free recruit after the first run: its offer, until one is taken. */
   freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
+  /** Whether the first-fight tutorial has been shown. */
+  seenTutorial: boolean;
   /** The seed the next run's map and the free recruit draw from. */
   seed: string;
 };
@@ -35,11 +39,13 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
   return {
     roster: { heroes: chosen.map((r) => r.hero), gear: chosen.flatMap((r) => r.gear) },
     consumables: {},
+    lockpicks: 0,
     gold: 0,
     runsPlayed: 0,
     injured: {},
     squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back', auto: true })),
     freeRecruit: null,
+    seenTutorial: false,
     seed,
   };
 }

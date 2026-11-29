@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,40 +8,26 @@ import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
-import { ThreatSockets } from '@/components/ThreatSockets';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
-import { dangerLooks, roomLooks } from '@/content/ui';
+import { roomLooks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import * as rules from '@/game/dungeon/run';
 import type { RunState } from '@/game/dungeon/types';
 import type { Profile } from '@/game/profile';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { ui } from '@/theme';
 
-/** What a lit room shows: its type, enemies, threats, danger, and the way in. */
-function RoomSheet({ run, profile, id, watch, onClose }: { run: RunState; profile: Profile; id: string; watch: number; onClose: () => void }) {
+/** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
+function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
   const enterRoom = useGameStore((s) => s.enterRoom);
   const openDoor = useGameStore((s) => s.openDoor);
-  const room = run.map.rooms[id];
-  const look = roomLooks[room.type];
-  const view = rules.preview(run, id, watch);
-  const known = rules.knowledge(run, watch)[id];
-  const danger = useMemo(() => (known === 'discovered' ? rules.danger(run, profile.roster, id) : null), [run, profile.roster, id, known]);
   const door = rules.lockedDoor(run, id);
-  const ways = door ? rules.openings(run, profile.roster, door) : null;
+  const ways = door ? rules.openings(run, profile.roster, door, profile.lockpicks) : null;
   return (
     <Panel>
-      <View style={styles.row}>
-        <IconLabel emoji={look.emoji} label={look.name} size={26} labelStyle={styles.sheetTitle} />
-        {danger ? <Text style={[styles.danger, { color: dangerLooks[danger].color }]}>{dangerLooks[danger].name}</Text> : null}
-      </View>
-      {view.enemies.length > 0 ? (
-        <Text>{`${view.exact ? 'Enemies' : 'Likely'}: ${view.enemies.map((e) => (e.count ? `${e.count} ${e.name}` : e.name)).join(', ')}`}</Text>
-      ) : null}
-      {view.threats.length > 0 ? <ThreatSockets sockets={rules.threatSockets(run, profile.roster, view.threats)} size={20} /> : null}
-      {known === 'revealed' ? <Text style={styles.muted}>Seen from afar: you can’t reach it yet.</Text> : null}
+      <Text style={styles.sheetTitle}>An unexplored room</Text>
       <View style={styles.row}>
         {rules.canEnter(run, id) ? (
           <Button
@@ -57,7 +43,7 @@ function RoomSheet({ run, profile, id, watch, onClose }: { run: RunState; profil
           ) : (
             <>
               <Button small title="Open: Cunning" disabled={!ways.cunning} onPress={() => openDoor(door, 'cunning')} />
-              <Button small title={`Lockpick (${run.lockpicks})`} disabled={!ways.lockpick} onPress={() => openDoor(door, 'lockpick')} />
+              <Button small title={`Lockpick (${profile.lockpicks})`} disabled={!ways.lockpick} onPress={() => openDoor(door, 'lockpick')} />
             </>
           )
         ) : null}
@@ -75,8 +61,7 @@ export default function RunMap() {
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
   if (!run || !profile) return null;
-  const watch = rules.watchLevel(run, profile.roster);
-  const known = rules.knowledge(run, watch);
+  const known = rules.knowledge(run);
   const cell = Math.floor((width - 32) / run.map.width);
   const members = rules.runParty(run, profile.roster);
   const swapRow = (heroId: string) =>
@@ -89,6 +74,7 @@ export default function RunMap() {
         {run.darkness > 0 ? <IconLabel emoji="🌑" label={`+${run.darkness}`} labelStyle={styles.barText} /> : null}
         <IconLabel emoji="🗝️" label={run.keys.join(' ') || '0'} labelStyle={styles.barText} />
         <IconLabel emoji="🪙" label={String(run.loot.gold)} labelStyle={styles.barText} />
+        <IconLabel emoji="🗝️" label={`×${profile.lockpicks}`} labelStyle={styles.barText} />
       </View>
       <View style={{ width: cell * run.map.width, height: cell * run.map.height, alignSelf: 'center' }}>
         {run.map.doors.map((door) => {
@@ -111,35 +97,35 @@ export default function RunMap() {
         })}
         {Object.values(run.map.rooms).map((room) => {
           const state = known[room.id];
+          // The dungeon is blind: unlit rooms and their doors are not drawn at all.
+          if (state === 'dark') return null;
           const here = run.at === room.id;
           const look = roomLooks[room.type];
           return (
             <Pressable
               key={room.id}
               accessibilityRole="button"
-              accessibilityLabel={state === 'dark' ? 'Dark room' : look.name}
-              disabled={state === 'dark' || state === 'visited'}
+              accessibilityLabel={state === 'frontier' ? 'Unexplored room' : look.name}
+              disabled={state === 'visited'}
               onPress={() => setSelected(room.id)}
               style={[
                 styles.cell,
                 { left: room.x * cell + 4, top: room.y * cell + 4, width: cell - 8, height: cell - 8 },
-                state === 'dark' && styles.dark,
                 state === 'visited' && styles.visited,
-                state === 'revealed' && styles.revealed,
-                state === 'discovered' && rules.canEnter(run, room.id) && styles.open,
+                state === 'frontier' && rules.canEnter(run, room.id) && styles.open,
                 selected === room.id && styles.selected,
                 here && styles.here,
               ]}
             >
-              {state !== 'dark' ? <GameIcon emoji={here ? '🧭' : look.emoji} size={cell * 0.45} /> : null}
+              <GameIcon emoji={state === 'frontier' ? '❓' : here ? '🧭' : look.emoji} size={cell * 0.45} />
             </Pressable>
           );
         })}
       </View>
-      {selected && known[selected] !== 'dark' && known[selected] !== 'visited' ? (
-        <RoomSheet run={run} profile={profile} id={selected} watch={watch} onClose={() => setSelected(null)} />
+      {selected && known[selected] === 'frontier' ? (
+        <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} />
       ) : (
-        <Text style={styles.hint}>Tap a lit room to see what waits there. Cleared rooms are free to walk back through.</Text>
+        <Text style={styles.hint}>Only the rooms you have walked through are lit. Tap an unexplored room to see the way in. Cleared rooms are free to walk back through.</Text>
       )}
       <Panel color={ui.woodDark}>
         {run.heroes.map((h, i) => (
@@ -155,7 +141,7 @@ export default function RunMap() {
       </Panel>
       <Button title="Leave with the loot" emoji="🚪" color={ui.ember} onPress={() => updateRun((r) => rules.leave(r))} />
       <Text style={styles.hint}>
-        {`Watch ${watch}: ${watch >= 1 ? 'exact enemies' : 'likely enemies'}${watch >= 2 ? ', and rooms one step further' : ''}. With no torch left, the Darkness threat rises by ${runRules.darknessPerRoom} for each new room.`}
+        {`With no torch left, the Darkness threat rises by ${runRules.darknessPerRoom} for each new room.`}
       </Text>
     </ScrollView>
   );
@@ -168,20 +154,17 @@ const styles = StyleSheet.create({
   barTitle: { color: ui.onWood, fontSize: 20, flex: 1 },
   barText: { color: ui.onWood },
   cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: ui.brassDim, backgroundColor: ui.parchment },
-  dark: { backgroundColor: '#111', borderColor: '#222' },
   visited: { backgroundColor: ui.parchmentShade, opacity: 0.75 },
-  revealed: { opacity: 0.45 },
   open: { borderColor: ui.brassLight, borderWidth: 3 },
   selected: { borderColor: ui.emberLight, borderWidth: 4 },
   here: { borderColor: ui.ember, borderWidth: 4 },
   door: { position: 'absolute', backgroundColor: ui.brassDim },
-  locked: { backgroundColor: colors.danger },
-  sheetTitle: { fontSize: 22 },
-  danger: { fontSize: 18, marginLeft: 'auto' },
+  locked: { backgroundColor: '#C9473A' },
+  sheetTitle: { fontSize: 22, color: ui.onWood },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroLines: { flex: 1, gap: 2 },
   heroName: { color: ui.onWood, fontSize: 16 },
   hint: { color: ui.onWoodMuted, fontSize: 14 },
-  muted: { color: colors.muted },
+  muted: { color: ui.onWoodMuted },
 });

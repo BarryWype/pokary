@@ -45,44 +45,49 @@ describe.each(caveTemplates.map((t) => [t.id, t] as const))('the %s template', (
   test('reaches every wing’s key room once the gatekeeper falls, with no key and no lock opened', () => {
     for (const map of maps) {
       const reached = reach(map, (door) => !door.lock);
-      const keys = ofType(map, 'miniBoss');
+      const keys = Object.values(map.rooms).filter((r) => r.keyFor);
       expect(keys.map((r) => r.keyFor).sort()).toEqual(['A', 'B', 'C']);
-      for (const room of keys) expect(reached.has(room.id)).toBe(true);
+      for (const room of keys) {
+        expect(room.type).toBe('fight');
+        expect(reached.has(room.id)).toBe(true);
+      }
     }
   });
 
   test('puts the gatekeeper between the outer rooms and the deep half', () => {
     for (const map of maps) {
-      const gate = ofType(map, 'gatekeeper')[0].id;
-      const reached = reach(map, () => true, (id) => id === gate);
+      const gate = Object.values(map.rooms).find((r) => r.zone === 'gate')!;
+      expect(gate.type).toBe('fight');
+      const reached = reach(map, () => true, (id) => id === gate.id);
       expect(deep(map).filter((r) => reached.has(r.id))).toEqual([]);
     }
   });
 
-  test('opens the boss room only through the boss door, and hides a cache behind a side door', () => {
+  test('opens the boss room only through the boss door, and hides loot behind a side door', () => {
     for (const map of maps) {
       const boss = ofType(map, 'boss')[0].id;
       expect(map.doors.filter((d) => d.a === boss || d.b === boss).map((d) => d.lock)).toEqual(['boss']);
       const side = map.doors.find((d) => d.lock === 'side')!;
-      expect([map.rooms[side.a].type, map.rooms[side.b].type]).toContain('cache');
+      expect([map.rooms[side.a].type, map.rooms[side.b].type]).toContain('loot');
     }
   });
 
-  test('fills the outer rooms: a fight by the way in, one camp, at most one pedlar', () => {
+  test('fills the rooms from the small set, with a fight by the way in', () => {
+    const allowed = new Set(['start', 'fight', 'loot', 'trap', 'nothing', 'boss']);
     for (const map of maps) {
-      const outer = Object.values(map.rooms).filter((r) => r.zone === 'outer');
+      for (const room of Object.values(map.rooms)) expect(allowed.has(room.type)).toBe(true);
       expect(neighbours(map.doors, map.start).some((id) => map.rooms[id].type === 'fight')).toBe(true);
-      expect(outer.filter((r) => r.type === 'camp')).toHaveLength(1);
-      expect(outer.filter((r) => r.type === 'pedlar').length).toBeLessThanOrEqual(1);
+      // The antechamber before the boss is an empty room.
+      expect(Object.values(map.rooms).find((r) => r.zone === 'antechamber')!.type).toBe('nothing');
     }
   });
 
-  test('gives every fighting room enemies and every wing room a threat', () => {
+  test('gives every fighting room enemies and every wing or gate room a threat', () => {
     for (const map of maps) {
       for (const room of Object.values(map.rooms)) {
-        const fights = ['fight', 'elite', 'miniBoss', 'gatekeeper', 'boss'].includes(room.type);
+        const fights = room.type === 'fight' || room.type === 'boss';
         expect([room.id, room.enemies.length > 0]).toEqual([room.id, fights]);
-        if (fights && room.zone.startsWith('wing')) expect(room.threats.length).toBeGreaterThan(0);
+        if (fights && (room.zone.startsWith('wing') || room.zone === 'gate')) expect(room.threats.length).toBeGreaterThan(0);
         // Beasts only where a beast stands.
         if (room.threats.some((t) => t.id === 'beasts')) expect(room.enemies.length).toBeGreaterThan(0);
       }

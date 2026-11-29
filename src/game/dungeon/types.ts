@@ -1,7 +1,6 @@
 import type { ActiveThreat, GearInstance } from '../types';
 import type { InputLog } from '../fight/fight';
 import type { Row, RunCarry } from '../expeditions/simulate';
-import type { FamilyId } from '@/content/families';
 
 /** A cell of a map: column, then row (row 0 at the top). */
 export type Cell = [x: number, y: number];
@@ -14,19 +13,7 @@ export type MapTemplate = { id: string; rows: string[]; doors: { a: Cell; b: Cel
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
 export type Wing = 'A' | 'B' | 'C';
 
-export type RoomType =
-  | 'start'
-  | 'fight'
-  | 'elite'
-  | 'miniBoss'
-  | 'gatekeeper'
-  | 'trap'
-  | 'event'
-  | 'camp'
-  | 'shrine'
-  | 'cache'
-  | 'pedlar'
-  | 'boss';
+export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss';
 
 export type Room = {
   /** "x,y". */
@@ -39,14 +26,11 @@ export type Room = {
   seed: string;
   /** Mob or boss ids, the leader first. */
   enemies: string[];
-  /** Enemy HP and damage multiplier on top of the fight rules (elites, mini-bosses). */
+  /** Enemy HP and damage multiplier on top of the fight rules (the gatekeeper, the wing ends). */
   scale: number;
   threats: ActiveThreat[];
-  /** A wing's end: its mini-boss drops this key. */
+  /** A wing's end: its fight drops this key for the boss door. */
   keyFor?: Wing;
-  /** A mob of the same pool the "likely" preview shows beside the real ones, until Watch 1. */
-  decoy?: string;
-  eventId?: string;
 };
 
 /** A door between two rooms; a locked one opens with Cunning or a lockpick (side) or with the keys (boss). */
@@ -75,18 +59,12 @@ export type RunHero = {
   potionLeft: boolean;
 };
 
-/** A shrine's boon for the rest of the run: one more tag of a family. */
-export type Boon = { kind: 'tag'; family: FamilyId };
-
 export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number> };
 
-/** A choice the run waits on: an elite's or mini-boss's rewards, a shrine's boons, an event. */
+/** A choice the run waits on: a room's fight, or a loot room's finds to look over. */
 export type Pending =
   | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; round: number }
-  | { kind: 'reward'; roomId: string; options: Reward[] }
-  | { kind: 'boon'; roomId: string; options: Boon[] }
-  | { kind: 'event'; roomId: string; eventId: string }
-  | { kind: 'pedlar'; roomId: string };
+  | { kind: 'loot'; roomId: string; finds: Reward[] };
 
 export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'consumable'; itemId: string };
 
@@ -103,10 +81,8 @@ export type RunState = {
   keys: Wing[];
   /** Side doors opened, by `doorId`. */
   opened: string[];
-  lockpicks: number;
   heroes: RunHero[];
   carry: RunCarry | null;
-  boons: Boon[];
   loot: RunLoot;
   pending: Pending | null;
   status: 'exploring' | 'won' | 'left' | 'wiped';
