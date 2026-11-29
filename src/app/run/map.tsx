@@ -169,20 +169,18 @@ export default function RunMap() {
       ) : (
         <Text style={styles.hint}>Only the rooms you have walked through are lit. Tap an unexplored room to see the way in. Cleared rooms are free to walk back through.</Text>
       )}
-      <Panel color={ui.surface}>
-        <View style={styles.party}>
-          {party.map(({ h, m }) => (
-            <PartyCell
-              key={h.heroId}
-              member={m}
-              runHero={h}
-              cellWidth={cellWidth}
-              onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
-              onMove={(dir) => reorder(h.heroId, dir)}
-            />
-          ))}
-        </View>
-      </Panel>
+      <View style={styles.party}>
+        {party.map(({ h, m }) => (
+          <PartyCell
+            key={h.heroId}
+            member={m}
+            runHero={h}
+            cellWidth={cellWidth}
+            onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
+            onMove={(dir) => reorder(h.heroId, dir)}
+          />
+        ))}
+      </View>
       <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
       <Text style={styles.hint}>
         {`With no torch left, the Darkness threat rises by ${runRules.darknessPerRoom} for each new room.`}
