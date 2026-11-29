@@ -64,7 +64,7 @@ function linesOf(events: FightEvent[], names: string[]) {
   );
 }
 
-/** A hero on the battlefield: drag them across to change rows (it costs their next attack). */
+/** A hero on the battlefield: the class icon with the special beside it, the consumable below; drag across to change rows. */
 function HeroFigure({
   hero,
   index,
@@ -72,6 +72,8 @@ function HeroFigure({
   pickable,
   onPick,
   onDragRow,
+  onPlaySpecial,
+  onPlayConsumable,
 }: {
   hero: FightView['heroes'][number];
   index: number;
@@ -79,6 +81,8 @@ function HeroFigure({
   pickable: boolean;
   onPick: () => void;
   onDragRow: (row: Row) => void;
+  onPlaySpecial: () => void;
+  onPlayConsumable: () => void;
 }) {
   const responder = useMemo(
     () =>
@@ -92,6 +96,10 @@ function HeroFigure({
     [onDragRow],
   );
   const heroClass = heroClasses[hero.classId];
+  const special = hero.special ? specials[hero.special] : null;
+  const item = hero.consumable ? itemById[hero.consumable] : null;
+  const specialSpent = !hero.specialReady || hero.out;
+  const consumableSpent = hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft);
   return (
     <Pressable
       {...responder.panHandlers}
@@ -100,11 +108,34 @@ function HeroFigure({
       style={[styles.figure, hero.out && styles.out, pickable && styles.pickable]}
       testID={`hero-${index}`}
     >
-      <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={34} />
+      <View style={styles.figureTop}>
+        <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={30} />
+        {special ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={special.name}
+            disabled={specialSpent}
+            onPress={onPlaySpecial}
+            style={[styles.specialBtn, specialSpent && styles.spent]}
+          >
+            <GameIcon emoji="✨" icon={special.icon} size={22} />
+          </Pressable>
+        ) : null}
+      </View>
       <Text style={styles.figureName} numberOfLines={1}>
         {hero.name}
       </Text>
       <HpBar hp={hero.hp} maxHp={hero.maxHp} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : hero.potionLeft ? 'Second potion' : 'No consumable'}
+        disabled={consumableSpent}
+        onPress={onPlayConsumable}
+        style={[styles.consumableBtn, consumableSpent && styles.spent]}
+      >
+        <GameIcon emoji={item?.emoji ?? '🫙'} icon={item?.icon} size={18} />
+        <Text style={styles.consumableText}>{hero.consumableCharges > 0 ? String(hero.consumableCharges) : hero.potionLeft ? '+' : '0'}</Text>
+      </Pressable>
       {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
     </Pressable>
   );
@@ -199,8 +230,7 @@ export default function Fight() {
       <View style={styles.bar}>
         <IconLabel emoji={roomLooks[room.type].emoji} label={`${roomLooks[room.type].name} · round ${view.round}`} labelStyle={styles.barText} />
         <IconLabel emoji="🕯️" label={String(run.torches)} labelStyle={styles.barText} />
-        <Button small title={paused ? 'Play' : 'Pause'} onPress={() => setPaused((p) => !p)} />
-        <Button small title={`${speed}x`} onPress={() => setSpeed((s) => (s === 1 ? 2 : 1))} />
+        {pendingCount > 0 ? <Text style={styles.barText}>{`${pendingCount} order${pendingCount > 1 ? 's' : ''} queued`}</Text> : null}
       </View>
       {sockets.length > 0 ? <ThreatSockets sockets={sockets} /> : null}
 
@@ -218,6 +248,8 @@ export default function Fight() {
                   pickable={picking?.side === 'hero' && hero.out}
                   onPick={() => pick('hero', i)}
                   onDragRow={(to) => to !== hero.row && queue({ kind: 'row', heroId: hero.heroId, row: to })}
+                  onPlaySpecial={() => playSpecial(hero.heroId)}
+                  onPlayConsumable={() => playConsumable(hero.heroId)}
                 />
               ))}
             </View>
@@ -267,46 +299,42 @@ export default function Fight() {
         )}
       </View>
 
-      <View style={styles.controls}>
-        {view.heroes.map((hero) => {
-          const special = hero.special ? specials[hero.special] : null;
-          const item = hero.consumable ? itemById[hero.consumable] : null;
-          return (
-            <View key={hero.heroId} style={styles.control}>
-              <View style={styles.controlName}>
-                <Text style={styles.controlText} numberOfLines={1}>
-                  {hero.name}
-                </Text>
-                <HpBar hp={hero.hp} maxHp={hero.maxHp} />
-              </View>
-              {special ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={special.name}
-                  disabled={!hero.specialReady || hero.out}
-                  onPress={() => playSpecial(hero.heroId)}
-                  style={[styles.action, (!hero.specialReady || hero.out) && styles.spent]}
-                >
-                  <GameIcon emoji="✨" icon={special.icon} size={26} />
-                  <Text style={styles.actionText} numberOfLines={1}>
-                    {special.name}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : hero.potionLeft ? 'Second potion' : 'No consumable'}
-                disabled={hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft)}
-                onPress={() => playConsumable(hero.heroId)}
-                style={[styles.action, styles.consumable, (hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft)) && styles.spent]}
-              >
-                <GameIcon emoji={item?.emoji ?? '🫙'} icon={item?.icon} size={26} />
-                <Text style={styles.actionText}>{hero.consumableCharges > 0 ? String(hero.consumableCharges) : hero.potionLeft ? '+' : '0'}</Text>
-              </Pressable>
-            </View>
-          );
-        })}
-        {pendingCount > 0 ? <Text style={styles.queued}>{`${pendingCount} order${pendingCount > 1 ? 's' : ''} for the next round`}</Text> : null}
+      <View style={styles.clock} pointerEvents="box-none">
+        <View style={styles.clockRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Pause"
+            disabled={paused}
+            onPress={() => setPaused(true)}
+            style={[styles.clockBtn, paused && styles.clockOn]}
+          >
+            <GameIcon emoji="⏸️" size={20} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Play"
+            disabled={!paused && speed === 1}
+            onPress={() => {
+              setPaused(false);
+              setSpeed(1);
+            }}
+            style={[styles.clockBtn, !paused && speed === 1 && styles.clockOn]}
+          >
+            <GameIcon emoji="▶️" size={20} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Double speed"
+            disabled={!paused && speed === 2}
+            onPress={() => {
+              setPaused(false);
+              setSpeed(2);
+            }}
+            style={[styles.clockBtn, !paused && speed === 2 && styles.clockOn]}
+          >
+            <GameIcon emoji="⏩" size={20} />
+          </Pressable>
+        </View>
       </View>
       {tutorial ? (
         <View style={styles.tutorial}>
@@ -338,6 +366,10 @@ const styles = StyleSheet.create({
   column: { flex: 1, gap: 6, alignItems: 'stretch' },
   rowLabel: { color: ui.onWoodMuted, fontSize: 12, textAlign: 'center' },
   figure: { alignItems: 'center', backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
+  figureTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  specialBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.brassDim },
+  consumableBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'stretch', minHeight: 34, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.brassDim, paddingHorizontal: 4 },
+  consumableText: { color: ui.onWood, fontSize: 14 },
   figureName: { color: ui.onWood, fontSize: 13 },
   enemies: { flex: 1.1, gap: 6, justifyContent: 'center' },
   enemy: { backgroundColor: ui.parchment, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
@@ -352,15 +384,11 @@ const styles = StyleSheet.create({
   line: { color: ui.onWood, fontSize: 14 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pickText: { color: ui.brassLight, fontSize: 18, flex: 1 },
-  controls: { flex: 1, gap: 6 },
-  control: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.outline, padding: 6 },
-  controlName: { width: 80, gap: 2 },
-  controlText: { color: ui.onWood, fontSize: 14 },
-  action: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.brassDim, padding: 6, minHeight: 48 },
-  consumable: { flex: 0, minWidth: 64, justifyContent: 'center' },
   spent: { opacity: 0.4 },
-  actionText: { color: ui.onWood, fontSize: 14, flexShrink: 1 },
-  queued: { color: ui.brassLight, fontSize: 13, textAlign: 'center' },
+  clock: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  clockRow: { flexDirection: 'row', gap: 8, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.outline, padding: 6 },
+  clockBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.brassDim, opacity: 0.85 },
+  clockOn: { borderColor: ui.ember, opacity: 1 },
   tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tutorialTitle: { fontSize: 24, marginBottom: 8 },
   tutorialText: { fontSize: 16, marginBottom: 12 },

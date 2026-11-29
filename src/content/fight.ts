@@ -26,8 +26,8 @@ export const fightRules = {
   bossDamageScale: 0.55,
   /** Charges a hero's consumable slot holds: healing potions, every other consumable. */
   consumableCharges: { potion: 2, other: 1 },
-  /** One round's length on the fight screen, in ms, at 1x. */
-  roundMs: 1000,
+  /** One round's length on the fight screen, in ms, at 1x — slow enough to follow each round (a first fight runs ~10s+). */
+  roundMs: 2500,
 };
 
 export type FightRules = typeof fightRules;

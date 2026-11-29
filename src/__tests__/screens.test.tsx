@@ -109,6 +109,25 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
   });
 
+  it('drives the fight clock from the center controls: pause, play, double speed', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const clock = (label: string) => tree.root.findAllByProps({ accessibilityLabel: label })[0];
+    act(() => clock('Pause').props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
+    expect(textOf(tree)).toContain('round 0');
+    act(() => clock('Double speed').props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
+    expect(textOf(tree)).toContain('round 1');
+    act(() => clock('Play').props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
+    expect(textOf(tree)).toContain('round 1');
+    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
+    expect(textOf(tree)).toContain('round 2');
+  });
+
   it('shows the first-fight tutorial once: the fight waits for it, and dismissing marks it seen', () => {
     act(() => {
       useGameStore.setState({ profile: { ...profile, seenTutorial: false }, run: inFight() });
@@ -130,7 +149,7 @@ describe('the screens', () => {
     });
     const tree = render(<Fight />);
     expect(textOf(tree)).toContain('round 3');
-    expect(textOf(tree)).toContain('Play');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Play' }).length).toBeGreaterThan(0);
     act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
     expect(textOf(tree)).toContain('round 3');
   });
