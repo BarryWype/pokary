@@ -135,14 +135,14 @@ describe('walking in', () => {
   it('offers 3 rewards after an elite, and the key after a wing’s mini-boss', () => {
     const run = fresh();
     const elite = rooms(run, 'elite')[0];
-    const atElite: RunState = { ...run, pending: { kind: 'fight', roomId: elite.id, from: run.at, inputs: [] } };
+    const atElite: RunState = { ...run, pending: { kind: 'fight', roomId: elite.id, from: run.at, inputs: [], round: 0 } };
     const rewarded = resolveFight(atElite, won(atElite));
     expect(rewarded.pending).toMatchObject({ kind: 'reward' });
     const picked = pickReward(rewarded, 1);
     expect(picked.pending).toBeNull();
     expect(picked.loot.gold).toBeGreaterThan(rewarded.loot.gold);
     const mini = rooms(run, 'miniBoss')[0];
-    const atMini: RunState = { ...run, pending: { kind: 'fight', roomId: mini.id, from: run.at, inputs: [] } };
+    const atMini: RunState = { ...run, pending: { kind: 'fight', roomId: mini.id, from: run.at, inputs: [], round: 0 } };
     expect(resolveFight(atMini, won(atMini)).keys).toEqual([mini.keyFor]);
   });
 
@@ -155,7 +155,7 @@ describe('walking in', () => {
     expect(canEnter({ ...there, keys: ['A'] }, boss.id)).toBe(false);
     const open = { ...there, keys: ['A', 'C'] as RunState['keys'] };
     expect(canEnter(open, boss.id)).toBe(true);
-    const fighting: RunState = { ...open, pending: { kind: 'fight', roomId: boss.id, from: ante.id, inputs: [] } };
+    const fighting: RunState = { ...open, pending: { kind: 'fight', roomId: boss.id, from: ante.id, inputs: [], round: 0 } };
     const done = resolveFight(fighting, won(fighting));
     expect(done.status).toBe('won');
     expect(done.loot.gear.length).toBeGreaterThan(0);

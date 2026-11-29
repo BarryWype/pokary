@@ -2,7 +2,7 @@ import { bossById, mobById } from '@/content/enemies';
 import { fightRules } from '@/content/fight';
 import { locationById, runRules, lootRules } from '@/content/locations';
 import { roomEventById } from '@/content/roomEvents';
-import { families, type FamilyId } from '@/content/families';
+import { families, familyOfThreat, type FamilyId } from '@/content/families';
 
 import { answersMemberOf, type PartyMember } from '../expeditions/simulate';
 import { createFight, outcome, step, type FightHero, type FightOutcome, type InputLog, type RoomFight } from '../fight/fight';
@@ -10,7 +10,7 @@ import { familyCountsOf, familyLevels } from '../families/families';
 import { createRng } from '../generation/rng';
 import { heroAnswers } from '../threats/answers';
 import { threatPenalties } from '../threats/penalties';
-import { scoreBriefing } from '../threats/score';
+import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
 import { doorId, generateMap, neighbours } from './generate';
@@ -209,7 +209,7 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
     torches: Math.max(0, run.torches - 1),
     darkness: run.torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
   };
-  if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [] } };
+  if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [], round: 0 } };
   next = { ...next, visited: [...next.visited, id], at: id };
   switch (room.type) {
     case 'trap':
@@ -231,9 +231,9 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
   }
 }
 
-/** Keeps the running fight's input log, so a fight the app lost can be replayed. */
-export function recordInputs(run: RunState, inputs: InputLog): RunState {
-  return run.pending?.kind === 'fight' ? { ...run, pending: { ...run.pending, inputs } } : run;
+/** Keeps the running fight's input log and the round it reached, so a fight the app lost can be replayed to there. */
+export function recordInputs(run: RunState, inputs: InputLog, round: number): RunState {
+  return run.pending?.kind === 'fight' ? { ...run, pending: { ...run.pending, inputs, round } } : run;
 }
 
 /**
@@ -377,3 +377,12 @@ export function preview(run: RunState, id: string, watch: number): RoomPreview {
 
 /** The squad's Watch level: scouting (see the brief's "Scouting"). */
 export const watchLevel = (run: RunState, roster: Roster) => partyFamilyLevel(run, roster, 'watch');
+
+/** A threat's sockets as the map and fight show them: the family that answers it, the tags it needs and how many the squad has. */
+export function threatSockets(run: RunState, roster: Roster, threats: ActiveThreat[]) {
+  const answers = runParty(run, roster).map((m) => heroAnswers(answersMemberOf(m)));
+  return threats.map((threat) => {
+    const family = familyOfThreat(threat.id);
+    return { threat, family, needed: threat.level, have: Math.min(threat.level, familyCount(answers, family, threat.level)) };
+  });
+}

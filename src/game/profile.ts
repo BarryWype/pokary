@@ -1,0 +1,123 @@
+import { heroClasses } from '@/content/heroes';
+import { runRules } from '@/content/locations';
+import { baseClasses, squadSize } from '@/content/roster';
+
+import type { SquadSlot } from './dungeon/run';
+import type { RunState } from './dungeon/types';
+import { heroOffer, recruit, type Recruit } from './roster/recruit';
+import { addXp, healingPotion } from './team/team';
+import type { Roster } from './types';
+
+// The player's guild between runs: the roster, its gear and consumables, the
+// gold banked, the squad they last set up.
+
+export type Profile = {
+  roster: Roster;
+  /** Owned consumables not in a hero's slot, by item id. */
+  consumables: Record<string, number>;
+  gold: number;
+  runsPlayed: number;
+  /** Heroes sitting out after a wipe, with the runs they still sit out. */
+  injured: Record<string, number>;
+  squad: SquadSlot[];
+  /** The tavern's free recruit after the first run: its offer, until one is taken. */
+  freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
+  /** The seed the next run's map and the free recruit draw from. */
+  seed: string;
+};
+
+/** A new player's offer, before they pick their squad. */
+export const startingOffer = (seed: string) => heroOffer(seed);
+
+/** A new guild with the picked heroes, front row first. */
+export function newProfile(offer: Recruit[], picked: string[], seed: string): Profile {
+  const chosen = offer.filter((r) => picked.includes(r.hero.id)).slice(0, squadSize);
+  return {
+    roster: { heroes: chosen.map((r) => r.hero), gear: chosen.flatMap((r) => r.gear) },
+    consumables: {},
+    gold: 0,
+    runsPlayed: 0,
+    injured: {},
+    squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back', auto: true })),
+    freeRecruit: null,
+    seed,
+  };
+}
+
+export const isInjured = (profile: Profile, heroId: string) => (profile.injured[heroId] ?? 0) > 0;
+
+/** Puts a hero in the squad (a free spot, or in place of `replace`) or takes them out. */
+export function setSquad(profile: Profile, heroId: string, inSquad: boolean, replace?: string): Profile {
+  const without = profile.squad.filter((s) => s.heroId !== heroId && s.heroId !== (inSquad ? replace : undefined));
+  if (!inSquad) return { ...profile, squad: without };
+  if (isInjured(profile, heroId) || without.length >= squadSize) return profile;
+  return { ...profile, squad: [...without, { heroId, row: 'back', auto: true }] };
+}
+
+export function setSlot(profile: Profile, heroId: string, change: Partial<Pick<SquadSlot, 'row' | 'auto'>>): Profile {
+  return { ...profile, squad: profile.squad.map((s) => (s.heroId === heroId ? { ...s, ...change } : s)) };
+}
+
+/** Moves a consumable from the stock into the hero's slot (null empties it); the old one goes back. */
+export function equipConsumable(profile: Profile, heroId: string, itemId: string | null, slot: 'consumable' | 'potion' = 'consumable'): Profile {
+  const hero = profile.roster.heroes.find((h) => h.id === heroId);
+  if (!hero) return profile;
+  if (itemId && (profile.consumables[itemId] ?? 0) < 1) return profile;
+  if (itemId && slot === 'potion' && !healingPotion(itemId)) return profile;
+  const consumables = { ...profile.consumables };
+  const old = hero.equipment[slot];
+  if (old) consumables[old] = (consumables[old] ?? 0) + 1;
+  if (itemId) consumables[itemId] -= 1;
+  const heroes = profile.roster.heroes.map((h) => (h.id === heroId ? { ...h, equipment: { ...h.equipment, [slot]: itemId } } : h));
+  return { ...profile, consumables, roster: { ...profile.roster, heroes } };
+}
+
+/**
+ * A finished run back home. Won or left: its gold, gear and consumables are
+ * banked and the squad shares its XP. Wiped: the loot is lost and the squad
+ * sits out the next run. Either way the injured heal a run, and the first run
+ * opens the tavern's free recruit.
+ */
+export function bankRun(profile: Profile, run: RunState): Profile {
+  const squad = run.heroes.map((h) => h.heroId);
+  const kept = run.status === 'won' || run.status === 'left';
+  const injured = Object.fromEntries(
+    Object.entries(profile.injured).flatMap(([id, runs]) => (runs - 1 > 0 && !squad.includes(id) ? [[id, runs - 1]] : [])),
+  );
+  if (!kept) for (const id of squad) injured[id] = runRules.injuredRuns;
+  const consumables = { ...profile.consumables };
+  if (kept) for (const [id, count] of Object.entries(run.loot.consumables)) consumables[id] = (consumables[id] ?? 0) + count;
+  const heroes = profile.roster.heroes.map((h) => (kept && squad.includes(h.id) ? addXp(h, run.loot.xp) : h));
+  const runsPlayed = profile.runsPlayed + 1;
+  return {
+    ...profile,
+    roster: { heroes, gear: kept ? [...profile.roster.gear, ...run.loot.gear] : profile.roster.gear },
+    consumables,
+    gold: profile.gold + (kept ? run.loot.gold : 0),
+    injured,
+    // Injured heroes leave the squad.
+    squad: profile.squad.filter((s) => !(injured[s.heroId] > 0)),
+    runsPlayed,
+    freeRecruit: profile.freeRecruit ?? (runsPlayed === 1 ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
+    seed: `${profile.seed}+`,
+  };
+}
+
+/** The tavern's free recruit: base-class heroes whose class family the last squad lacked. */
+export function freeRecruitOffer(profile: Profile, squad: string[]): Recruit[] {
+  const had = new Set(profile.roster.heroes.filter((h) => squad.includes(h.id)).map((h) => heroClasses[h.classId].familyTag));
+  const lacking = baseClasses.filter((c) => !had.has(heroClasses[c].familyTag));
+  const n = profile.roster.heroes.length;
+  return lacking.slice(0, 3).map((classId, i) => recruit(`h${n + i + 1}`, classId, `${profile.seed}|tavern`));
+}
+
+export function claimRecruit(profile: Profile, index: number): Profile {
+  const offer = profile.freeRecruit;
+  const pick = offer && !offer.claimed ? offer.offer[index] : undefined;
+  if (!pick) return profile;
+  return {
+    ...profile,
+    roster: { heroes: [...profile.roster.heroes, pick.hero], gear: [...profile.roster.gear, ...pick.gear] },
+    freeRecruit: { ...offer!, claimed: true },
+  };
+}

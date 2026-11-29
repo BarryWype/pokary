@@ -82,7 +82,7 @@ export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumab
 
 /** A choice the run waits on: an elite's or mini-boss's rewards, a shrine's boons, an event. */
 export type Pending =
-  | { kind: 'fight'; roomId: string; from: string; inputs: InputLog }
+  | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; round: number }
   | { kind: 'reward'; roomId: string; options: Reward[] }
   | { kind: 'boon'; roomId: string; options: Boon[] }
   | { kind: 'event'; roomId: string; eventId: string }

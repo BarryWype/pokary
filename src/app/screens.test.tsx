@@ -1,0 +1,102 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { fightRules } from '@/content/fight';
+import { neighbours } from '@/game/dungeon/generate';
+import { enterRoom, startRun } from '@/game/dungeon/run';
+import { newProfile, startingOffer } from '@/game/profile';
+import { useGameStore } from '@/store/gameStore';
+
+import Home from './index';
+import Location from './location';
+import Fight from './run/fight';
+import RunMap from './run/map';
+import RoomChoice from './run/room';
+import RunSummary from './run/summary';
+import Squad from './squad';
+
+const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), push: jest.fn(), back: jest.fn() };
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
+
+const offer = startingOffer('screens');
+const profile = newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens');
+const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
+/** The run inside the fight room next to the way in. */
+const inFight = () => {
+  const run = fresh();
+  const room = neighbours(run.map.doors, run.map.start).find((id) => run.map.rooms[id].type === 'fight')!;
+  return enterRoom(run, profile.roster, room);
+};
+
+let screen: ReactTestRenderer | null = null;
+const render = (element: React.ReactElement) => {
+  act(() => {
+    screen = create(element);
+  });
+  return screen!;
+};
+const textOf = (tree: ReactTestRenderer) => JSON.stringify(tree.toJSON());
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  Object.values(mockRouter).forEach((fn) => fn.mockClear());
+});
+afterEach(() => {
+  act(() => screen?.unmount());
+  screen = null;
+  jest.useRealTimers();
+});
+
+describe('the screens', () => {
+  it('offers six heroes to a new player, then shows the hall', () => {
+    act(() => useGameStore.setState({ profile: null, run: null, offer }));
+    expect(textOf(render(<Home />))).toContain('Six mercenaries ask for work');
+    act(() => screen!.unmount());
+    act(() => useGameStore.setState({ profile, offer: null }));
+    expect(textOf(render(<Home />))).toContain('Set out');
+  });
+
+  it('shows the location and the squad', () => {
+    act(() => useGameStore.setState({ profile, run: null }));
+    expect(textOf(render(<Location />))).toContain('The Gnawing Caves');
+    act(() => screen!.unmount());
+    expect(textOf(render(<Squad />))).toContain('Front row');
+  });
+
+  it('draws the map, and sends a fight in progress to the fight screen', () => {
+    act(() => useGameStore.setState({ profile, run: fresh() }));
+    expect(textOf(render(<RunMap />))).toContain('Leave with the loot');
+    act(() => useGameStore.setState({ run: inFight() }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/run/fight');
+  });
+
+  it('plays a fight round by round, saving its rounds, to its end on the run', () => {
+    act(() => useGameStore.setState({ profile, run: inFight() }));
+    const tree = render(<Fight />);
+    expect(textOf(tree)).toContain('round 0');
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
+    const pending = useGameStore.getState().run!.pending;
+    expect(pending).toMatchObject({ kind: 'fight', round: 2 });
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * (fightRules.maxRounds + 2)));
+    expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
+  });
+
+  it('comes back to a lost fight paused at the round it reached', () => {
+    const run = inFight();
+    act(() => useGameStore.setState({ profile, run: { ...run, pending: { ...run.pending!, kind: 'fight', inputs: [], round: 3 } as typeof run.pending } }));
+    const tree = render(<Fight />);
+    expect(textOf(tree)).toContain('round 3');
+    expect(textOf(tree)).toContain('Play');
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
+    expect(textOf(tree)).toContain('round 3');
+  });
+
+  it('offers a room’s choices and a finished run’s summary', () => {
+    const run = fresh();
+    act(() => useGameStore.setState({ profile, run: { ...run, pending: { kind: 'event', roomId: run.map.start, eventId: 'lostLantern' } } }));
+    expect(textOf(render(<RoomChoice />))).toContain('Lost lantern');
+    act(() => screen!.unmount());
+    act(() => useGameStore.setState({ run: { ...run, status: 'left', loot: { ...run.loot, gold: 12 } } }));
+    expect(textOf(render(<RunSummary />))).toContain('12 gold');
+  });
+});

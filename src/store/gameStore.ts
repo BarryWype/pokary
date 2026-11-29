@@ -1,0 +1,64 @@
+import { create } from 'zustand';
+
+import type { FightOutcome, InputLog } from '@/game/fight/fight';
+import * as runRules from '@/game/dungeon/run';
+import type { Door, RunState } from '@/game/dungeon/types';
+import * as guild from '@/game/profile';
+import type { Recruit } from '@/game/roster/recruit';
+
+type GameState = {
+  /** A new player's offer, until they pick their squad. */
+  offer: Recruit[] | null;
+  profile: guild.Profile | null;
+  run: RunState | null;
+  beginOffer: () => void;
+  startGame: (picked: string[]) => void;
+  updateProfile: (change: (profile: guild.Profile) => guild.Profile) => void;
+  startRun: (locationId: string) => void;
+  /** Applies a run rule that needs only the run, or the run and the roster. */
+  updateRun: (change: (run: RunState, profile: guild.Profile) => RunState) => void;
+  enterRoom: (id: string) => void;
+  openDoor: (door: Door, how: 'cunning' | 'lockpick') => void;
+  recordFight: (inputs: InputLog, round: number) => void;
+  finishFight: (outcome: FightOutcome) => void;
+  /** Banks the finished run at the guild. */
+  bankRun: () => void;
+};
+
+const newSeed = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+export const useGameStore = create<GameState>()((set, get) => {
+  const withRun = (change: (run: RunState, profile: guild.Profile) => RunState) => {
+    const { run, profile } = get();
+    if (run && profile) set({ run: change(run, profile) });
+  };
+  return {
+    offer: null,
+    profile: null,
+    run: null,
+    beginOffer: () => set({ offer: guild.startingOffer(newSeed()) }),
+    startGame: (picked) => {
+      const offer = get().offer;
+      if (offer) set({ profile: guild.newProfile(offer, picked, newSeed()), offer: null });
+    },
+    updateProfile: (change) => {
+      const profile = get().profile;
+      if (profile) set({ profile: change(profile) });
+    },
+    startRun: (locationId) => {
+      const profile = get().profile;
+      if (!profile || profile.squad.length === 0) return;
+      set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`) });
+    },
+    updateRun: withRun,
+    enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
+    openDoor: (door, how) => withRun((run, profile) => runRules.openDoor(run, profile.roster, door, how)),
+    recordFight: (inputs, round) => withRun((run) => runRules.recordInputs(run, inputs, round)),
+    finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
+    bankRun: () => {
+      const { run, profile } = get();
+      if (!run || !profile || run.status === 'exploring') return;
+      set({ profile: guild.bankRun(profile, run), run: null });
+    },
+  };
+});
