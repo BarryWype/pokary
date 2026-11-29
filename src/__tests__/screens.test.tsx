@@ -9,6 +9,7 @@ import { useGameStore } from '@/store/gameStore';
 
 import Home from '@/app/index';
 import HeroSheet from '@/app/hero';
+import Inventory from '@/app/inventory';
 import Location from '@/app/location';
 import Fight from '@/app/run/fight';
 import RunMap from '@/app/run/map';
@@ -174,6 +175,30 @@ describe('the screens', () => {
     expect(spare).toBeDefined();
     act(() => spare.props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
+  });
+
+  it('shows the guild inventory and equips a stash piece to a chosen hero', () => {
+    const banked = {
+      ...profile,
+      lockpicks: 2,
+      consumables: { firebomb: 1 },
+      roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] },
+    };
+    act(() => {
+      useGameStore.setState({ profile: banked, run: null });
+    });
+    const tree = render(<Inventory />);
+    const text = textOf(tree);
+    expect(text).toContain('In the stash');
+    expect(text).toContain('1 Firebomb');
+    expect(text).toContain('2 lockpicks');
+    const equip = tree.root.findAllByProps({ accessibilityLabel: `Equip ${gearName(offer[1].gear[0])}` })[0];
+    act(() => equip.props.onPress());
+    const hero = profile.roster.heroes[1];
+    const give = tree.root.findAllByProps({ accessibilityLabel: `Equip on ${hero.name}` })[0];
+    act(() => give.props.onPress());
+    expect(useGameStore.getState().profile!.roster.heroes[1].equipment.weapon).toBe(offer[1].gear[0].uid);
+    expect(textOf(tree)).toContain(`Worn by ${hero.name}`);
   });
 
   it('shows the store between runs and buys a consumable with banked gold', () => {

@@ -55,6 +55,7 @@ function Hall() {
       </View>
       <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
       <Button title="Store" emoji="🛒" onPress={() => router.push('/shop')} />
+      <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
       {offer ? (
         <Panel>
           <Text style={styles.heading}>The tavern’s free recruit</Text>

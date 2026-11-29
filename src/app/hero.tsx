@@ -146,27 +146,7 @@ export default function HeroSheet() {
         ) : null}
       </Panel>
 
-      <Panel>
-        <Text style={styles.heading}>Inventory</Text>
-        <Text style={styles.muted}>Everything the guild owns; looted pieces land here after a run.</Text>
-        {profile.roster.gear.map((piece) => {
-          const item = itemById[piece.itemId];
-          const wearer = wornBy(profile, piece.uid);
-          return (
-            <View key={piece.uid} style={styles.gearRow}>
-              <IconLabel emoji={item.emoji} icon={item.icon} label={gearName(piece)} size={20} labelStyle={styles.gearName} />
-              <Text style={styles.muted}>{wearer ? `Worn by ${wearer.name}` : 'In the stash'}</Text>
-            </View>
-          );
-        })}
-        {Object.entries(profile.consumables)
-          .filter(([, count]) => count > 0)
-          .map(([itemId, count]) => (
-            <IconLabel key={itemId} emoji={itemById[itemId].emoji} icon={itemById[itemId].icon} label={`${count} ${itemById[itemId].name}`} size={20} />
-          ))}
-        {profile.lockpicks > 0 ? <IconLabel emoji="🗝️" label={`${profile.lockpicks} lockpicks`} size={20} /> : null}
-      </Panel>
-
+      <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
       <Button title="Back" onPress={() => router.back()} />
     </ScrollView>
   );
