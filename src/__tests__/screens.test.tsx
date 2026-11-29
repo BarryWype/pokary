@@ -1,7 +1,8 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { fightRules } from '@/content/fight';
-import { gearName } from '@/content/lookup';
+import { gearName, itemById } from '@/content/lookup';
+import { GameIcon } from '@/components/GameIcon';
 import { neighbours } from '@/game/dungeon/generate';
 import { enterRoom, startRun } from '@/game/dungeon/run';
 import { newProfile, startingOffer } from '@/game/profile';
@@ -204,6 +205,11 @@ describe('the screens', () => {
     expect(text).toContain('HP');
     expect(text).toContain('Equipment');
     expect(text).toContain('Inventory');
+    // The equipped weapon shows in its socket (gear slots hold a piece uid, not an item id).
+    const weaponUid = profile.roster.heroes[0].equipment.weapon!;
+    const weaponEmoji = itemById[profile.roster.gear.find((g) => g.uid === weaponUid)!.itemId].emoji;
+    const weaponSlot = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0];
+    expect(weaponSlot.findAllByType(GameIcon).some((icon) => icon.props.emoji === weaponEmoji)).toBe(true);
     // Tap the weapon slot on the doll card, then equip the spare piece.
     const slot = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0];
     act(() => slot.props.onPress());

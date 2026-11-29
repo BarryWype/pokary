@@ -79,8 +79,9 @@ export default function HeroSheet() {
   const dollSlot = (slot: SheetSlot) => {
     const uid = hero.equipment[slot];
     const isConsumable = slot === 'consumable' || slot === 'potion';
-    const item = uid ? itemById[uid] : null;
+    // Gear slots hold a gear instance's uid; consumable slots hold the item id.
     const piece = !isConsumable && uid ? profile.roster.gear.find((g) => g.uid === uid) : null;
+    const item = piece ? itemById[piece.itemId] : uid ? itemById[uid] : null;
     return (
       <View key={slot} style={styles.dollCell}>
         <ItemSlot
