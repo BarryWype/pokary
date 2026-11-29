@@ -204,16 +204,16 @@ describe('the screens', () => {
     expect(text).toContain('HP');
     expect(text).toContain('Equipment');
     expect(text).toContain('Inventory');
-    // Open the weapon picker and equip the spare piece.
-    const change = tree.root.findAllByProps({ title: 'Change' })[0];
-    act(() => change.props.onPress());
+    // Tap the weapon slot on the doll card, then equip the spare piece.
+    const slot = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0];
+    act(() => slot.props.onPress());
     const spare = tree.root.findAllByProps({ title: gearName(offer[1].gear[0]) })[0];
     expect(spare).toBeDefined();
     act(() => spare.props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
   });
 
-  it('shows the guild inventory and equips a stash piece to a chosen hero', () => {
+  it('shows the guild inventory as a grid, with a tooltip per item, and equips from the tooltip', () => {
     const banked = {
       ...profile,
       lockpicks: 2,
@@ -224,10 +224,18 @@ describe('the screens', () => {
       useGameStore.setState({ profile: banked, run: null });
     });
     const tree = render(<Inventory />);
-    const text = textOf(tree);
-    expect(text).toContain('In the stash');
-    expect(text).toContain('1 Firebomb');
-    expect(text).toContain('2 lockpicks');
+    // The grid shows the pieces, the consumable and the lockpicks.
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Lockpick' }).length).toBeGreaterThan(0);
+    // Tapping the consumable opens its tooltip with its usage.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Fire damage to every enemy.');
+    act(() => tree.root.findAllByProps({ title: 'Close' })[0].props.onPress());
+    // Tapping the spare piece opens its tooltip with its stats, then equip it to a hero.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
+    const tipText = textOf(tree);
+    expect(tipText).toContain('weapon');
     const equip = tree.root.findAllByProps({ accessibilityLabel: `Equip ${gearName(offer[1].gear[0])}` })[0];
     act(() => equip.props.onPress());
     const hero = profile.roster.heroes[1];

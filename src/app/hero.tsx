@@ -5,8 +5,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { GameIcon } from '@/components/GameIcon';
 import { IconLabel } from '@/components/IconLabel';
+import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
+import { gearRules } from '@/content/gear';
 import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { specials } from '@/content/specials';
@@ -20,7 +22,6 @@ import { colors, ui } from '@/theme';
 /** The slots shown on the sheet: the four gear slots plus the consumable ones. */
 type SheetSlot = GearSlot | 'consumable' | 'potion';
 
-const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'helmet', 'offhand'];
 const SLOT_NAMES: Record<SheetSlot, string> = {
   weapon: 'Weapon',
   armor: 'Armour',
@@ -51,7 +52,6 @@ export default function HeroSheet() {
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
   const special = specials[hero.special];
-  const slots: SheetSlot[] = [...GEAR_SLOTS, 'consumable', ...(hasPotionSlot(hero) ? (['potion'] as const) : [])];
 
   /** The pieces that can go in a gear slot: of that slot, in the stash or worn by this hero. */
   const gearChoices = (slot: GearSlot) =>
@@ -73,6 +73,29 @@ export default function HeroSheet() {
     if (slot === 'consumable' || slot === 'potion') return itemById[uid].name;
     const piece = profile.roster.gear.find((g) => g.uid === uid);
     return piece ? gearName(piece) : itemById[uid].name;
+  };
+
+  /** One doll cell of the equipment card: the slot socket, with its label under it (the PQ layout). */
+  const dollSlot = (slot: SheetSlot) => {
+    const uid = hero.equipment[slot];
+    const isConsumable = slot === 'consumable' || slot === 'potion';
+    const item = uid ? itemById[uid] : null;
+    const piece = !isConsumable && uid ? profile.roster.gear.find((g) => g.uid === uid) : null;
+    return (
+      <View key={slot} style={styles.dollCell}>
+        <ItemSlot
+          state={uid ? (picker === slot ? 'selected' : 'ready') : 'empty'}
+          emoji={item?.emoji}
+          icon={item?.icon}
+          frame={piece ? gearRules.colors[piece.rarity] : undefined}
+          count={isConsumable && uid ? (profile.consumables[uid] ?? 0) + 1 : undefined}
+          size={64}
+          accessibilityLabel={`${SLOT_NAMES[slot]} slot`}
+          onPress={() => setPicker(picker === slot ? null : slot)}
+        />
+        <Text style={styles.slotLabel}>{SLOT_NAMES[slot]}</Text>
+      </View>
+    );
   };
 
   return (
@@ -115,22 +138,32 @@ export default function HeroSheet() {
 
       <Panel>
         <Text style={styles.heading}>Stats</Text>
-        <Text>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
-        <Text>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
+        <Text style={styles.statLine}>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
+        <Text style={styles.statLine}>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
       </Panel>
 
       <Panel>
         <Text style={styles.heading}>Equipment</Text>
-        {slots.map((slot) => (
-          <View key={slot} style={styles.slotRow}>
-            <Text style={styles.slotName}>{SLOT_NAMES[slot]}</Text>
-            <Text style={styles.slotValue}>{equippedLabel(slot)}</Text>
-            <Button small title="Change" onPress={() => setPicker(picker === slot ? null : slot)} />
+        <View style={styles.dollArea}>
+          <View style={styles.dollRow}>
+            <View style={styles.dollCell} />
+            {dollSlot('helmet')}
+            <View style={styles.dollCell} />
           </View>
-        ))}
+          <View style={styles.dollRow}>
+            {dollSlot('weapon')}
+            {dollSlot('armor')}
+            {dollSlot('offhand')}
+          </View>
+          <View style={styles.dollRow}>
+            <View style={styles.dollCell} />
+            {dollSlot('consumable')}
+            {hasPotionSlot(hero) ? dollSlot('potion') : <View style={styles.dollCell} />}
+          </View>
+        </View>
         {picker ? (
           <View style={styles.picker}>
-            <Text style={styles.muted}>{`Choose for ${SLOT_NAMES[picker].toLowerCase()}:`}</Text>
+            <Text style={styles.muted}>{`Choose for ${SLOT_NAMES[picker].toLowerCase()}${hero.equipment[picker] ? ` — now ${equippedLabel(picker)}` : ''}:`}</Text>
             {picker === 'consumable' || picker === 'potion'
               ? consumableChoices(picker).map((choice) => (
                   <Button
@@ -180,16 +213,16 @@ const styles = StyleSheet.create({
   arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.wood, borderWidth: 2, borderColor: colors.ink },
   arrowOff: { opacity: 0.35 },
   lines: { flex: 1 },
-  name: { fontSize: 26 },
-  sub: { fontSize: 16, color: colors.muted },
-  heading: { fontSize: 20, marginBottom: 4 },
-  abilityKind: { fontSize: 14, color: ui.keyword, marginTop: 6 },
-  abilityName: { fontSize: 17 },
-  muted: { color: colors.muted, fontSize: 14 },
-  slotRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  slotName: { width: 92, fontSize: 15, color: colors.muted },
-  slotValue: { flex: 1, fontSize: 15 },
+  name: { fontSize: 30 },
+  sub: { fontSize: 18, color: colors.muted },
+  heading: { fontSize: 24, marginBottom: 4 },
+  abilityKind: { fontSize: 16, color: ui.keyword, marginTop: 6 },
+  abilityName: { fontSize: 20 },
+  muted: { color: colors.muted, fontSize: 16 },
+  statLine: { fontSize: 20 },
+  dollArea: { alignItems: 'center', gap: 8, marginVertical: 6 },
+  dollRow: { flexDirection: 'row', gap: 12 },
+  dollCell: { alignItems: 'center', gap: 2, width: 72 },
+  slotLabel: { fontSize: 13, color: colors.muted, textAlign: 'center' },
   picker: { gap: 6, marginTop: 8, borderTopWidth: 1, borderColor: colors.muted, paddingTop: 8 },
-  gearRow: { gap: 2, marginTop: 4 },
-  gearName: { fontSize: 15 },
 });
