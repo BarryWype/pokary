@@ -163,6 +163,52 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain('round 2');
   });
 
+  it('shows a tapped focus and a lane swap at once, before the round plays them', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Pause' })[0].props.onPress());
+    const enemy = () => tree.root.find((n) => typeof n.type === 'string' && n.props.testID === 'enemy-0');
+    act(() => tree.root.findAll((n) => n.props.testID === 'enemy-0')[0].props.onPress());
+    expect(enemy().props.accessibilityLabel).toContain('focused');
+    // Slide a back-row hero to the front: the front-liners step back, every mover marked.
+    const tokens = () => tree.root.findAll((n) => typeof n.props.onDragRow === 'function');
+    const back = tokens().find((t) => t.props.hero.row === 'back')!;
+    const front = tokens().filter((t) => t.props.hero.row === 'front').map((t) => t.props.hero.heroId);
+    act(() => back.props.onDragRow(back.props.hero.heroId, 'front'));
+    for (const t of tokens()) {
+      const id = t.props.hero.heroId;
+      if (id === back.props.hero.heroId) expect(t.props).toMatchObject({ moving: true, hero: { row: 'front' } });
+      else if (front.includes(id)) expect(t.props).toMatchObject({ moving: true, hero: { row: 'back' } });
+      else expect(t.props.moving).toBe(false);
+    }
+  });
+
+  it('greys a spent special and says why when it is tapped', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const counted = () =>
+      tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && Number.isFinite(n.props.hero.specialUses) && n.props.hero.specialUses > 0);
+    const column = counted()[0];
+    expect(column).toBeDefined();
+    const heroId = column.props.hero.heroId;
+    act(() => column.props.onSpecial());
+    // A special that asks for a target waits on a tap; take the first enemy.
+    const enemy = tree.root.findAll((n) => n.props.testID === 'enemy-0')[0];
+    if (textOf(tree).includes('Tap an enemy')) act(() => enemy.props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.roundMs));
+    const spent = tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && n.props.hero.heroId === heroId)[0];
+    expect(spent.props.hero).toMatchObject({ specialReady: false, specialUses: 0 });
+    // Counts show only from two uses up.
+    expect(textOf(tree)).not.toMatch(/"[01]×"/);
+    const button = spent.findAll((n) => n.props.accessibilityState?.disabled === true && typeof n.props.onPress === 'function')[0];
+    act(() => button.props.onPress());
+    expect(textOf(tree)).toContain('no uses left');
+  });
+
   it('shows the first-fight tutorial once: the fight waits for it, and dismissing marks it seen', () => {
     act(() => {
       useGameStore.setState({ profile: { ...profile, seenTutorial: false }, run: inFight() });

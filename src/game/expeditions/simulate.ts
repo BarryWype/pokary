@@ -66,6 +66,8 @@ export type FightEvent =
   | { kind: 'heroDown'; hero: number }
   | { kind: 'revive'; hero: number }
   | { kind: 'special'; hero: number; specialId: SpecialId }
+  /** A special left to chance that didn't happen; its use is spent all the same. */
+  | { kind: 'specialFailed'; hero: number; specialId: SpecialId }
   | { kind: 'consumable'; hero: number; itemId: string }
   | { kind: 'row'; hero: number; row: Row }
   | { kind: 'focus'; enemy: number | null };
@@ -569,6 +571,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     focused: () => EnemyState | null;
     round: () => number;
     playable: (hero: HeroState) => boolean;
+    /** The special's uses left this fight (Infinity for one that never runs out). */
+    usesLeft: (hero: HeroState) => number;
   } | null = null;
   const heroIndex = (hero: HeroState) => heroes.indexOf(hero);
   /** The hero who stands in front: the front row's highest threat, or anyone's when the front row is empty. */
@@ -1247,7 +1251,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const victim = opts.victim;
           if (!victim) return false;
           // The prayer may go unanswered: the use is spent either way.
-          if (!specialRng.chance(sure(def.effect.chance))) break;
+          if (!specialRng.chance(sure(def.effect.chance))) {
+            events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            break;
+          }
           victim.hp = Math.max(1, Math.round(def.effect.pct * victim.member.maxHp));
           victim.out = false;
           events.push({ kind: 'revive', hero: heroIndex(victim) });
@@ -1266,7 +1273,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const foe = e.tags ? foes.find((x) => enemyTags(x.def).some((tag) => e.tags!.includes(tag))) : foes.length > 0 ? strongest(foes) : undefined;
           if (!foe) return false;
           // The foe may refuse: the use is spent either way.
-          if (!specialRng.chance(sure(e.chance))) break;
+          if (!specialRng.chance(sure(e.chance))) {
+            events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            break;
+          }
           foe.hp = 0;
           if (tally) tallyHit(foe, id, 0, true);
           log();
@@ -1804,7 +1814,13 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
       }
     };
-    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable };
+    const usesLeft = (hero: HeroState) => {
+      const def = specialOf(hero);
+      if (!def) return 0;
+      if (def.uses === 'betweenFights') return Infinity;
+      return (ownUseLeft(hero, def) ? 1 : 0) + (bonusUses.get(hero.member.heroId) ?? 0);
+    };
+    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft };
     // Raised enemies join with the family effects that scale summons; their damage multiplies their own.
     const raisedAllies = allies.map((ally) => {
       const hero = heroes.find((h) => h.member.heroId === ally.heroId)!;

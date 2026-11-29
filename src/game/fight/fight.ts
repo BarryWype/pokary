@@ -11,6 +11,7 @@ import {
   type PlayerAction,
   type Row,
   type RunCarry,
+  type TargetRef,
   type World,
 } from '../expeditions/simulate';
 import type { ActiveThreat, BossDef, DungeonDef, MobDef, MobGroup, SpecialDef, SpecialId, Tag } from '../types';
@@ -76,6 +77,8 @@ export type FightView = {
     special: SpecialId | null;
     /** The special can be played now (only the player plays it). */
     specialReady: boolean;
+    /** The special's uses left: per fight or per run, spent by a failed roll too; Infinity when it never runs out. */
+    specialUses: number;
     consumable: string | null;
     consumableCharges: number;
     /** The Alchemist's second potion, still to use. */
@@ -92,6 +95,12 @@ export function specialTarget(def: SpecialDef): 'enemy' | 'fallenAlly' | null {
   if (e.kind === 'strike' && e.target === 'any') return 'enemy';
   if (e.kind === 'skipTurn' && e.target === 'one') return 'enemy';
   return null;
+}
+
+/** Where an enemy-aimed special goes without asking: the focused enemy, while it stands. Null means the player picks. */
+export function focusTarget(def: SpecialDef, enemies: { hp: number }[], focus: number | null): TargetRef | null {
+  if (specialTarget(def) !== 'enemy' || focus === null || !(enemies[focus]?.hp > 0)) return null;
+  return { side: 'enemy', index: focus };
 }
 
 const scaled = (def: MobDef | BossDef, isBoss: boolean, rules: FightRules) => ({
@@ -158,7 +167,8 @@ export function view(state: FightState): FightView {
   return {
     round: state.round,
     done: state.done,
-    focus: focused ? enemies.indexOf(focused) : null,
+    // A fallen focus no longer counts: the party's hits move on to the next enemy standing.
+    focus: focused && focused.hp > 0 ? enemies.indexOf(focused) : null,
     heroes: state.world.heroes.map((hero) => ({
       heroId: hero.member.heroId,
       name: hero.member.name,
@@ -169,6 +179,7 @@ export function view(state: FightState): FightView {
       row: hero.row,
       special: hero.member.special ?? null,
       specialReady: !state.done && !!live?.playable(hero),
+      specialUses: live?.usesLeft(hero) ?? 0,
       consumable: hero.member.consumable?.id ?? null,
       consumableCharges: hero.consumableCharges,
       potionLeft: hero.potionLeft,

@@ -5,7 +5,7 @@ import { itemById } from '@/content/lookup';
 import { member } from '../expeditions/familyTestHelpers';
 import type { FightEvent, PartyMember, PlayerAction } from '../expeditions/simulate';
 import type { BossDef, ConsumableDef, MobDef } from '../types';
-import { createFight, outcome, replay, specialTarget, step, view, type FightHero, type RoomFight } from './fight';
+import { createFight, focusTarget, outcome, replay, specialTarget, step, view, type FightHero, type RoomFight } from './fight';
 
 const hero = (m: PartyMember, overrides: Partial<FightHero> = {}): FightHero => ({
   member: m,
@@ -110,6 +110,17 @@ describe('player actions', () => {
     expect(firstRound.every((e) => e.kind === 'hit' && e.enemy === 2)).toBe(true);
   });
 
+  it('drops a fallen focus, and the party’s hits move on to the next enemy standing', () => {
+    const state = createFight(party(), room([mob('rat', { hp: 5 }), mob('spider')]), 'fallen');
+    step(state, [{ kind: 'focus', enemy: 0 }]);
+    while (view(state).enemies[0].hp > 0 && !state.done) step(state);
+    expect(view(state).focus).toBeNull();
+    const { events } = step(state);
+    const hits = events.filter((e) => e.kind === 'hit' && e.hero !== null);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((e) => e.kind === 'hit' && e.enemy === 1)).toBe(true);
+  });
+
   it('plays a special only when the player presses it', () => {
     const idle = playOut(party(), band(), 'manual');
     expect(idle.events.flat().filter((e) => e.kind === 'special')).toEqual([]);
@@ -153,6 +164,25 @@ describe('player actions', () => {
     expect(view(state).heroes[2].out).toBe(false);
   });
 
+  it('brings back the fallen ally the player picks with a resurrection, or says the prayer went unanswered', () => {
+    const outcomes = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const state = createFight(
+        [hero(member('c', { classId: 'cleric', special: 'resurrection' })), hero(member('a')), hero(member('b', { hp: 0 }))],
+        band(),
+        `res${i}`,
+      );
+      expect(view(state).heroes[0]).toMatchObject({ specialReady: true, specialUses: 1 });
+      const { events } = step(state, [{ kind: 'special', heroId: 'c', target: { side: 'hero', index: 2 } }]);
+      // Answered or not, the use is gone.
+      expect(view(state).heroes[0]).toMatchObject({ specialReady: false, specialUses: 0 });
+      if (events.some((e) => e.kind === 'revive' && e.hero === 2)) outcomes.add('revived');
+      else if (events.some((e) => e.kind === 'specialFailed' && e.hero === 0)) outcomes.add('failed');
+      else outcomes.add('silent');
+    }
+    expect([...outcomes].sort()).toEqual(['failed', 'revived']);
+  });
+
   it('costs a hero their next attack to change rows mid-fight', () => {
     const alone = () => [hero(member('a', { power: 10 }))];
     const swapped = createFight(alone(), band(), 'row');
@@ -189,6 +219,16 @@ describe('player actions', () => {
     expect(specialTarget(specials.flurry)).toBe('enemy');
     expect(specialTarget(specials.resurrection)).toBe('fallenAlly');
     expect(specialTarget(specials.secondWind)).toBeNull();
+  });
+
+  it('aims an enemy special at the standing focus without asking, and asks otherwise', () => {
+    const { specials } = jest.requireActual('@/content/specials');
+    const enemies = [{ hp: 10 }, { hp: 0 }];
+    expect(focusTarget(specials.flurry, enemies, 0)).toEqual({ side: 'enemy', index: 0 });
+    expect(focusTarget(specials.flurry, enemies, 1)).toBeNull();
+    expect(focusTarget(specials.flurry, enemies, null)).toBeNull();
+    expect(focusTarget(specials.resurrection, enemies, 0)).toBeNull();
+    expect(focusTarget(specials.secondWind, enemies, 0)).toBeNull();
   });
 });
 
