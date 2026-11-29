@@ -228,6 +228,10 @@ describe('the screens', () => {
     expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Lockpick' }).length).toBeGreaterThan(0);
+    // The grid is padded with visible empty cells out to whole rows (at least 3 rows of 6).
+    const filled = banked.roster.gear.length + 2; // gear + Firebomb + lockpick
+    const total = Math.max(18, Math.ceil(filled / 6) * 6);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Empty cell' }).length).toBe(total - filled);
     // Tapping the consumable opens its tooltip with its usage.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
     expect(textOf(tree)).toContain('Fire damage to every enemy.');
