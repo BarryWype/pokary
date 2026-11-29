@@ -242,7 +242,9 @@ describe('the screens', () => {
     const give = tree.root.findAllByProps({ accessibilityLabel: `Equip on ${hero.name}` })[0];
     act(() => give.props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[1].equipment.weapon).toBe(offer[1].gear[0].uid);
-    expect(textOf(tree)).toContain(`Worn by ${hero.name}`);
+    // The grid stays bare; the tooltip now says who wears it.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
+    expect(textOf(tree)).toContain(`worn by ${hero.name}`);
   });
 
   it('shows the store between runs and buys a consumable with banked gold', () => {

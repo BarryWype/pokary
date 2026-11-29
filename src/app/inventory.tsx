@@ -32,7 +32,7 @@ type Tip = { kind: 'gear'; uid: string } | { kind: 'item'; itemId: string } | { 
 /** Who wears a piece, if anyone. */
 const wornBy = (profile: Profile, uid: string) => profile.roster.heroes.find((h) => Object.values(h.equipment).includes(uid));
 
-/** The guild's inventory, between runs: a grid of every item; tap one for its tooltip. */
+/** The guild's inventory, between runs: one bordered grid of every item; tap one for its tooltip. */
 export default function Inventory() {
   const router = useRouter();
   const profile = useGameStore((s) => s.profile);
@@ -41,47 +41,8 @@ export default function Inventory() {
   const [tip, setTip] = useState<Tip | null>(null);
   const [equipUid, setEquipUid] = useState<string | null>(null);
   if (!profile) return null;
-  // Four cells per row, with the page padding and the grid gaps taken off.
-  const cell = Math.floor((width - 32 - 3 * 10) / 4);
-
-  const gearCell = (piece: Profile['roster']['gear'][number]) => {
-    const item = itemById[piece.itemId] as GearDef;
-    const wearer = wornBy(profile, piece.uid);
-    return (
-      <View key={piece.uid} style={styles.cell}>
-        <ItemSlot
-          state="ready"
-          emoji={item.emoji}
-          icon={item.icon}
-          frame={gearRules.colors[piece.rarity]}
-          size={cell}
-          accessibilityLabel={gearName(piece)}
-          onPress={() => {
-            setTip({ kind: 'gear', uid: piece.uid });
-            setEquipUid(null);
-          }}
-        />
-        {wearer ? <Text style={styles.cellNote}>{`Worn by ${wearer.name}`}</Text> : null}
-      </View>
-    );
-  };
-
-  const itemCell = (itemId: string, count: number) => {
-    const item = itemById[itemId];
-    return (
-      <View key={itemId} style={styles.cell}>
-        <ItemSlot
-          state="ready"
-          emoji={item.emoji}
-          icon={item.icon}
-          count={count}
-          size={cell}
-          accessibilityLabel={item.name}
-          onPress={() => setTip({ kind: 'item', itemId })}
-        />
-      </View>
-    );
-  };
+  // Up to six columns; three rows stay on screen, the rest scrolls.
+  const cell = Math.floor((width - 2 * 16 - 5 * 8) / 6);
 
   /** The tooltip's body: what the tapped item is and does. */
   const tipBody = () => {
@@ -131,36 +92,53 @@ export default function Inventory() {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.page}>
-        <Panel>
-          <Text style={styles.heading}>Gear</Text>
-        <Text style={styles.muted}>Looted pieces land here after a run. Tap a piece for its stats; equip it from here or from a mercenary’s sheet.</Text>
-        <View style={styles.grid}>{profile.roster.gear.map(gearCell)}</View>
-      </Panel>
-
-      <Panel>
-        <Text style={styles.heading}>Consumables</Text>
         <View style={styles.grid}>
+          {profile.roster.gear.map((piece) => {
+            const item = itemById[piece.itemId] as GearDef;
+            return (
+              <ItemSlot
+                key={piece.uid}
+                state="ready"
+                emoji={item.emoji}
+                icon={item.icon}
+                frame={gearRules.colors[piece.rarity]}
+                size={cell}
+                accessibilityLabel={gearName(piece)}
+                onPress={() => {
+                  setTip({ kind: 'gear', uid: piece.uid });
+                  setEquipUid(null);
+                }}
+              />
+            );
+          })}
           {Object.entries(profile.consumables)
             .filter(([, count]) => count > 0)
-            .map(([itemId, count]) => itemCell(itemId, count))}
+            .map(([itemId, count]) => {
+              const item = itemById[itemId];
+              return (
+                <ItemSlot
+                  key={itemId}
+                  state="ready"
+                  emoji={item.emoji}
+                  icon={item.icon}
+                  count={count}
+                  size={cell}
+                  accessibilityLabel={item.name}
+                  onPress={() => setTip({ kind: 'item', itemId })}
+                />
+              );
+            })}
           {profile.lockpicks > 0 ? (
-            <View style={styles.cell}>
-              <ItemSlot
-                state="ready"
-                emoji="🗝️"
-                count={profile.lockpicks}
-                size={cell}
-                accessibilityLabel="Lockpick"
-                onPress={() => setTip({ kind: 'lockpick' })}
-              />
-            </View>
+            <ItemSlot
+              state="ready"
+              emoji="🗝️"
+              count={profile.lockpicks}
+              size={cell}
+              accessibilityLabel="Lockpick"
+              onPress={() => setTip({ kind: 'lockpick' })}
+            />
           ) : null}
         </View>
-        {Object.values(profile.consumables).every((count) => count <= 0) && profile.lockpicks <= 0 ? (
-          <Text style={styles.muted}>None — buy some at the store.</Text>
-        ) : null}
-      </Panel>
-
         <Button title="Back" onPress={() => router.back()} />
       </ScrollView>
 
@@ -216,11 +194,8 @@ export default function Inventory() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.parchment },
   page: { padding: 16, gap: 10 },
-  heading: { fontSize: 22, marginBottom: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   muted: { color: colors.muted, fontSize: 15 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
-  cell: { alignItems: 'center', gap: 2 },
-  cellNote: { fontSize: 12, color: colors.muted, textAlign: 'center', width: 84 },
   tipOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tipCard: { maxWidth: 340, gap: 6 },
   tipTitle: { fontSize: 22 },
