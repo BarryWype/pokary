@@ -24,6 +24,7 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
+  usePreventRemove: () => {},
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
 }));
 
@@ -112,25 +113,21 @@ describe('the screens', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroId } });
   });
 
-  it('steps between mercenary sheets with the top arrows', () => {
+  it('steps to the next mercenary sheet, with no arrow on the last one', () => {
     const heroes = profile.roster.heroes;
     act(() => {
       useGameStore.setState({ profile, run: null });
     });
     mockRouteParams = { id: heroes[1].id };
     const tree = render(<HeroSheet />);
-    const prev = tree.root.findAllByProps({ accessibilityLabel: 'Previous mercenary' })[0];
-    const next = tree.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })[0];
-    expect(prev.props.disabled).toBe(false);
-    expect(next.props.disabled).toBe(false);
-    act(() => next.props.onPress());
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })[0].props.onPress());
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroes[2].id } });
-    act(() => prev.props.onPress());
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroes[0].id } });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Back' })[0].props.onPress());
+    expect(mockRouter.back).toHaveBeenCalled();
     act(() => tree.unmount());
-    mockRouteParams = { id: heroes[0].id };
-    const first = render(<HeroSheet />);
-    expect(first.root.findAllByProps({ accessibilityLabel: 'Previous mercenary' })[0].props.disabled).toBe(true);
+    mockRouteParams = { id: heroes[2].id };
+    const last = render(<HeroSheet />);
+    expect(last.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })).toHaveLength(0);
   });
 
   it('plays a fight round by round, saving its rounds, to its end on the run', () => {
@@ -204,13 +201,27 @@ describe('the screens', () => {
     expect(text).toContain('HP');
     expect(text).toContain('Equipment');
     expect(text).toContain('Inventory');
-    // Tap the weapon slot on the doll card, then equip the spare piece.
-    const slot = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0];
-    act(() => slot.props.onPress());
-    const spare = tree.root.findAllByProps({ title: gearName(offer[1].gear[0]) })[0];
-    expect(spare).toBeDefined();
-    act(() => spare.props.onPress());
-    expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
+    // Tap the weapon slot: the drawer opens on the bag, with the hero's weapon in the compare bar.
+    const old = banked.roster.heroes[0].equipment.weapon!;
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Equipped');
+    // A first tap compares it, a second equips it; the old weapon goes back to the bag.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
+    expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(old);
+    expect(textOf(tree)).toContain('Tap an item to compare');
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
+    const after = useGameStore.getState().profile!;
+    expect(after.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === old)!) }).length).toBeGreaterThan(0);
+    // An armour piece of another hero is greyed: selecting it shows why, and Equip stays off.
+    const armour = after.roster.heroes[1].equipment.armor!;
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === armour)!) })[0].props.onPress());
+    expect(textOf(tree)).toContain('Goes in the armour slot');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Equip' })[0].props.disabled).toBe(true);
+    // Unequip empties the slot; the close button closes the drawer.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Unequip' })[0].props.onPress());
+    expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBeNull();
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Close' })[0].props.onPress());
   });
 
   it('shows the guild inventory as a grid, with a tooltip per item, and equips from the tooltip', () => {

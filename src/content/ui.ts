@@ -12,3 +12,14 @@ export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
 
 /** Fight screen speeds. */
 export const fightSpeeds = [1, 2] as const;
+
+/** The hero sheet's slot names. */
+export const slotNames = {
+  weapon: 'Weapon',
+  armor: 'Armour',
+  helmet: 'Helmet',
+  offhand: 'Off-hand',
+  consumable: 'Consumable',
+  potion: 'Second potion',
+  trinket: 'Trinket',
+} as const;
