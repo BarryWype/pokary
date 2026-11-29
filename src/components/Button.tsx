@@ -14,12 +14,14 @@ type Props = {
   emoji?: string;
   icon?: ImageSourcePropType;
   small?: boolean;
+  /** Overrides the accessibility label (defaults to `title`, e.g. when several buttons share a title). */
+  accessibilityLabel?: string;
 };
 
 /** A pixel-art button: square, outlined, bevelled; the bevel flips while pressed. */
-export function Button({ title, onPress, disabled, color = colors.wood, emoji, icon, small }: Props) {
+export function Button({ title, onPress, disabled, color = colors.wood, emoji, icon, small, accessibilityLabel }: Props) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={[styles.outline, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.outline, disabled && styles.disabled]}>
       {({ pressed }) => (
         <View style={[styles.face, small && styles.small, { backgroundColor: color }, pressed && styles.pressed]}>
           {emoji ? (

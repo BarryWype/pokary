@@ -39,6 +39,7 @@ export default function Squad() {
             {slot ? (
               <View style={styles.controls}>
                 <Button small title={slot.row === 'front' ? 'Front row' : 'Back row'} onPress={() => updateProfile((p) => setSlot(p, hero.id, { row: slot.row === 'front' ? 'back' : 'front' }))} />
+                <Button small title="Sheet" onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })} />
                 <Button
                   small
                   emoji={own ? itemById[own].emoji : '🫙'}

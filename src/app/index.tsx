@@ -54,6 +54,7 @@ function Hall() {
         <Text style={styles.muted}>{`Runs: ${profile.runsPlayed}`}</Text>
       </View>
       <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
+      <Button title="Store" emoji="🛒" onPress={() => router.push('/shop')} />
       {offer ? (
         <Panel>
           <Text style={styles.heading}>The tavern’s free recruit</Text>
@@ -68,7 +69,7 @@ function Hall() {
         <Button small title="Squad" onPress={() => router.navigate('/squad')} />
       </View>
       {profile.roster.heroes.map((hero) => (
-        <HeroCard key={hero.id} hero={hero} roster={profile.roster}>
+        <HeroCard key={hero.id} hero={hero} roster={profile.roster} onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })}>
           {isInjured(profile, hero.id) ? <IconLabel emoji="🩹" label="Injured: sits out the next run" labelStyle={styles.bad} /> : null}
         </HeroCard>
       ))}

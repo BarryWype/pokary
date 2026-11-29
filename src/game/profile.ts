@@ -1,12 +1,14 @@
 import { heroClasses } from '@/content/heroes';
 import { runRules } from '@/content/locations';
+import { itemById } from '@/content/lookup';
 import { baseClasses, squadSize } from '@/content/roster';
+import { shopPrices } from '@/content/shop';
 
 import type { SquadSlot } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
 import { addXp, healingPotion } from './team/team';
-import type { Roster } from './types';
+import type { GearDef, Roster } from './types';
 
 // The player's guild between runs: the roster, its gear and consumables, the
 // gold banked, the squad they last set up.
@@ -62,6 +64,35 @@ export function setSquad(profile: Profile, heroId: string, inSquad: boolean, rep
 
 export function setSlot(profile: Profile, heroId: string, change: Partial<Pick<SquadSlot, 'row'>>): Profile {
   return { ...profile, squad: profile.squad.map((s) => (s.heroId === heroId ? { ...s, ...change } : s)) };
+}
+
+/** The slots a gear piece can be equipped to. */
+export type GearSlot = 'helmet' | 'weapon' | 'armor' | 'offhand';
+
+/**
+ * Equips a piece of the stash to a hero's slot (null empties it; the piece
+ * stays in the stash). The piece must fit the slot and not be worn by another
+ * hero.
+ */
+export function equipGear(profile: Profile, heroId: string, slot: GearSlot, uid: string | null): Profile {
+  const hero = profile.roster.heroes.find((h) => h.id === heroId);
+  if (!hero) return profile;
+  if (uid !== null) {
+    const piece = profile.roster.gear.find((g) => g.uid === uid);
+    const item = piece ? (itemById[piece.itemId] as GearDef) : null;
+    if (!piece || !item || item.slot !== slot) return profile;
+    if (profile.roster.heroes.some((h) => h.id !== heroId && h.equipment[slot] === uid)) return profile;
+  }
+  const heroes = profile.roster.heroes.map((h) => (h.id === heroId ? { ...h, equipment: { ...h.equipment, [slot]: uid } } : h));
+  return { ...profile, roster: { ...profile.roster, heroes } };
+}
+
+/** Buys a store item for banked gold: a consumable into the stock, or a lockpick for the next run. */
+export function buyItem(profile: Profile, itemId: string): Profile {
+  const price = shopPrices[itemId];
+  if (price === undefined || profile.gold < price) return profile;
+  if (itemId === 'lockpick') return { ...profile, gold: profile.gold - price, lockpicks: profile.lockpicks + 1 };
+  return { ...profile, gold: profile.gold - price, consumables: { ...profile.consumables, [itemId]: (profile.consumables[itemId] ?? 0) + 1 } };
 }
 
 /** Moves a consumable from the stock into the hero's slot (null empties it); the old one goes back. */

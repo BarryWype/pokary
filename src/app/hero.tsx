@@ -1,0 +1,191 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { Button } from '@/components/Button';
+import { GameIcon } from '@/components/GameIcon';
+import { IconLabel } from '@/components/IconLabel';
+import { Panel } from '@/components/Panel';
+import { Text } from '@/components/Text';
+import { heroClasses } from '@/content/heroes';
+import { gearName, itemById } from '@/content/lookup';
+import { specials } from '@/content/specials';
+import { traitById } from '@/content/traits';
+import { equipConsumable, equipGear, type GearSlot } from '@/game/profile';
+import { hasPotionSlot, heroStats } from '@/game/team/team';
+import type { GearDef } from '@/game/types';
+import { useGameStore } from '@/store/gameStore';
+import { colors, ui } from '@/theme';
+
+/** The slots shown on the sheet: the four gear slots plus the consumable ones. */
+type SheetSlot = GearSlot | 'consumable' | 'potion';
+
+const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'helmet', 'offhand'];
+const SLOT_NAMES: Record<SheetSlot, string> = {
+  weapon: 'Weapon',
+  armor: 'Armour',
+  helmet: 'Helmet',
+  offhand: 'Off-hand',
+  consumable: 'Consumable',
+  potion: 'Second potion',
+};
+
+/** Who wears a piece, if anyone. */
+const wornBy = (profile: { roster: { heroes: { id: string; name: string; equipment: Record<string, string | null> }[] } }, uid: string) =>
+  profile.roster.heroes.find((h) => Object.values(h.equipment).includes(uid));
+
+export default function HeroSheet() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const profile = useGameStore((s) => s.profile);
+  const updateProfile = useGameStore((s) => s.updateProfile);
+  const [picker, setPicker] = useState<SheetSlot | null>(null);
+  if (!profile || !id) return null;
+  const hero = profile.roster.heroes.find((h) => h.id === id);
+  if (!hero) return null;
+  const stats = heroStats(profile.roster, hero);
+  const heroClass = heroClasses[hero.classId];
+  const trait = traitById[hero.trait];
+  const special = specials[hero.special];
+  const slots: SheetSlot[] = [...GEAR_SLOTS, 'consumable', ...(hasPotionSlot(hero) ? (['potion'] as const) : [])];
+
+  /** The pieces that can go in a gear slot: of that slot, in the stash or worn by this hero. */
+  const gearChoices = (slot: GearSlot) =>
+    profile.roster.gear.filter((piece) => {
+      const item = itemById[piece.itemId] as GearDef;
+      if (item.slot !== slot) return false;
+      const wearer = wornBy(profile, piece.uid);
+      return !wearer || wearer.id === hero.id;
+    });
+  /** The consumables that can go in a consumable slot: the hero's own, then the stock. */
+  const consumableChoices = (slot: 'consumable' | 'potion') => [
+    null,
+    ...new Set([...(hero.equipment[slot] ? [hero.equipment[slot]!] : []), ...Object.keys(profile.consumables).filter((k) => profile.consumables[k] > 0)]),
+  ];
+
+  const equippedLabel = (slot: SheetSlot) => {
+    const uid = hero.equipment[slot];
+    if (!uid) return '—';
+    if (slot === 'consumable' || slot === 'potion') return itemById[uid].name;
+    const piece = profile.roster.gear.find((g) => g.uid === uid);
+    return piece ? gearName(piece) : itemById[uid].name;
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <View style={styles.top}>
+        <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={44} />
+        <View style={styles.lines}>
+          <Text style={styles.name}>{hero.name}</Text>
+          <Text style={styles.sub}>{`${heroClass.name}, level ${hero.level}`}</Text>
+        </View>
+      </View>
+
+      <Panel>
+        <Text style={styles.heading}>Abilities</Text>
+        <Text style={styles.abilityKind}>Passive</Text>
+        <Text style={styles.abilityName}>{trait?.name ?? '—'}</Text>
+        <Text style={styles.muted}>{trait?.description ?? ''}</Text>
+        <Text style={styles.abilityKind}>Active — tap it in a fight to use it</Text>
+        <IconLabel emoji="✨" icon={special.icon} label={special.name} size={18} labelStyle={styles.abilityName} />
+        <Text style={styles.muted}>{special.description}</Text>
+      </Panel>
+
+      <Panel>
+        <Text style={styles.heading}>Stats</Text>
+        <Text>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
+        <Text>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
+      </Panel>
+
+      <Panel>
+        <Text style={styles.heading}>Equipment</Text>
+        {slots.map((slot) => (
+          <View key={slot} style={styles.slotRow}>
+            <Text style={styles.slotName}>{SLOT_NAMES[slot]}</Text>
+            <Text style={styles.slotValue}>{equippedLabel(slot)}</Text>
+            <Button small title="Change" onPress={() => setPicker(picker === slot ? null : slot)} />
+          </View>
+        ))}
+        {picker ? (
+          <View style={styles.picker}>
+            <Text style={styles.muted}>{`Choose for ${SLOT_NAMES[picker].toLowerCase()}:`}</Text>
+            {picker === 'consumable' || picker === 'potion'
+              ? consumableChoices(picker).map((choice) => (
+                  <Button
+                    key={choice ?? 'empty'}
+                    small
+                    emoji={choice ? itemById[choice].emoji : undefined}
+                    icon={choice ? itemById[choice].icon : undefined}
+                    title={choice ? itemById[choice].name : 'Empty the slot'}
+                    onPress={() => {
+                      updateProfile((p) => equipConsumable(p, hero.id, choice, picker));
+                      setPicker(null);
+                    }}
+                  />
+                ))
+              : [
+                  ...gearChoices(picker).map((piece) => (
+                    <Button
+                      key={piece.uid}
+                      small
+                      emoji={itemById[piece.itemId].emoji}
+                      icon={itemById[piece.itemId].icon}
+                      title={gearName(piece)}
+                      onPress={() => {
+                        updateProfile((p) => equipGear(p, hero.id, picker, piece.uid));
+                        setPicker(null);
+                      }}
+                    />
+                  )),
+                  <Button key="empty" small title="Empty the slot" onPress={() => {
+                    updateProfile((p) => equipGear(p, hero.id, picker, null));
+                    setPicker(null);
+                  }} />,
+                ]}
+          </View>
+        ) : null}
+      </Panel>
+
+      <Panel>
+        <Text style={styles.heading}>Inventory</Text>
+        <Text style={styles.muted}>Everything the guild owns; looted pieces land here after a run.</Text>
+        {profile.roster.gear.map((piece) => {
+          const item = itemById[piece.itemId];
+          const wearer = wornBy(profile, piece.uid);
+          return (
+            <View key={piece.uid} style={styles.gearRow}>
+              <IconLabel emoji={item.emoji} icon={item.icon} label={gearName(piece)} size={20} labelStyle={styles.gearName} />
+              <Text style={styles.muted}>{wearer ? `Worn by ${wearer.name}` : 'In the stash'}</Text>
+            </View>
+          );
+        })}
+        {Object.entries(profile.consumables)
+          .filter(([, count]) => count > 0)
+          .map(([itemId, count]) => (
+            <IconLabel key={itemId} emoji={itemById[itemId].emoji} icon={itemById[itemId].icon} label={`${count} ${itemById[itemId].name}`} size={20} />
+          ))}
+        {profile.lockpicks > 0 ? <IconLabel emoji="🗝️" label={`${profile.lockpicks} lockpicks`} size={20} /> : null}
+      </Panel>
+
+      <Button title="Back" onPress={() => router.back()} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 16, gap: 10 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lines: { flex: 1 },
+  name: { fontSize: 26 },
+  sub: { fontSize: 16, color: colors.muted },
+  heading: { fontSize: 20, marginBottom: 4 },
+  abilityKind: { fontSize: 14, color: ui.keyword, marginTop: 6 },
+  abilityName: { fontSize: 17 },
+  muted: { color: colors.muted, fontSize: 14 },
+  slotRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  slotName: { width: 92, fontSize: 15, color: colors.muted },
+  slotValue: { flex: 1, fontSize: 15 },
+  picker: { gap: 6, marginTop: 8, borderTopWidth: 1, borderColor: colors.muted, paddingTop: 8 },
+  gearRow: { gap: 2, marginTop: 4 },
+  gearName: { fontSize: 15 },
+});

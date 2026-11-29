@@ -1,8 +1,9 @@
 import { runRules } from '@/content/locations';
+import { shopPrices } from '@/content/shop';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
-import { bankRun, claimRecruit, equipConsumable, newProfile, setSquad, startingOffer } from './profile';
+import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, newProfile, setSquad, startingOffer } from './profile';
 
 const offer = startingOffer('profile');
 const picked = [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id];
@@ -49,6 +50,37 @@ describe('the guild', () => {
     expect(claimed.roster.heroes).toHaveLength(4);
     expect(claimRecruit(claimed, 1).roster.heroes).toHaveLength(4);
     expect(bankRun(claimed, finished('left')).freeRecruit!.claimed).toBe(true);
+  });
+
+  it('equips a stash piece to a hero’s slot, and only one that fits and is free', () => {
+    // A won run banks a spare weapon into the stash.
+    const p = bankRun(profile(), finished('left'));
+    const spare = offer[1].gear[0];
+    expect(p.roster.gear).toContainEqual(spare);
+    // A piece worn by another hero can't be taken.
+    const worn = p.roster.heroes.find((h) => h.id === picked[0])!.equipment.weapon!;
+    expect(equipGear(p, picked[1], 'weapon', worn)).toBe(p);
+    // The spare fits the weapon slot; the hero's old weapon stays in the stash.
+    const moved = equipGear(p, picked[0], 'weapon', spare.uid);
+    expect(moved.roster.heroes.find((h) => h.id === picked[0])!.equipment.weapon).toBe(spare.uid);
+    expect(moved.roster.gear).toContainEqual(p.roster.gear.find((g) => g.uid === worn)!);
+    // It does not fit the armour slot, and an unknown uid changes nothing.
+    expect(equipGear(moved, picked[0], 'armor', spare.uid)).toBe(moved);
+    expect(equipGear(moved, picked[0], 'weapon', 'nope')).toBe(moved);
+  });
+
+  it('buys from the store with banked gold: a consumable into the stock, a lockpick aside', () => {
+    const p = { ...profile(), gold: 40 };
+    const bought = buyItem(p, 'firebomb');
+    expect(bought.gold).toBe(40 - shopPrices.firebomb);
+    expect(bought.consumables.firebomb).toBe(1);
+    const pick = buyItem(p, 'lockpick');
+    expect(pick.gold).toBe(40 - shopPrices.lockpick);
+    expect(pick.lockpicks).toBe(1);
+    // Too poor, or unknown item: nothing changes.
+    const broke = { ...profile(), gold: 1 };
+    expect(buyItem(broke, 'firebomb')).toBe(broke);
+    expect(buyItem(p, 'nope')).toBe(p);
   });
 
   it('swaps consumables between the stock and a hero’s slot', () => {

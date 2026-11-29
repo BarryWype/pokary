@@ -1,24 +1,28 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { fightRules } from '@/content/fight';
+import { gearName } from '@/content/lookup';
 import { neighbours } from '@/game/dungeon/generate';
 import { enterRoom, startRun } from '@/game/dungeon/run';
 import { newProfile, startingOffer } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 
 import Home from '@/app/index';
+import HeroSheet from '@/app/hero';
 import Location from '@/app/location';
 import Fight from '@/app/run/fight';
 import RunMap from '@/app/run/map';
 import RoomChoice from '@/app/run/room';
 import RunSummary from '@/app/run/summary';
+import Shop from '@/app/shop';
 import Squad from '@/app/squad';
 
 const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), push: jest.fn(), back: jest.fn() };
+let mockRouteParams: Record<string, string> = {};
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockRouteParams,
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
 }));
 
@@ -43,6 +47,7 @@ const textOf = (tree: ReactTestRenderer) => JSON.stringify(tree.toJSON());
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockRouteParams = {};
   Object.values(mockRouter).forEach((fn) => fn.mockClear());
 });
 afterEach(() => {
@@ -128,6 +133,41 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain('Play');
     act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
     expect(textOf(tree)).toContain('round 3');
+  });
+
+  it('shows a hero’s sheet — stats, passive and active, equipment — and equips a stash piece', () => {
+    const banked = { ...profile, gold: 30, roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] } };
+    act(() => {
+      useGameStore.setState({ profile: banked, run: null });
+    });
+    mockRouteParams = { id: profile.roster.heroes[0].id };
+    const tree = render(<HeroSheet />);
+    const text = textOf(tree);
+    expect(text).toContain('Passive');
+    expect(text).toContain('Active');
+    expect(text).toContain('HP');
+    expect(text).toContain('Equipment');
+    expect(text).toContain('Inventory');
+    // Open the weapon picker and equip the spare piece.
+    const change = tree.root.findAllByProps({ title: 'Change' })[0];
+    act(() => change.props.onPress());
+    const spare = tree.root.findAllByProps({ title: gearName(offer[1].gear[0]) })[0];
+    expect(spare).toBeDefined();
+    act(() => spare.props.onPress());
+    expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
+  });
+
+  it('shows the store between runs and buys a consumable with banked gold', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, gold: 40 }, run: null });
+    });
+    const tree = render(<Shop />);
+    expect(textOf(tree)).toContain('40 gold');
+    const firebomb = tree.root.findAllByProps({ accessibilityLabel: 'Buy Firebomb' })[0];
+    act(() => firebomb.props.onPress());
+    const after = useGameStore.getState().profile!;
+    expect(after.gold).toBe(15);
+    expect(after.consumables.firebomb).toBe(1);
   });
 
   it('shows a loot room’s finds and a finished run’s summary', () => {
