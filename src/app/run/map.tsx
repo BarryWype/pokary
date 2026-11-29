@@ -77,7 +77,7 @@ function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: Par
       onPress={onPick}
       style={[styles.partyCell, { width: cellWidth }]}
     >
-      <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={36} />
+      <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={54} />
       <HpBar hp={runHero.out ? 0 : runHero.hp} maxHp={member.maxHp} />
       <Text style={styles.partyName} numberOfLines={1}>
         {`${member.name} · ${runHero.row}`}
