@@ -41,6 +41,9 @@ import type {
 import { activeHookOwners, activeHooks, type ActiveHooks, type Attack, type FamilyBase, type Incoming } from './familyEffects';
 import { createTally, type RunTally, type Share } from './tally';
 
+/** What the player does in a fight, applied at the start of the next round (see game/fight/). */
+export type PlayerAction = never;
+
 export type ExpeditionRules = typeof expeditionRules;
 
 /** A briefing with nothing in it: expeditions launched before briefings existed play this. */
@@ -449,12 +452,20 @@ export function prepareSimulation(
   };
 }
 
+/** A fight in progress: it pauses before each round for that round's player actions. */
+export type FightRun = Generator<void, void, PlayerAction[]>;
+
+/** Plays a fight to its end with no player input. */
+const drain = (run: FightRun) => {
+  for (let step = run.next([]); !step.done; step = run.next([]));
+};
+
 /**
- * Plays one prepared run: the seed's first draw is the day's fortune, then the
- * encounters are drawn and fought round by round, to the boss or the party's
- * knock-out.
+ * The world of one prepared run: its heroes, rng streams and fight rules. The
+ * seed's first draw is the fortune; `playRun` then draws PQ's encounters and
+ * fights them round by round, to the boss or the party's knock-out.
  */
-export function runPrepared(prepared: PreparedSimulation, seed: string): RunResult {
+function createWorld(prepared: PreparedSimulation, seed: string) {
   const {
     rules,
     dungeon,
@@ -697,13 +708,13 @@ export function runPrepared(prepared: PreparedSimulation, seed: string): RunResu
   /** Heroes who attacked at least once. */
   const attacked = new Set<string>();
 
-  const fight = (
+  const fight = function* (
     enemyDefs: (MobDef | BossDef)[],
     result: EncounterResult,
     enemiesFirst: boolean,
     isBoss = false,
     allies: typeof raised = [],
-  ) => {
+  ): FightRun {
     const enemies: EnemyState[] = enemyDefs.map((def) => {
       const maxHp = def.hp;
       // The dead walk here: undead are harder to put down.
@@ -1697,6 +1708,7 @@ export function runPrepared(prepared: PreparedSimulation, seed: string): RunResu
     };
     try {
       for (let round = 1; round <= maxRounds; round++) {
+        yield;
         result.rounds = round;
         currentRound = round;
         // A special's lasting effects: poison wears, regrowth heals, rally's rounds count down.
@@ -1789,15 +1801,15 @@ export function runPrepared(prepared: PreparedSimulation, seed: string): RunResu
   };
 
   /** A fight with the wounds the briefing's missed threats inflict around it. */
-  const runFight = (
+  const runFight = function* (
     enemyDefs: (MobDef | BossDef)[],
     result: EncounterResult,
     enemiesFirst: boolean,
     isBoss = false,
-  ) => {
+  ): FightRun {
     const allies = raised;
     raised = [];
-    fight(enemyDefs, result, enemiesFirst, isBoss, allies);
+    yield* fight(enemyDefs, result, enemiesFirst, isBoss, allies);
     if (result.cleared && hooks.afterFight.length > 0 && alive().length > 0) {
       const after = {
         ...familyBase(result),
@@ -1905,7 +1917,7 @@ export function runPrepared(prepared: PreparedSimulation, seed: string): RunResu
       }
       const result = emptyResult('fight', '', encounter.mobs);
       if (druid) result.effects.push({ heroId: druid.hero.member.heroId, key: 'calmBeast' });
-      runFight(enemies, result, exposedAt(fightsSeen));
+      drain(runFight(enemies, result, exposedAt(fightsSeen)));
       fightsSeen++;
       return result;
     }
@@ -1950,135 +1962,144 @@ export function runPrepared(prepared: PreparedSimulation, seed: string): RunResu
     return quietResult(encounter.type === 'obstacle' ? encounter.name : eventById[encounter.eventId].name);
   };
 
-  const encounterCount = rng.int(dungeon.encounterCount[0], dungeon.encounterCount[1]);
-  // A small chance of bad luck no stats can prevent, so no run is ever certain.
-  const mishapAt = rng.chance(rules.mishapChance) ? rng.int(0, encounterCount - 1) : -1;
-  // The steps before the boss, drawn up front so a drawn threat can be guaranteed its encounter.
-  const steps: EncounterDef[] = Array.from({ length: encounterCount - 1 }, () => rng.weighted(dungeon.encounters, (e) => e.weight));
-  const drawn = (type: EncounterDef['type']) => steps.some((e) => e.type === type);
-  // A drawn threat that never came up takes the last free step before the boss.
-  let lastFree = steps.length - 1;
-  const guarantee = (threatId: 'traps', type: 'trap') => {
-    if (!activeBriefing.threats.some((t) => t.id === threatId) || drawn(type)) return;
-    const entry = dungeon.encounters.find((e) => e.type === type);
-    if (entry && lastFree >= 0) steps[lastFree--] = entry;
-  };
-  guarantee('traps', 'trap');
-  /** Steps a family effect skips (Watch 2), with the effect to log on each. */
-  const skipped = new Map<number, { effect: FamilyEffectId; heroId: string | null }>();
-  const ambushes = new Map<number, { effect: FamilyEffectId; heroId: string | null }>();
-  if (hooks.runPlan.length > 0) {
-    // A fight's strength: its enemies' HP times their damage, summed.
-    const fights = steps.flatMap((step, index) =>
-      step.type === 'fight' ? [{ index, strength: expand(step.mobs).reduce((sum: number, mob: MobDef) => sum + mob.hp * mob.damage, 0) }] : [],
-    );
-    const plan = {
-      fights,
-      heroOf: (family: FamilyId) => heroes.find((h) => h.member.familyTags.some((t) => t.family === family)) ?? heroes[0],
-      skip: (index: number, effect: FamilyEffectId, heroId: string | null) => skipped.set(index, { effect, heroId }),
-      ambush: (index: number, effect: FamilyEffectId, heroId: string | null) => ambushes.set(index, { effect, heroId }),
+  const playRun = (): RunResult => {
+    const encounterCount = rng.int(dungeon.encounterCount[0], dungeon.encounterCount[1]);
+    // A small chance of bad luck no stats can prevent, so no run is ever certain.
+    const mishapAt = rng.chance(rules.mishapChance) ? rng.int(0, encounterCount - 1) : -1;
+    // The steps before the boss, drawn up front so a drawn threat can be guaranteed its encounter.
+    const steps: EncounterDef[] = Array.from({ length: encounterCount - 1 }, () => rng.weighted(dungeon.encounters, (e) => e.weight));
+    const drawn = (type: EncounterDef['type']) => steps.some((e) => e.type === type);
+    // A drawn threat that never came up takes the last free step before the boss.
+    let lastFree = steps.length - 1;
+    const guarantee = (threatId: 'traps', type: 'trap') => {
+      if (!activeBriefing.threats.some((t) => t.id === threatId) || drawn(type)) return;
+      const entry = dungeon.encounters.find((e) => e.type === type);
+      if (entry && lastFree >= 0) steps[lastFree--] = entry;
     };
-    for (const hook of hooks.runPlan) hook(plan);
-  }
-
-  const encounters: EncounterResult[] = [];
-  for (let i = 0; i < encounterCount && alive().length > 0; i++) {
-    if (i === mishapAt) {
-      encounters.push(emptyResult('mishap', rules.mishaps[rng.int(0, rules.mishaps.length - 1)]));
-      break;
+    guarantee('traps', 'trap');
+    /** Steps a family effect skips (Watch 2), with the effect to log on each. */
+    const skipped = new Map<number, { effect: FamilyEffectId; heroId: string | null }>();
+    const ambushes = new Map<number, { effect: FamilyEffectId; heroId: string | null }>();
+    if (hooks.runPlan.length > 0) {
+      // A fight's strength: its enemies' HP times their damage, summed.
+      const fights = steps.flatMap((step, index) =>
+        step.type === 'fight' ? [{ index, strength: expand(step.mobs).reduce((sum: number, mob: MobDef) => sum + mob.hp * mob.damage, 0) }] : [],
+      );
+      const plan = {
+        fights,
+        heroOf: (family: FamilyId) => heroes.find((h) => h.member.familyTags.some((t) => t.family === family)) ?? heroes[0],
+        skip: (index: number, effect: FamilyEffectId, heroId: string | null) => skipped.set(index, { effect, heroId }),
+        ambush: (index: number, effect: FamilyEffectId, heroId: string | null) => ambushes.set(index, { effect, heroId }),
+      };
+      for (const hook of hooks.runPlan) hook(plan);
     }
-    if (i < encounterCount - 1) {
-      const skip = skipped.get(i);
-      if (skip) {
-        const result = quietResult('');
-        result.effects.push({ heroId: skip.heroId, key: 'family', familyEffect: skip.effect });
-        tally?.credit('family', skip.effect, null, 'fights', 1);
+
+    const encounters: EncounterResult[] = [];
+    for (let i = 0; i < encounterCount && alive().length > 0; i++) {
+      if (i === mishapAt) {
+        encounters.push(emptyResult('mishap', rules.mishaps[rng.int(0, rules.mishaps.length - 1)]));
+        break;
+      }
+      if (i < encounterCount - 1) {
+        const skip = skipped.get(i);
+        if (skip) {
+          const result = quietResult('');
+          result.effects.push({ heroId: skip.heroId, key: 'family', familyEffect: skip.effect });
+          tally?.credit('family', skip.effect, null, 'fights', 1);
+          encounters.push(result);
+          continue;
+        }
+        surprised = ambushes.get(i) ?? null;
+        const result = runEncounter(steps[i]);
+        surprised = null;
         encounters.push(result);
-        continue;
-      }
-      surprised = ambushes.get(i) ?? null;
-      const result = runEncounter(steps[i]);
-      surprised = null;
-      encounters.push(result);
-      if (!result.cleared) break;
-      // The family effects between fights, then a hero's between-fights special, before the healer.
-      if (fought(result) && hooks.betweenFights.length > 0 && alive().length > 0) {
-        const between = { ...familyBase(result), heroes: alive() };
-        runHooks('betweenFights', between);
-      }
-      if (fought(result)) {
-        for (const hero of alive()) {
-          const def = specialOf(hero);
-          if (def?.trigger.kind === 'betweenFights' && def.effect.kind === 'heal' && alive().some((h) => h.hp < h.member.maxHp)) {
-            for (const h of alive()) {
-              const healed = heal(h, def.effect.pct, result);
-              tally?.healBy(hero.member.heroId, healed);
+        if (!result.cleared) break;
+        // The family effects between fights, then a hero's between-fights special, before the healer.
+        if (fought(result) && hooks.betweenFights.length > 0 && alive().length > 0) {
+          const between = { ...familyBase(result), heroes: alive() };
+          runHooks('betweenFights', between);
+        }
+        if (fought(result)) {
+          for (const hero of alive()) {
+            const def = specialOf(hero);
+            if (def?.trigger.kind === 'betweenFights' && def.effect.kind === 'heal' && alive().some((h) => h.hp < h.member.maxHp)) {
+              for (const h of alive()) {
+                const healed = heal(h, def.effect.pct, result);
+                tally?.healBy(hero.member.heroId, healed);
+              }
+              result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
             }
-            result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
           }
         }
+        // A healer tends the party between encounters.
+        const healer = withAbility('partyHeal');
+        if (healer && alive().some((h) => h.hp < h.member.maxHp)) {
+          alive().forEach((hero) => {
+            const healed = heal(hero, healer.ability.pct * partyHealFactor, result);
+            tally?.healBy(healer.hero.member.heroId, healed);
+          });
+          result.effects.push({ heroId: healer.hero.member.heroId, key: 'partyHeal' });
+        }
+        continue;
       }
-      // A healer tends the party between encounters.
-      const healer = withAbility('partyHeal');
-      if (healer && alive().some((h) => h.hp < h.member.maxHp)) {
-        alive().forEach((hero) => {
-          const healed = heal(hero, healer.ability.pct * partyHealFactor, result);
-          tally?.healBy(healer.hero.member.heroId, healed);
-        });
-        result.effects.push({ heroId: healer.hero.member.heroId, key: 'partyHeal' });
+      const result = emptyResult('boss', dungeon.boss.name);
+      drain(runFight([dungeon.boss], result, exposedAt(fightsSeen), true));
+      fightsSeen++;
+      // A won boss fight pays a hero's Steal its extra loot rolls.
+      if (result.cleared) {
+        for (const hero of alive()) {
+          const def = specialOf(hero);
+          if (def?.trigger.kind !== 'bossWon' || def.effect.kind !== 'extraLoot') continue;
+          extraLootRolls += def.effect.rolls;
+          specialRunSpent.add(hero.member.heroId);
+          result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
+        }
       }
-      continue;
+      encounters.push(result);
     }
-    const result = emptyResult('boss', dungeon.boss.name);
-    runFight([dungeon.boss], result, exposedAt(fightsSeen), true);
-    fightsSeen++;
-    // A won boss fight pays a hero's Steal its extra loot rolls.
-    if (result.cleared) {
-      for (const hero of alive()) {
-        const def = specialOf(hero);
-        if (def?.trigger.kind !== 'bossWon' || def.effect.kind !== 'extraLoot') continue;
-        extraLootRolls += def.effect.rolls;
-        specialRunSpent.add(hero.member.heroId);
-        result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
-      }
+
+    const encountersCleared = encounters.filter((e) => e.cleared).length;
+    const bossDefeated = encounters.some((e) => e.kind === 'boss' && e.cleared);
+    const anyKnockedOut = encounters.some((e) => e.knockedOut.length > 0);
+    // The run's last encounter carries the notes of the family effects paid once the run is over.
+    if (hooks.runEnd.length > 0 && encounters.length > 0) {
+      const end = { ...familyBase(encounters[encounters.length - 1]), won: bossDefeated, cleared: encountersCleared };
+      for (const hook of hooks.runEnd) hook(end);
     }
-    encounters.push(result);
-  }
+    const outcome: ExpeditionOutcome = bossDefeated
+      ? anyKnockedOut
+        ? 'success'
+        : 'flawless'
+      : encountersCleared > 0
+        ? 'retreat'
+        : 'defeat';
 
-  const encountersCleared = encounters.filter((e) => e.cleared).length;
-  const bossDefeated = encounters.some((e) => e.kind === 'boss' && e.cleared);
-  const anyKnockedOut = encounters.some((e) => e.knockedOut.length > 0);
-  // The run's last encounter carries the notes of the family effects paid once the run is over.
-  if (hooks.runEnd.length > 0 && encounters.length > 0) {
-    const end = { ...familyBase(encounters[encounters.length - 1]), won: bossDefeated, cleared: encountersCleared };
-    for (const hook of hooks.runEnd) hook(end);
-  }
-  const outcome: ExpeditionOutcome = bossDefeated
-    ? anyKnockedOut
-      ? 'success'
-      : 'flawless'
-    : encountersCleared > 0
-      ? 'retreat'
-      : 'defeat';
-
-  return {
-    encounters,
-    encounterCount,
-    encountersCleared,
-    bossDefeated,
-    outcome,
-    bonusGold: encounters.reduce((sum, e) => sum + e.gold, 0),
-    hp: heroes.map((h) => ({ heroId: h.member.heroId, hp: Math.round(h.hp), maxHp: h.member.maxHp })),
-    consumed: encounters.flatMap((e) => e.consumed),
-    attacked: [...attacked],
-    threats: scores.threats,
-    signed,
-    extraLootRolls,
-    familyMaterials,
-    potionsDrunk,
-    families,
-    ...(tally ? { tally: tally.finish(encounters) } : {}),
+    return {
+      encounters,
+      encounterCount,
+      encountersCleared,
+      bossDefeated,
+      outcome,
+      bonusGold: encounters.reduce((sum, e) => sum + e.gold, 0),
+      hp: heroes.map((h) => ({ heroId: h.member.heroId, hp: Math.round(h.hp), maxHp: h.member.maxHp })),
+      consumed: encounters.flatMap((e) => e.consumed),
+      attacked: [...attacked],
+      threats: scores.threats,
+      signed,
+      extraLootRolls,
+      familyMaterials,
+      potionsDrunk,
+      families,
+      ...(tally ? { tally: tally.finish(encounters) } : {}),
+    };
   };
+
+  return { playRun };
+}
+
+/** Plays one prepared run, as PQ does: its encounters, then its boss. */
+export function runPrepared(prepared: PreparedSimulation, seed: string): RunResult {
+  return createWorld(prepared, seed).playRun();
 }
 
 /**
