@@ -34,6 +34,10 @@ npm run typecheck
 npm run lint
 ```
 
+## Tuning
+
+`npm run pace` prints how long tier 1 room fights last and what they cost, for the fight scales in `src/content/fight.ts`. Pass other scales to try them: `npm run pace -- 1.4 0.3 1.3 0.55` (enemy HP, enemy damage, boss HP, boss damage).
+
 ## Structure
 
 ```

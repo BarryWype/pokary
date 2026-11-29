@@ -1,6 +1,9 @@
 import { Alegreya_500Medium, Alegreya_700Bold } from '@expo-google-fonts/alegreya';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { useSyncExternalStore } from 'react';
+
+import { useGameStore } from '@/store/gameStore';
 
 import { colors, fonts } from '@/theme';
 
@@ -13,6 +16,9 @@ const screenOptions = {
   contentStyle: { backgroundColor: colors.parchment },
 };
 
+const onHydrated = (done: () => void) => useGameStore.persist.onFinishHydration(done);
+const hasHydrated = () => useGameStore.persist.hasHydrated();
+
 /** Inside a run there is no way back but the map's own buttons. */
 const inRun = { headerShown: false, gestureEnabled: false };
 
@@ -22,8 +28,10 @@ export default function RootLayout() {
     [fonts.serif]: Alegreya_500Medium,
     [fonts.serifBold]: Alegreya_700Bold,
   });
+  // The save loads before the first screen draws, so a run in progress resumes where it was.
+  const hydrated = useSyncExternalStore(onHydrated, hasHydrated);
   // On a load error, fall back to the system font rather than a blank screen.
-  if (!fontsLoaded && !fontError) return null;
+  if ((!fontsLoaded && !fontError) || !hydrated) return null;
   return (
     <Stack screenOptions={screenOptions}>
       <Stack.Screen name="index" options={{ title: 'The Guild Hall' }} />

@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { FightOutcome, InputLog } from '@/game/fight/fight';
 import * as runRules from '@/game/dungeon/run';
@@ -27,38 +29,54 @@ type GameState = {
 
 const newSeed = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
-export const useGameStore = create<GameState>()((set, get) => {
-  const withRun = (change: (run: RunState, profile: guild.Profile) => RunState) => {
-    const { run, profile } = get();
-    if (run && profile) set({ run: change(run, profile) });
-  };
-  return {
-    offer: null,
-    profile: null,
-    run: null,
-    beginOffer: () => set({ offer: guild.startingOffer(newSeed()) }),
-    startGame: (picked) => {
-      const offer = get().offer;
-      if (offer) set({ profile: guild.newProfile(offer, picked, newSeed()), offer: null });
+/** The saved state's shape version; bump it, with a migration step, when the saved state changes. */
+export const SAVE_VERSION = 1;
+
+// Everything the player has is saved on each change: the guild, the run (after
+// every room), and a fight's input log and round, so a fight the app lost
+// replays to where it stopped.
+export const useGameStore = create<GameState>()(
+  persist(
+    (set, get) => {
+      const withRun = (change: (run: RunState, profile: guild.Profile) => RunState) => {
+        const { run, profile } = get();
+        if (run && profile) set({ run: change(run, profile) });
+      };
+      return {
+        offer: null,
+        profile: null,
+        run: null,
+        beginOffer: () => set({ offer: guild.startingOffer(newSeed()) }),
+        startGame: (picked) => {
+          const offer = get().offer;
+          if (offer) set({ profile: guild.newProfile(offer, picked, newSeed()), offer: null });
+        },
+        updateProfile: (change) => {
+          const profile = get().profile;
+          if (profile) set({ profile: change(profile) });
+        },
+        startRun: (locationId) => {
+          const profile = get().profile;
+          if (!profile || profile.squad.length === 0) return;
+          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`) });
+        },
+        updateRun: withRun,
+        enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
+        openDoor: (door, how) => withRun((run, profile) => runRules.openDoor(run, profile.roster, door, how)),
+        recordFight: (inputs, round) => withRun((run) => runRules.recordInputs(run, inputs, round)),
+        finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
+        bankRun: () => {
+          const { run, profile } = get();
+          if (!run || !profile || run.status === 'exploring') return;
+          set({ profile: guild.bankRun(profile, run), run: null });
+        },
+      };
     },
-    updateProfile: (change) => {
-      const profile = get().profile;
-      if (profile) set({ profile: change(profile) });
+    {
+      name: 'pocket-mercenaries',
+      version: SAVE_VERSION,
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run }),
     },
-    startRun: (locationId) => {
-      const profile = get().profile;
-      if (!profile || profile.squad.length === 0) return;
-      set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`) });
-    },
-    updateRun: withRun,
-    enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
-    openDoor: (door, how) => withRun((run, profile) => runRules.openDoor(run, profile.roster, door, how)),
-    recordFight: (inputs, round) => withRun((run) => runRules.recordInputs(run, inputs, round)),
-    finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
-    bankRun: () => {
-      const { run, profile } = get();
-      if (!run || !profile || run.status === 'exploring') return;
-      set({ profile: guild.bankRun(profile, run), run: null });
-    },
-  };
-});
+  ),
+);

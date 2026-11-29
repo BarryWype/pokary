@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -45,7 +45,6 @@ function NewGame() {
 function Hall() {
   const router = useRouter();
   const profile = useGameStore((s) => s.profile)!;
-  const run = useGameStore((s) => s.run);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
   return (
@@ -54,11 +53,7 @@ function Hall() {
         <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
         <Text style={styles.muted}>{`Runs: ${profile.runsPlayed}`}</Text>
       </View>
-      {run ? (
-        <Button title="Back to the run" emoji="🕯️" onPress={() => router.navigate('/run/map')} />
-      ) : (
-        <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
-      )}
+      <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
       {offer ? (
         <Panel>
           <Text style={styles.heading}>The tavern’s free recruit</Text>
@@ -70,7 +65,7 @@ function Hall() {
       ) : null}
       <View style={styles.row}>
         <Text style={styles.heading}>Roster</Text>
-        <Button small title="Squad" onPress={() => router.navigate('/squad')} disabled={!!run} />
+        <Button small title="Squad" onPress={() => router.navigate('/squad')} />
       </View>
       {profile.roster.heroes.map((hero) => (
         <HeroCard key={hero.id} hero={hero} roster={profile.roster}>
@@ -83,6 +78,9 @@ function Hall() {
 
 export default function Home() {
   const profile = useGameStore((s) => s.profile);
+  const running = useGameStore((s) => !!s.run);
+  // A run in progress (the app was closed mid-run) picks up on the map; the map sends a fight on to its screen.
+  if (profile && running) return <Redirect href="/run/map" />;
   return profile ? <Hall /> : <NewGame />;
 }
 

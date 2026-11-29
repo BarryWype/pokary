@@ -200,7 +200,7 @@ The **fight clock** is a `setInterval` in the screen calling `step` every `1000 
 ## 6. Saving
 
 - One Zustand store, `src/store/gameStore.ts`, persisted to AsyncStorage with `version: 1`. It holds the profile (roster, stash, gold, runs played, the free recruit claimed) and `run: RunState | null`.
-- The store writes after every `resolveRoom`, `leave` and squad change, never during a fight.
+- The store writes on every change: after each room, each squad change, and during a fight its input log and the round reached. The root layout waits for the save to load before drawing.
 - A run in progress reopens on `run/map`. A fight in progress also saves its input log on every action. On resume it is replayed and comes back paused at the same round.
 
 ## 7. Steps and commits
