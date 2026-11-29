@@ -14,16 +14,16 @@ export const fightRules = {
   /** A fight still going after this many rounds is lost: the party falls back to the room it came from. */
   maxRounds: 25,
   /**
-   * Enemy HP and damage against PQ's, so fights last 4–8 rounds and a party
-   * lives through several. Measured on tier 1 rooms with level 1 parties of the
-   * base classes in common tier 1 gear: 4–9 rounds (median 6), about a third
+   * Enemy HP and damage against PQ's. Measured on the clock (scripts/pace,
+   * tier 1 rooms, level 1 parties of the base classes in common tier 1 gear):
+   * fights run 20–46 s (median 31), bosses 42–91 s (median 57), about a third
    * of the party's HP lost per fight.
    */
-  enemyHpScale: 1.4,
-  enemyDamageScale: 0.3,
-  /** Bosses (and mini-bosses) on top of that: a median of 13 rounds at level 1, 10 at level 3. */
-  bossHpScale: 1.3,
-  bossDamageScale: 0.55,
+  enemyHpScale: 1.35,
+  enemyDamageScale: 0.15,
+  /** Bosses (and mini-bosses) on top of that. */
+  bossHpScale: 1.25,
+  bossDamageScale: 0.32,
   /** Charges a hero's consumable slot holds: healing potions, every other consumable. */
   consumableCharges: { potion: 2, other: 1 },
   /** One tick's length on the fight screen, in ms, at 1x. The clock advances one tick at a time (doc/design/per-character-clocks.md). */
@@ -36,8 +36,12 @@ export const fightRules = {
     factor: 1.5,
     ref: 6,
     per: 5,
-    /** Final action-time clamp, in seconds: heroes 2.5–6.0, enemies 2.0–7.0. */
-    heroClamp: [2.5, 6.0] as [number, number],
+    /**
+     * Final action-time clamp, in seconds: heroes 2.75–5.5, enemies 2.0–7.0.
+     * The hero clamp keeps every class within 1.5× its fair share of actions
+     * (one fast hero against two slow ones tops out at exactly 1.5×).
+     */
+    heroClamp: [2.75, 5.5] as [number, number],
     enemyClamp: [2.0, 7.0] as [number, number],
     /** Each haste/slow multiplier is clamped to this range before they multiply. */
     hasteClamp: [0.5, 1.6] as [number, number],

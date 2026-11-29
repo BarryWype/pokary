@@ -372,7 +372,8 @@ describe('the clock’s rules', () => {
 });
 
 describe('intent and wind-ups', () => {
-  const slowRules = { ...fightRules, damageVariance: 0, maxSeconds: 30 };
+  // Scales pinned so the tuning in content/fight.ts can't shift these scenarios.
+  const slowRules = { ...fightRules, damageVariance: 0, maxSeconds: 30, enemyHpScale: 1, enemyDamageScale: 1, bossHpScale: 1, bossDamageScale: 1 };
   const soldier = () => room([mob('soldier', { hp: 1e6, damage: 5, speed: 5, tags: ['humanoid'] })]);
   const brute = () => room([mob('brute', { hp: 1e6, damage: 9, speed: 3, tags: ['brute'] })]);
   /** Plays `ticks` ticks, optionally with actions at tick 1; returns every event with its tick. */
@@ -406,7 +407,7 @@ describe('intent and wind-ups', () => {
   it('re-rolls the intent at the strike when the committed target fell', () => {
     // a carries all the threat, so the soldier commits to a; once a falls, the blows move to b.
     const h = () => [
-      hero(member('a', { maxHp: 4, power: 0, speed: 2, threat: 10 })),
+      hero(member('a', { maxHp: 9, power: 0, speed: 2, threat: 10 })), // 5 damage a blow: a falls on the second
       hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 0 })),
     ];
     const s = createFight(h(), soldier(), 'downed', undefined, slowRules);

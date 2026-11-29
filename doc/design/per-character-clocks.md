@@ -38,25 +38,26 @@ is pinned by `__fixtures__/pq-runs.json` and used by the difficulty fitting.
 
   | | Final clamp |
   |---|---|
-  | Heroes | 2.5–6.0 s |
+  | Heroes | 2.75–5.5 s |
   | Enemies | 2.0–7.0 s (only haste gets an enemy under 2.5 s) |
 
   | Speed S | Hero action time | Typical |
   |---|---|---|
-  | −2 | 6.0 s (clamped) | Plate, shield and warhammer on a slow class |
-  | 0 | 6.0 s | Heavy kit |
+  | −2 | 5.5 s (clamped) | Plate, shield and warhammer on a slow class |
+  | 0 | 5.5 s (clamped) | Heavy kit |
   | 3 | 4.8 s | Slow |
   | 6 | **4.0 s** | **Normal:** a level 1 base class in ordinary gear |
   | 9 | 3.5 s | Ranger or Thief with a dagger |
   | 12 | 3.2 s | Fast hero with Swift gear |
   | 16 | 2.9 s | Level 10 Speed class |
   | 21 | 2.7 s | |
-  | 26+ | about 2.5 s (the floor) | |
+  | 26+ | 2.75 s (the floor) | |
 
   Each point of Speed is worth less than the one before (about 0.2 s at
   normal, about 0.02 s near the cap). So stacking Speed always helps a little but
-  never runs away. The 2.5 s hero floor keeps time to read the field and play an
-  ability at the right moment. All the constants live in `content/fight.ts`.
+  never runs away. The hero clamp also keeps pacing even: one fast hero against
+  two slow ones tops out at exactly 1.5× its fair share of actions. All the
+  constants live in `content/fight.ts`.
 - **Ties:** when several actors fill on the same tick, they act in this order:
   1. Highest overflow first.
   2. Heroes before enemies.

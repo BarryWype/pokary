@@ -4,15 +4,15 @@ import { actionTime, clockFillPerTick, combineHaste, emptyFx, fillPerTick, froze
 
 describe('the Speed curve', () => {
   it('matches the design doc’s table for heroes', () => {
-    expect(actionTime(-2, 'hero')).toBe(6.0); // clamped
-    expect(actionTime(0, 'hero')).toBeCloseTo(6.0, 0);
+    expect(actionTime(-2, 'hero')).toBe(5.5); // clamped
+    expect(actionTime(0, 'hero')).toBe(5.5); // raw 5.9, clamped
     expect(actionTime(3, 'hero')).toBeCloseTo(4.8, 1);
     expect(actionTime(6, 'hero')).toBeCloseTo(4.0, 1);
     expect(actionTime(9, 'hero')).toBeCloseTo(3.5, 1);
     expect(actionTime(12, 'hero')).toBeCloseTo(3.2, 1);
     expect(actionTime(16, 'hero')).toBeCloseTo(2.9, 1);
     expect(actionTime(21, 'hero')).toBeCloseTo(2.7, 1);
-    expect(actionTime(26, 'hero')).toBeCloseTo(2.5, 0); // approaching the floor
+    expect(actionTime(26, 'hero')).toBe(2.75); // the floor
   });
 
   it('clamps enemies to 2.0–7.0 s (the 2.0 floor binds through haste; the curve’s asymptote is 2.5)', () => {
@@ -38,7 +38,7 @@ describe('haste stacking', () => {
 
   it('haste shortens the action time within the clamp', () => {
     expect(actionTime(6, 'hero', 1.3)).toBeCloseTo(4.0 / 1.3, 5);
-    expect(actionTime(30, 'hero', 1.6)).toBe(2.5); // the hero floor still applies
+    expect(actionTime(30, 'hero', 1.6)).toBe(2.75); // the hero floor still applies
   });
 });
 
