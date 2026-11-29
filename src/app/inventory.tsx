@@ -12,7 +12,7 @@ import { gearName, itemById } from '@/content/lookup';
 import { equipGear, type GearSlot, type Profile } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
-import { colors } from '@/theme';
+import { colors, ui } from '@/theme';
 
 const STAT_NAMES: Record<StatKey | 'luck', string> = {
   hp: 'HP',
@@ -41,8 +41,9 @@ export default function Inventory() {
   const [tip, setTip] = useState<Tip | null>(null);
   const [equipUid, setEquipUid] = useState<string | null>(null);
   if (!profile) return null;
-  // Up to six columns; three rows stay on screen, the rest scrolls.
-  const cell = Math.floor((width - 2 * 16 - 5 * 8) / 6);
+  // Up to six columns filling the width (a little padding left and right);
+  // the dark background shows through the 2px gaps as grid lines.
+  const cell = Math.floor((width - 2 * 12 - 5 * 2) / 6);
 
   /** The tooltip's body: what the tapped item is and does. */
   const tipBody = () => {
@@ -192,9 +193,9 @@ export default function Inventory() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parchment },
-  page: { padding: 16, gap: 10 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  screen: { flex: 1, backgroundColor: ui.woodDeep },
+  page: { paddingHorizontal: 12, paddingVertical: 16, gap: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
   muted: { color: colors.muted, fontSize: 15 },
   tipOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tipCard: { maxWidth: 340, gap: 6 },
