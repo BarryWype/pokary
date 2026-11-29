@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -11,7 +11,7 @@ import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
-import { roomLooks } from '@/content/ui';
+import { exploredRoomIcon, roomLooks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import * as rules from '@/game/dungeon/run';
 import type { RunState } from '@/game/dungeon/types';
@@ -120,7 +120,11 @@ export default function RunMap() {
                 here && styles.here,
               ]}
             >
-              <GameIcon emoji={state === 'frontier' ? '❓' : here ? '🧭' : look.emoji} size={cell * 0.45} />
+              {state === 'frontier' ? (
+                <Text style={[styles.unknown, { fontSize: cell * 0.45 }, rules.canEnter(run, room.id) && styles.unknownOpen]}>?</Text>
+              ) : (
+                <Image source={exploredRoomIcon} style={{ width: cell * 0.5, height: cell * 0.5 }} />
+              )}
             </Pressable>
           );
         })}
@@ -168,6 +172,8 @@ const styles = StyleSheet.create({
   open: { borderColor: ui.gild, borderWidth: 3 },
   selected: { borderColor: ui.bloodLight, borderWidth: 4 },
   here: { borderColor: ui.blood, borderWidth: 4 },
+  unknown: { color: ui.textMuted },
+  unknownOpen: { color: ui.gild },
   door: { position: 'absolute', backgroundColor: ui.rim },
   locked: { backgroundColor: ui.danger },
   sheetTitle: { fontSize: 22 },

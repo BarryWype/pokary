@@ -10,5 +10,8 @@ export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
   boss: { emoji: '👑', name: 'Boss' },
 };
 
+/** The map's mark for a lit room you have walked through; an unexplored room shows a plain question mark. */
+export const exploredRoomIcon = require('../../assets/icons/relics/candle-holder.png');
+
 /** Fight screen speeds. */
 export const fightSpeeds = [1, 2] as const;
