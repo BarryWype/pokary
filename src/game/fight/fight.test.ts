@@ -293,18 +293,20 @@ describe('the clock’s rules', () => {
 
   it('the Stagger keyword knocks back: the target’s gauge loses half its fill', () => {
     const rules = { ...fightRules, damageVariance: 0, maxSeconds: 10 };
+    // A soldier-paced wall (4 s actions): after 30 ticks its gauge holds 0.75.
+    const soldierWall = () => wall({ tags: ['humanoid'], speed: 5 });
     const h = (keywords: PartyMember['gearKeywords']) => hero(member('a', { maxHp: 1e6, power: 10, speed: 20, gearKeywords: keywords }));
     // The hero acts at tick 28; a staggered enemy keeps 28 ticks of fill minus half.
     let knocked: ReturnType<typeof createFight> | null = null;
     for (let i = 0; i < 500 && !knocked; i++) {
-      const s = createFight([h([{ keyword: 'stagger', magic: false }])], wall(), `kb${i}`, undefined, rules);
+      const s = createFight([h([{ keyword: 'stagger', magic: false }])], soldierWall(), `kb${i}`, undefined, rules);
       for (let t = 0; t < 30 && !s.done; t++) step(s, []);
-      if (view(s).enemies[0].gauge < 0.2) knocked = s;
+      if (view(s).enemies[0].gauge < 0.35) knocked = s;
     }
     expect(knocked).not.toBeNull();
-    const plain = createFight([h([])], wall(), 'kb0', undefined, rules);
+    const plain = createFight([h([])], soldierWall(), 'kb0', undefined, rules);
     for (let t = 0; t < 30 && !plain.done; t++) step(plain, []);
-    expect(view(plain).enemies[0].gauge).toBeGreaterThan(0.5);
+    expect(view(plain).enemies[0].gauge).toBeGreaterThan(0.6);
   });
 
   it('Reach starts the hero’s gauge full; strong Reach carries +30% into the next fill', () => {
@@ -366,6 +368,133 @@ describe('the clock’s rules', () => {
     expect(during.length).toBeGreaterThan(0);
     expect(during.every((h2) => h2.hero === 0)).toBe(true);
     expect(after.some((h2) => h2.hero === 1)).toBe(true);
+  });
+});
+
+describe('intent and wind-ups', () => {
+  const slowRules = { ...fightRules, damageVariance: 0, maxSeconds: 30 };
+  const soldier = () => room([mob('soldier', { hp: 1e6, damage: 5, speed: 5, tags: ['humanoid'] })]);
+  const brute = () => room([mob('brute', { hp: 1e6, damage: 9, speed: 3, tags: ['brute'] })]);
+  /** Plays `ticks` ticks, optionally with actions at tick 1; returns every event with its tick. */
+  const runTicks = (state: ReturnType<typeof createFight>, ticks: number, actions: PlayerAction[] = []) => {
+    const out: { tick: number; e: FightEvent }[] = [];
+    for (let t = 0; t < ticks && !state.done; t++) {
+      const { events } = step(state, t === 0 ? actions : []);
+      for (const e of events) out.push({ tick: state.tick, e });
+    }
+    return out;
+  };
+
+  it('commits an intent at fight start, from the combat stream, and keeps it until it acts', () => {
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 2, threat: 0 })),
+      hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 10 })),
+    ];
+    const s = createFight(h(), soldier(), 'intent', undefined, slowRules);
+    // b carries all the threat, so the enemy commits to b; the same seed commits the same way.
+    expect(view(s).enemies[0].intent).toEqual({ hero: 1 });
+    expect(view(createFight(h(), soldier(), 'intent', undefined, slowRules)).enemies[0].intent).toEqual({ hero: 1 });
+    runTicks(s, 10);
+    expect(view(s).enemies[0].intent).toEqual({ hero: 1 });
+    // The strike lands on the committed target.
+    const out = runTicks(s, 60);
+    const atk = out.find((o) => o.e.kind === 'attack');
+    expect(atk).toBeDefined();
+    expect(atk!.e).toMatchObject({ kind: 'attack', hero: 1 });
+  });
+
+  it('re-rolls the intent at the strike when the committed target fell', () => {
+    // a carries all the threat, so the soldier commits to a; once a falls, the blows move to b.
+    const h = () => [
+      hero(member('a', { maxHp: 4, power: 0, speed: 2, threat: 10 })),
+      hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 0 })),
+    ];
+    const s = createFight(h(), soldier(), 'downed', undefined, slowRules);
+    expect(view(s).enemies[0].intent).toEqual({ hero: 0 });
+    const out = runTicks(s, 130);
+    const atk = out.filter((o) => o.e.kind === 'attack');
+    expect(atk.length).toBeGreaterThanOrEqual(3);
+    expect(atk.slice(0, 2).every((o) => o.e.kind === 'attack' && o.e.hero === 0)).toBe(true); // a falls on the second blow
+    expect(atk.slice(2).every((o) => o.e.kind === 'attack' && o.e.hero === 1)).toBe(true); // re-rolled onto b
+  });
+
+  it('a taunt started after the roll redirects the strike to the taunter', () => {
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 2, special: 'taunt', threat: 0 })),
+      hero(member('b', { maxHp: 100, hp: 30, power: 0, speed: 2, threat: 10 })),
+    ];
+    const s = createFight(h(), soldier(), 'tauntIntent', undefined, slowRules);
+    expect(view(s).enemies[0].intent).toEqual({ hero: 1 });
+    const out = runTicks(s, 60, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
+    const atk = out.filter((o) => o.e.kind === 'attack');
+    expect(atk.length).toBeGreaterThan(0);
+    expect(atk.every((o) => o.e.kind === 'attack' && o.e.hero === 0)).toBe(true);
+  });
+
+  it('a sweep boss commits to \'all\'', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 })), hero(member('b', { maxHp: 1e6, power: 0, speed: 2 }))];
+    const sweepBoss = () => room([{ id: 'boss', name: 'boss', hp: 1e6, damage: 3, damageType: 'power', speed: 5, tags: ['brute'], effect: 'sweep' } as const], { isBoss: true });
+    const s = createFight(h(), sweepBoss(), 'sweep', undefined, slowRules);
+    expect(view(s).enemies[0].intent).toBe('all');
+    const out = runTicks(s, 60);
+    const atk = out.filter((o) => o.e.kind === 'attack');
+    expect(atk.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(atk.map((o) => (o.e as { hero: number }).hero))).toEqual(new Set([0, 1]));
+  });
+
+  it('a brute telegraphs a wind-up of 1.5 s, then strikes', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 }))];
+    const s = createFight(h(), brute(), 'windup', undefined, slowRules);
+    const out = runTicks(s, 120);
+    const wind = out.find((o) => o.e.kind === 'windUp');
+    const atk = out.find((o) => o.e.kind === 'attack');
+    expect(wind).toBeDefined();
+    expect(wind!.e).toMatchObject({ kind: 'windUp', name: 'Crushing blow' });
+    expect(atk).toBeDefined();
+    // The blow lands about 1.5 s (15 ticks) after the telegraph.
+    expect(atk!.tick - wind!.tick).toBeGreaterThan(10);
+    expect(atk!.tick - wind!.tick).toBeLessThanOrEqual(16);
+  });
+
+  it('an interrupt during the wind-up cancels the blow', () => {
+    const smoke = itemById.smokeBomb as ConsumableDef;
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2, consumable: smoke }))];
+    const s = createFight(h(), brute(), 'cancel', undefined, slowRules);
+    let windTick = -1;
+    const out: { tick: number; e: FightEvent }[] = [];
+    let smoked = false;
+    for (let t = 0; t < 300 && !s.done; t++) {
+      const actions = windTick > 0 && !smoked ? [{ kind: 'consumable', heroId: 'a' } as PlayerAction] : [];
+      if (actions.length > 0) smoked = true;
+      const { events } = step(s, actions);
+      for (const e of events) out.push({ tick: s.tick, e });
+      if (windTick < 0 && events.some((e) => e.kind === 'windUp')) windTick = s.tick;
+    }
+    const attacks = out.filter((o) => o.e.kind === 'attack').map((o) => o.tick);
+    expect(windTick).toBeGreaterThan(0);
+    // The telegraphed blow never landed on schedule; the brute had to charge again.
+    expect(attacks.every((t) => Math.abs(t - (windTick + 15)) > 2)).toBe(true);
+    expect(attacks.length).toBeGreaterThan(0);
+    expect(attacks[0]).toBeGreaterThan(windTick + 40);
+  });
+
+  it('a knockback during the wind-up delays the blow', () => {
+    const h = (keywords: PartyMember['gearKeywords']) => [hero(member('a', { maxHp: 1e6, power: 10, speed: 26, gearKeywords: keywords }))];
+    const span = (state: ReturnType<typeof createFight>) => {
+      const out = runTicks(state, 120);
+      const wind = out.find((o) => o.e.kind === 'windUp');
+      const atk = out.find((o) => o.e.kind === 'attack');
+      return wind && atk ? atk.tick - wind.tick : -1;
+    };
+    // Control: no keyword, the blow lands on the 1.5 s schedule.
+    expect(span(createFight(h([]), brute(), 'kb-plain', undefined, slowRules))).toBeLessThanOrEqual(16);
+    // Find a seed where the stagger lands on the hero's action while the brute winds up.
+    let delayed = -1;
+    for (let i = 0; i < 500 && delayed < 0; i++) {
+      const spanI = span(createFight(h([{ keyword: 'stagger', magic: false }]), brute(), `kb${i}`, undefined, slowRules));
+      if (spanI >= 18) delayed = spanI;
+    }
+    expect(delayed).toBeGreaterThanOrEqual(18); // 15 ticks of wind-up + the 0.5 s delay
   });
 });
 

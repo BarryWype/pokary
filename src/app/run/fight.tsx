@@ -54,7 +54,7 @@ function flashesOf(events: FightEvent[]) {
 }
 
 /** The round's specials and consumables, as ticker lines. */
-function linesOf(events: FightEvent[], names: string[]) {
+function linesOf(events: FightEvent[], names: string[], enemyNames: string[]) {
   return events.flatMap((e) =>
     e.kind === 'special'
       ? [`${names[e.hero]}: ${specials[e.specialId].name}`]
@@ -64,7 +64,9 @@ function linesOf(events: FightEvent[], names: string[]) {
           ? [`${names[e.hero]} uses ${itemById[e.itemId].name}`]
           : e.kind === 'revive'
             ? [`${names[e.hero]} is back up`]
-            : [],
+            : e.kind === 'windUp'
+              ? [`${enemyNames[e.enemy]} winds up: ${e.name}`]
+              : [],
   );
 }
 
@@ -303,10 +305,11 @@ export default function Fight() {
     setOrders([]);
     const { events } = step(state, actions);
     recordFight(state.inputs, state.tick);
-    const names = viewOf(state).heroes.map((h) => h.name);
+    const fresh = viewOf(state);
+    const names = fresh.heroes.map((h) => h.name);
     setFlashes(flashesOf(events));
     setTimeout(() => setFlashes({}), FLASH_MS / speed);
-    const said = linesOf(events, names);
+    const said = linesOf(events, names, fresh.enemies.map((e) => e.name));
     if (said.length > 0) setLines((old) => [...old, ...said].slice(-2));
     setView(viewOf(state));
     if (state.done) setTimeout(() => finishFight(outcome(state)!), 900);
@@ -413,6 +416,7 @@ export default function Fight() {
                       { width: size, height: size, borderRadius: size / 2 },
                       enemy.isBoss && styles.boss,
                       focus === i && styles.focused,
+                      enemy.windUp !== null && !down && styles.windUp,
                       picking?.side === 'enemy' && !down && styles.pickable,
                     ]}
                   >
@@ -425,6 +429,24 @@ export default function Fight() {
                     {enemy.staggered ? (
                       <View style={styles.badge}>
                         <GameIcon emoji="💫" size={16} />
+                      </View>
+                    ) : null}
+                    {enemy.intent && !down ? (
+                      <View style={styles.intentBadge}>
+                        {enemy.intent === 'all' ? (
+                          <Text style={styles.intentAll}>all</Text>
+                        ) : (
+                          <GameIcon
+                            emoji={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].emoji}
+                            icon={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].icon}
+                            size={16}
+                          />
+                        )}
+                      </View>
+                    ) : null}
+                    {enemy.windUp !== null && !down ? (
+                      <View style={styles.windUpBadge}>
+                        <Text style={styles.windUpText}>{enemy.windUp.toFixed(1)}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -541,6 +563,11 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: -6, right: -6 },
   focused: { borderStyle: 'dashed', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 12px rgba(156,74,60,0.5)' },
   focusBadge: { position: 'absolute', top: -6, left: -6 },
+  windUp: { borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 14px rgba(156,74,60,0.85)' },
+  intentBadge: { position: 'absolute', top: -14, left: 0, right: 0, alignItems: 'center' },
+  intentAll: { fontSize: 9, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 3 },
+  windUpBadge: { position: 'absolute', bottom: -8, left: 0, right: 0, alignItems: 'center' },
+  windUpText: { fontSize: 10, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 2 },
   pickable: { borderColor: bronze.highlight, borderWidth: 3, boxShadow: '0 0 12px rgba(181,143,90,0.45)' },
   out: { opacity: 0.35, filter: [{ grayscale: 1 }] },
   gauge: { alignSelf: 'stretch', height: 5, backgroundColor: ui.background, borderWidth: 1, borderColor: ui.outline },

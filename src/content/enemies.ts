@@ -314,3 +314,60 @@ export const bosses: BossDef[] = [
 
 export const mobById: Record<string, MobDef> = Object.fromEntries(mobs.map((m) => [m.id, m]));
 export const bossById: Record<string, BossDef> = Object.fromEntries(bosses.map((b) => [b.id, b]));
+
+// The clock's archetypes (doc/design/per-character-clocks.md, section 5): each
+// main tag paces on the shared Speed curve, so its action time lands in the
+// design's band — swarm 2.5–3.0 s, soldier 3.5–4.5 s, brute 5.0–6.5 s,
+// caster 4.0–5.0 s, boss 3.0–5.0 s. Round mode keeps the `speed` field above.
+
+/** The archetype an enemy's main tag puts it in. */
+export type Archetype = 'swarm' | 'soldier' | 'brute' | 'caster';
+
+const archetypeTags: Record<Archetype, Tag[]> = {
+  swarm: ['vermin', 'bird', 'goblinoid', 'beast'],
+  soldier: ['humanoid', 'undead'],
+  brute: ['brute', 'construct', 'carapace'],
+  caster: ['caster', 'elemental', 'spirit', 'dragon'],
+};
+
+export const archetypeOf = (def: MobDef | BossDef): Archetype => {
+  const main = def.tags[0];
+  for (const [archetype, tags] of Object.entries(archetypeTags) as [Archetype, Tag[]][]) if (tags.includes(main)) return archetype;
+  return 'soldier';
+};
+
+/** Base Speed on the clock's curve per archetype, adjusted by the enemy's speed class. */
+const archetypeClockSpeed: Record<Archetype, Record<SpeedClass, number>> = {
+  swarm: { slow: 14, normal: 16, fast: 21 },
+  soldier: { slow: 4, normal: 6, fast: 8 },
+  brute: { slow: -1, normal: 1, fast: 3 },
+  caster: { slow: 2, normal: 4, fast: 6 },
+};
+
+const bossClockSpeed: Record<SpeedClass, number> = { slow: 5, normal: 8, fast: 11 };
+
+/** The speed class a def was written with, recovered from its `speed` and tier. */
+const speedClassOf = (def: MobDef | BossDef, tier: number): SpeedClass => {
+  const perTier = enemySpeedRules.speedPerTier * (tier - 1);
+  if (def.speed === enemySpeedRules.fast + perTier) return 'fast';
+  if (def.speed === enemySpeedRules.slow + perTier) return 'slow';
+  return 'normal';
+};
+
+/** An enemy's Speed on the clock's curve (clock mode): archetype base by its speed class, one per tier above the first. */
+export const clockSpeedOf = (def: MobDef | BossDef, tier: number, isBoss = false): number => {
+  const speedClass = speedClassOf(def, tier);
+  const base = isBoss || 'effect' in def ? bossClockSpeed[speedClass] : archetypeClockSpeed[archetypeOf(def)][speedClass];
+  return base + enemySpeedRules.speedPerTier * (tier - 1);
+};
+
+/** Whether an enemy's hit is a big one that telegraphs with a wind-up: brute and caster hits, and a boss's specials. */
+export const isBigHit = (def: MobDef | BossDef, isBoss = false): boolean =>
+  isBoss || 'effect' in def ? (def as BossDef).effect === 'sweep' : archetypeOf(def) === 'brute' || archetypeOf(def) === 'caster';
+
+/** The name the fight ticker shows while an enemy winds up. */
+export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {
+  if (isBoss || 'effect' in def) return (def as BossDef).effect === 'sweep' ? 'Sweep' : 'Heavy blow';
+  const archetype = archetypeOf(def);
+  return archetype === 'brute' ? 'Crushing blow' : archetype === 'caster' ? 'Hex' : 'Heavy blow';
+};

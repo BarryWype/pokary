@@ -41,6 +41,10 @@ export const fightRules = {
     enemyClamp: [2.0, 7.0] as [number, number],
     /** Each haste/slow multiplier is clamped to this range before they multiply. */
     hasteClamp: [0.5, 1.6] as [number, number],
+    /** A big enemy hit telegraphs this long before it lands (clock mode), in seconds. */
+    windUpSeconds: 1.5,
+    /** A knockback during a wind-up delays the blow by this many seconds. */
+    windUpDelaySeconds: 0.5,
   },
   /** One round, in ms, for effects that count rounds (1 round = 4 s in clock mode). */
   roundMs: 4000,

@@ -1,3 +1,4 @@
+import { clockSpeedOf } from '@/content/enemies';
 import { fightRules, type FightRules } from '@/content/fight';
 
 import { actionTime as actionTimeOf } from './speed';
@@ -48,6 +49,8 @@ export type FightState = {
   result: EncounterResult;
   /** Ticks played so far. */
   tick: number;
+  /** The room's tier, for enemy clock speeds. */
+  tier: number;
   done: boolean;
   /** The player's actions, by the tick they applied to. */
   inputs: InputLog;
@@ -94,7 +97,23 @@ export type FightView = {
     /** The actor's action time in seconds at its current Speed. */
     actionTime: number;
   }[];
-  enemies: { id: string; name: string; hp: number; maxHp: number; tags: Tag[]; isBoss: boolean; staggered: boolean; gauge: number; actionTime: number }[];
+  enemies: {
+    id: string;
+    name: string;
+    hp: number;
+    maxHp: number;
+    tags: Tag[];
+    isBoss: boolean;
+    staggered: boolean;
+    gauge: number;
+    actionTime: number;
+    /** The committed target: a hero index, or 'all' for a sweep. Null before the first roll. */
+    intent: { hero: number } | 'all' | null;
+    /** Seconds of wind-up left before a big hit lands, or null. */
+    windUp: number | null;
+    /** The wind-up attack's name, for the ticker. */
+    windUpName: string | null;
+  }[];
 };
 
 /** What a played special or consumable needs picked: an enemy, a fallen ally, or nothing. */
@@ -156,7 +175,7 @@ export function createFight(party: FightHero[], room: RoomFight, seed: string, c
   const result = emptyResult(room.isBoss ? 'boss' : 'fight', room.name, groupsOf(enemies));
   const run = world.startRoom(enemies, room.isBoss, result);
   const first = run.next([]);
-  return { world, run, result, tick: 0, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
+  return { world, run, result, tick: 0, tier: room.tier, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
 }
 
 /** Plays one tick, with the player's actions applied at its start. */
@@ -197,17 +216,24 @@ export function view(state: FightState): FightView {
       gauge: hero.gauge,
       actionTime: actionTimeOf(hero.member.speed, 'hero'),
     })),
-    enemies: enemies.map((enemy) => ({
-      id: enemy.def.id,
-      name: enemy.def.name,
-      hp: Math.max(0, enemy.hp),
-      maxHp: enemy.maxHp,
-      tags: enemy.def.tags,
-      isBoss: !!live?.isBoss || 'effect' in enemy.def,
-      staggered: enemy.staggered,
-      gauge: enemy.gauge,
-      actionTime: actionTimeOf(enemy.def.speed, 'enemy'),
-    })),
+    enemies: enemies.map((enemy) => {
+      const isBossEnemy = !!live?.isBoss || 'effect' in enemy.def;
+      const intent = enemy.intent;
+      return {
+        id: enemy.def.id,
+        name: enemy.def.name,
+        hp: Math.max(0, enemy.hp),
+        maxHp: enemy.maxHp,
+        tags: enemy.def.tags,
+        isBoss: isBossEnemy,
+        staggered: enemy.staggered,
+        gauge: enemy.gauge,
+        actionTime: actionTimeOf(clockSpeedOf(enemy.def, state.tier, isBossEnemy), 'enemy'),
+        intent: intent === 'all' ? 'all' : intent ? { hero: state.world.heroes.findIndex((h) => h.member.heroId === intent.heroId) } : null,
+        windUp: enemy.windUp,
+        windUpName: enemy.windUpName,
+      };
+    }),
   };
 }
 
