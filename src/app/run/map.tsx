@@ -18,7 +18,7 @@ import type { RunState } from '@/game/dungeon/types';
 import type { Profile } from '@/game/profile';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { ui } from '@/theme';
 
 /** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
@@ -130,7 +130,7 @@ export default function RunMap() {
       ) : (
         <Text style={styles.hint}>Only the rooms you have walked through are lit. Tap an unexplored room to see the way in. Cleared rooms are free to walk back through.</Text>
       )}
-      <Panel color={ui.woodDark}>
+      <Panel color={ui.surface}>
         {run.heroes.map((h, i) => (
           <View key={h.heroId} style={styles.hero}>
             <Pressable
@@ -149,7 +149,7 @@ export default function RunMap() {
           </View>
         ))}
       </Panel>
-      <Button title="Leave with the loot" emoji="🚪" color={ui.ember} onPress={() => updateRun((r) => rules.leave(r))} />
+      <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
       <Text style={styles.hint}>
         {`With no torch left, the Darkness threat rises by ${runRules.darknessPerRoom} for each new room.`}
       </Text>
@@ -158,24 +158,24 @@ export default function RunMap() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ui.woodDeep },
+  screen: { flex: 1, backgroundColor: ui.background },
   page: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-  barTitle: { color: ui.onWood, fontSize: 20, flex: 1 },
-  barText: { color: ui.onWood },
-  cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: ui.brassDim, backgroundColor: ui.parchment },
-  visited: { backgroundColor: ui.parchmentShade, opacity: 0.75 },
-  open: { borderColor: ui.brassLight, borderWidth: 3 },
-  selected: { borderColor: ui.emberLight, borderWidth: 4 },
-  here: { borderColor: ui.ember, borderWidth: 4 },
-  door: { position: 'absolute', backgroundColor: ui.brassDim },
-  locked: { backgroundColor: '#C9473A' },
+  barTitle: { color: ui.text, fontSize: 20, flex: 1 },
+  barText: { color: ui.text },
+  cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: ui.rim, backgroundColor: ui.surface },
+  visited: { backgroundColor: ui.surfaceRaised, opacity: 0.7 },
+  open: { borderColor: ui.gild, borderWidth: 3 },
+  selected: { borderColor: ui.bloodLight, borderWidth: 4 },
+  here: { borderColor: ui.blood, borderWidth: 4 },
+  door: { position: 'absolute', backgroundColor: ui.rim },
+  locked: { backgroundColor: ui.danger },
   sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroSheet: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroLines: { flex: 1, gap: 2 },
-  heroName: { color: ui.onWood, fontSize: 16 },
-  hint: { color: ui.onWoodMuted, fontSize: 14 },
-  muted: { color: colors.muted },
+  heroName: { color: ui.text, fontSize: 16 },
+  hint: { color: ui.textMuted, fontSize: 14 },
+  muted: { color: ui.textMuted },
 });

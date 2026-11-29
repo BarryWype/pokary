@@ -9,7 +9,7 @@ import { runRules } from '@/content/locations';
 import { gearName, itemById } from '@/content/lookup';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { ui } from '@/theme';
 
 const headlines = {
   won: { emoji: '👑', text: 'The boss is down. The loot is yours.' },
@@ -49,8 +49,8 @@ export default function RunSummary() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ui.woodDeep },
+  screen: { flex: 1, backgroundColor: ui.background },
   page: { padding: 16, gap: 12 },
-  title: { fontSize: 22, color: ui.onWood, flexShrink: 1 },
-  lost: { color: colors.danger, textDecorationLine: 'line-through' },
+  title: { fontSize: 22, color: ui.text, flexShrink: 1 },
+  lost: { color: ui.danger, textDecorationLine: 'line-through' },
 });

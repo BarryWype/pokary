@@ -11,7 +11,7 @@ import { familyById, familyOfThreat } from '@/content/families';
 import { locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
 import type { ThreatId } from '@/game/types';
-import { colors } from '@/theme';
+import { ui } from '@/theme';
 
 export default function Location() {
   const router = useRouter();
@@ -58,5 +58,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 26 },
   heading: { fontSize: 18, marginTop: 4 },
   threat: { fontSize: 17, minWidth: 80 },
-  muted: { color: colors.muted },
+  muted: { color: ui.textMuted },
 });

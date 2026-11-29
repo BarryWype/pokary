@@ -22,5 +22,5 @@ export const gearRules = {
   /** Reroll: the piece's tier material (tierMaterials) and gold, both × growth^rerolls. */
   reroll: { material: 3, goldPerTier: 25, growth: 1.5 },
   /** Rarity colours (the old quality colours). */
-  colors: { common: '#3b2a1a', uncommon: '#3f8f3a', rare: '#2f6fd6', legendary: '#c99a1a' } satisfies Record<Rarity, string>,
+  colors: { common: '#5F5752', uncommon: '#5A6E48', rare: '#4C5F7A', legendary: '#8A6D3A' } satisfies Record<Rarity, string>,
 };

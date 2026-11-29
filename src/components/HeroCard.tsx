@@ -7,7 +7,7 @@ import { specials } from '@/content/specials';
 import { familyCountsOf, heroFamilyTagSources } from '@/game/families/families';
 import { heroStats } from '@/game/team/team';
 import type { HeroState, Roster } from '@/game/types';
-import { colors, pixel, ui } from '@/theme';
+import { pixel, ui } from '@/theme';
 
 import { GameIcon } from './GameIcon';
 import { IconLabel } from './IconLabel';
@@ -51,14 +51,14 @@ export function HeroCard({ hero, roster, selected, onPress, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: pixel.outline, borderColor: colors.ink, backgroundColor: ui.parchment, padding: 8, gap: 4, marginBottom: 8 },
-  selected: { borderColor: ui.ember, backgroundColor: ui.parchmentShade },
+  card: { borderWidth: pixel.outline, borderColor: ui.outline, backgroundColor: ui.surface, padding: 8, gap: 4, marginBottom: 8 },
+  selected: { borderColor: ui.blood, backgroundColor: ui.surfaceSelected },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lines: { flex: 1 },
   name: { fontSize: 20 },
-  sub: { fontSize: 15, color: colors.muted },
+  sub: { fontSize: 15, color: ui.textMuted },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: 120, justifyContent: 'flex-end' },
   tag: { fontSize: 14 },
   special: { fontSize: 16, color: ui.keyword },
-  small: { fontSize: 14, color: colors.muted },
+  small: { fontSize: 14, color: ui.textMuted },
 });

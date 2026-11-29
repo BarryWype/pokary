@@ -36,15 +36,15 @@ export default function RoomChoice() {
           const label = findLabel(find);
           return <IconLabel key={i} emoji={label.emoji} icon={label.icon} label={label.text} size={22} />;
         })}
-        <Button title="Back to the map" color={ui.ember} onPress={() => updateRun(rules.closeRoom)} />
+        <Button title="Back to the map" color={ui.blood} onPress={() => updateRun(rules.closeRoom)} />
       </Panel>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ui.woodDeep },
+  screen: { flex: 1, backgroundColor: ui.background },
   page: { padding: 16, gap: 12 },
-  title: { fontSize: 28, color: ui.onWood },
+  title: { fontSize: 28, color: ui.text },
   heading: { fontSize: 20 },
 });

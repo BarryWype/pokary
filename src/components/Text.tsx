@@ -1,6 +1,6 @@
 import { Text as NativeText, StyleSheet, type TextProps } from 'react-native';
 
-import { colors, fonts } from '@/theme';
+import { fonts, ui } from '@/theme';
 
 /** Emoji the game font has no glyphs for, so a run mixing them with words measures wrong. */
 const EMOJI = /[\uD83C-\uD83F][\uDC00-\uDFFF]|[\u2600-\u2604\u2607-\u2712\u2717-\u2725\u2728-\u27BF\u2B00-\u2BFF\u231A-\u23FF]\uFE0F?|\uFE0F/;
@@ -26,7 +26,7 @@ export function Text({ style, children, ...props }: TextProps) {
 }
 
 const styles = StyleSheet.create({
-  text: { fontFamily: fonts.body, fontSize: 18, color: colors.ink },
+  text: { fontFamily: fonts.body, fontSize: 18, color: ui.text },
 });
 
 /** The game font's base look, for the rare text drawn by something other than `Text`. */

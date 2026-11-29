@@ -31,6 +31,6 @@ export function ThreatSockets({ sockets, size = 16 }: { sockets: Socket[]; size?
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   threat: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  socket: { borderRadius: 99, borderWidth: 1, borderColor: ui.brassDim, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  lit: { borderColor: ui.brassLight, backgroundColor: ui.woodSelected },
+  socket: { borderRadius: 99, borderWidth: 1, borderColor: ui.rim, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  lit: { borderColor: ui.gild, backgroundColor: ui.surfaceSelected },
 });

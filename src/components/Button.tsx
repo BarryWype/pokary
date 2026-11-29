@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
-import { colors, pixel } from '@/theme';
+import { pixel, ui } from '@/theme';
 
 import { IconLabel } from './IconLabel';
 import { Text } from './Text';
@@ -19,7 +19,7 @@ type Props = {
 };
 
 /** A pixel-art button: square, outlined, bevelled; the bevel flips while pressed. */
-export function Button({ title, onPress, disabled, color = colors.wood, emoji, icon, small, accessibilityLabel }: Props) {
+export function Button({ title, onPress, disabled, color = ui.surfaceRaised, emoji, icon, small, accessibilityLabel }: Props) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.outline, disabled && styles.disabled]}>
       {({ pressed }) => (
@@ -36,26 +36,26 @@ export function Button({ title, onPress, disabled, color = colors.wood, emoji, i
 }
 
 const styles = StyleSheet.create({
-  outline: { borderWidth: pixel.outline, borderColor: colors.ink, backgroundColor: colors.ink },
+  outline: { borderWidth: pixel.outline, borderColor: ui.outline, backgroundColor: ui.outline },
   face: {
     paddingHorizontal: 12,
     paddingVertical: 4,
     alignItems: 'center',
     borderWidth: pixel.bevel,
-    borderTopColor: colors.bevelLight,
-    borderLeftColor: colors.bevelLight,
-    borderBottomColor: colors.bevelDark,
-    borderRightColor: colors.bevelDark,
+    borderTopColor: ui.bevelLight,
+    borderLeftColor: ui.bevelLight,
+    borderBottomColor: ui.bevelDark,
+    borderRightColor: ui.bevelDark,
   },
   small: { paddingHorizontal: 8, paddingVertical: 2 },
   pressed: {
-    borderTopColor: colors.bevelDark,
-    borderLeftColor: colors.bevelDark,
-    borderBottomColor: colors.bevelLight,
-    borderRightColor: colors.bevelLight,
+    borderTopColor: ui.bevelDark,
+    borderLeftColor: ui.bevelDark,
+    borderBottomColor: ui.bevelLight,
+    borderRightColor: ui.bevelLight,
     transform: [{ translateY: 1 }],
   },
   disabled: { opacity: 0.4 },
-  label: { color: colors.parchment, fontSize: 19, textShadowColor: colors.bevelDark, textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
+  label: { color: ui.text, fontSize: 19, textShadowColor: ui.bevelDark, textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
   smallLabel: { fontSize: 15 },
 });

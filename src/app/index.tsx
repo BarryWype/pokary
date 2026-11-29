@@ -10,7 +10,7 @@ import { Text } from '@/components/Text';
 import { squadSize } from '@/content/roster';
 import { claimRecruit, isInjured } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
-import { colors } from '@/theme';
+import { ui } from '@/theme';
 
 /** A new player picks their first three heroes from the offer. */
 function NewGame() {
@@ -93,6 +93,6 @@ const styles = StyleSheet.create({
   lead: { fontSize: 18, textAlign: 'center' },
   heading: { fontSize: 22 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  muted: { color: colors.muted },
-  bad: { color: colors.danger },
+  muted: { color: ui.textMuted },
+  bad: { color: ui.danger },
 });

@@ -1,19 +1,20 @@
 import { Alegreya_500Medium, Alegreya_700Bold } from '@expo-google-fonts/alegreya';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore } from 'react';
 
 import { useGameStore } from '@/store/gameStore';
 
-import { colors, fonts } from '@/theme';
+import { fonts, ui } from '@/theme';
 
 const screenOptions = {
-  headerStyle: { backgroundColor: colors.wood },
-  headerTintColor: colors.parchment,
+  headerStyle: { backgroundColor: ui.background },
+  headerTintColor: ui.text,
   headerTitleStyle: { fontFamily: fonts.body, fontSize: 26 },
   headerBackTitleStyle: { fontFamily: fonts.body },
   headerTransparent: false,
-  contentStyle: { backgroundColor: colors.parchment },
+  contentStyle: { backgroundColor: ui.background },
 };
 
 const onHydrated = (done: () => void) => useGameStore.persist.onFinishHydration(done);
@@ -33,17 +34,20 @@ export default function RootLayout() {
   // On a load error, fall back to the system font rather than a blank screen.
   if ((!fontsLoaded && !fontError) || !hydrated) return null;
   return (
-    <Stack screenOptions={screenOptions}>
-      <Stack.Screen name="index" options={{ title: 'The Guild Hall' }} />
-      <Stack.Screen name="location" options={{ title: 'Set out' }} />
-      <Stack.Screen name="squad" options={{ title: 'The Squad' }} />
-      <Stack.Screen name="hero" options={{ title: 'Mercenary' }} />
-      <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
-      <Stack.Screen name="shop" options={{ title: 'The Store' }} />
-      <Stack.Screen name="run/map" options={inRun} />
-      <Stack.Screen name="run/fight" options={inRun} />
-      <Stack.Screen name="run/room" options={inRun} />
-      <Stack.Screen name="run/summary" options={inRun} />
-    </Stack>
+    <>
+      <StatusBar style="light" />
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="index" options={{ title: 'The Guild Hall' }} />
+        <Stack.Screen name="location" options={{ title: 'Set out' }} />
+        <Stack.Screen name="squad" options={{ title: 'The Squad' }} />
+        <Stack.Screen name="hero" options={{ title: 'Mercenary' }} />
+        <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
+        <Stack.Screen name="shop" options={{ title: 'The Store' }} />
+        <Stack.Screen name="run/map" options={inRun} />
+        <Stack.Screen name="run/fight" options={inRun} />
+        <Stack.Screen name="run/room" options={inRun} />
+        <Stack.Screen name="run/summary" options={inRun} />
+      </Stack>
+    </>
   );
 }

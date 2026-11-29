@@ -1,20 +1,4 @@
-// Shared UI colours.
-export const colors = {
-  wood: '#8a5a35',
-  woodDark: '#5e3622',
-  woodLight: '#b0704a',
-  parchment: '#f4ead2',
-  parchmentDark: '#e9d9a6',
-  ink: '#3b2a1a',
-  muted: '#7a6650',
-  highlight: '#fff6a8',
-  danger: '#c0392b',
-  success: '#2f7d32',
-  gold: '#c99a00',
-  /** Bevel edges drawn over any fill colour, for the pixel-art frames. */
-  bevelLight: 'rgba(255,255,255,0.35)',
-  bevelDark: 'rgba(0,0,0,0.3)',
-};
+// Shared UI colours: see `ui` below.
 
 /** Border widths of the pixel-art frames: a dark outline, then a bevel inside it. */
 export const pixel = { outline: 3, bevel: 3 };
@@ -27,38 +11,54 @@ export const fonts = {
   serifBold: 'Alegreya_700Bold',
 };
 
-/** The wood & brass palette: dark wood frames, parchment surfaces, brass accents. */
+/**
+ * The worn palette: a fallen world of ruins, old blood and smoke. Nothing
+ * shines; every colour is faded, soot-dark and a little rusted. Every screen
+ * sits on the same soot brown as the inventory and the character sheet.
+ */
 export const ui = {
-  outline: '#1E120A',
-  woodDeep: '#2A180D',
-  woodDark: '#3A2314',
-  woodMid: '#5A3820',
-  woodSeam: '#4E301B',
-  woodSelected: '#7A4A26',
-  brass: '#C9A04E',
-  /** The delivery route's violet: no ground, street, water or marker on the map uses it. */
-  route: '#B26BFF',
-  brassDim: '#8A6A34',
-  brassLight: '#F6D98E',
-  parchment: '#F2E4C2',
-  parchmentShade: '#E6D3A8',
-  parchmentRule: '#B9A27A',
-  ink: '#3A2314',
-  inkMuted: '#6A4A2C',
-  onWood: '#F2E4C2',
-  onWoodMuted: '#C9B48A',
-  ember: '#B4471C',
-  emberLight: '#E07A3E',
-  emberDark: '#6E2A0E',
-  onEmber: '#FFF1DC',
-  good: '#2F6B32',
-  goodBg: '#DDE8C8',
-  bad: '#8A2E1C',
-  badBg: '#F2D3C2',
-  keyword: '#2E4E8A',
-  keywordBg: '#D3DCEE',
-  hp: '#4E9A3E',
-  hpLow: '#D98A2E',
-  xp: '#C9A04E',
-  gold: '#E8B83A',
+  /** Every screen's background. */
+  background: '#161010',
+  /** Panels, cards, rooms. */
+  surface: '#1E1918',
+  /** Buttons, figures: a step out of the dark. */
+  surfaceRaised: '#29221F',
+  /** A chosen card or room: an old bloodstain. */
+  surfaceSelected: '#31211D',
+  /** The near-black outline around frames. */
+  outline: '#070505',
+  /** Frame and socket edges: ash. */
+  rim: '#3F3633',
+  /** Bevel edges drawn over any fill colour, for the frames: barely there, nothing polished. */
+  bevelLight: 'rgba(255,240,225,0.06)',
+  bevelDark: 'rgba(0,0,0,0.5)',
+  /** Old bone text, and its fainter kin. */
+  text: '#BDB2A5',
+  textMuted: '#7A6F67',
+  /** Dried blood, gone brown: the accent of danger, the way out, the focus. */
+  blood: '#4E1A16',
+  bloodLight: '#6E2A22',
+  /** Tarnished brass: what's ready, what's worth a look. */
+  gild: '#8C7D62',
+  /** Faded rust-red, for text that warns. */
+  danger: '#9C4A3C',
+  goodText: '#7D8A66',
+  keyword: '#848C99',
+  hp: '#5E211C',
+  hpLow: '#8F5A2E',
+};
+
+/**
+ * The inventory's slot grid, sampled from its reference mock-up: near-black
+ * cells lit softly from just above the centre, with a bevelled rim (light
+ * top-left, dark bottom-right) and a faint inner line. The rest of the game
+ * takes its charcoal from here.
+ */
+export const slotGrid = {
+  fill: 'radial-gradient(ellipse farthest-corner at 50% 40%, #241C1C 0%, #120B0B 55%, #060101 100%)',
+  rimTop: '#5E5050',
+  rimLeft: '#433838',
+  rimRight: '#2B2221',
+  rimBottom: '#110D0D',
+  innerLine: '#1C1413',
 };

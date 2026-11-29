@@ -17,7 +17,7 @@ import { equipConsumable, equipGear, type GearSlot } from '@/game/profile';
 import { hasPotionSlot, heroStats } from '@/game/team/team';
 import type { GearDef } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { ui } from '@/theme';
 
 /** The slots shown on the sheet: the four gear slots plus the consumable ones. */
 type SheetSlot = GearSlot | 'consumable' | 'potion';
@@ -127,22 +127,6 @@ export default function HeroSheet() {
       </View>
 
       <Panel>
-        <Text style={styles.heading}>Abilities</Text>
-        <Text style={styles.abilityKind}>Passive</Text>
-        <Text style={styles.abilityName}>{trait?.name ?? '—'}</Text>
-        <Text style={styles.muted}>{trait?.description ?? ''}</Text>
-        <Text style={styles.abilityKind}>Active — tap it in a fight to use it</Text>
-        <IconLabel emoji="✨" icon={special.icon} label={special.name} size={18} labelStyle={styles.abilityName} />
-        <Text style={styles.muted}>{special.description}</Text>
-      </Panel>
-
-      <Panel>
-        <Text style={styles.heading}>Stats</Text>
-        <Text style={styles.statLine}>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
-        <Text style={styles.statLine}>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
-      </Panel>
-
-      <Panel>
         <Text style={styles.heading}>Equipment</Text>
         <View style={styles.dollArea}>
           <View style={styles.dollRow}>
@@ -201,6 +185,22 @@ export default function HeroSheet() {
         ) : null}
       </Panel>
 
+      <Panel>
+        <Text style={styles.heading}>Abilities</Text>
+        <Text style={styles.abilityKind}>Passive</Text>
+        <Text style={styles.abilityName}>{trait?.name ?? '—'}</Text>
+        <Text style={styles.muted}>{trait?.description ?? ''}</Text>
+        <Text style={styles.abilityKind}>Active — tap it in a fight to use it</Text>
+        <IconLabel emoji="✨" icon={special.icon} label={special.name} size={18} labelStyle={styles.abilityName} />
+        <Text style={styles.muted}>{special.description}</Text>
+      </Panel>
+
+      <Panel>
+        <Text style={styles.heading}>Stats</Text>
+        <Text style={styles.statLine}>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
+        <Text style={styles.statLine}>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
+      </Panel>
+
       <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
       <Button title="Back" onPress={() => router.back()} />
     </ScrollView>
@@ -210,19 +210,19 @@ export default function HeroSheet() {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.wood, borderWidth: 2, borderColor: colors.ink },
+  arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
   arrowOff: { opacity: 0.35 },
   lines: { flex: 1 },
   name: { fontSize: 30 },
-  sub: { fontSize: 18, color: colors.muted },
+  sub: { fontSize: 18, color: ui.textMuted },
   heading: { fontSize: 24, marginBottom: 4 },
   abilityKind: { fontSize: 16, color: ui.keyword, marginTop: 6 },
   abilityName: { fontSize: 20 },
-  muted: { color: colors.muted, fontSize: 16 },
+  muted: { color: ui.textMuted, fontSize: 16 },
   statLine: { fontSize: 20 },
   dollArea: { alignItems: 'center', gap: 8, marginVertical: 6 },
   dollRow: { flexDirection: 'row', gap: 12 },
   dollCell: { alignItems: 'center', gap: 2, width: 72 },
-  slotLabel: { fontSize: 13, color: colors.muted, textAlign: 'center' },
-  picker: { gap: 6, marginTop: 8, borderTopWidth: 1, borderColor: colors.muted, paddingTop: 8 },
+  slotLabel: { fontSize: 13, color: ui.textMuted, textAlign: 'center' },
+  picker: { gap: 6, marginTop: 8, borderTopWidth: 1, borderColor: ui.textMuted, paddingTop: 8 },
 });

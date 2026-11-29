@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, pixel } from '@/theme';
+import { pixel, ui } from '@/theme';
 
 type Props = {
   children: ReactNode;
@@ -13,7 +13,7 @@ type Props = {
 };
 
 /** A pixel-art frame: dark outline, bevelled edge, flat fill. */
-export function Panel({ children, color = colors.parchment, borderColor = colors.ink, style }: Props) {
+export function Panel({ children, color = ui.surface, borderColor = ui.outline, style }: Props) {
   return (
     <View style={[styles.outline, { borderColor }]}>
       <View style={[styles.face, { backgroundColor: color }, style]}>{children}</View>
@@ -27,9 +27,9 @@ const styles = StyleSheet.create({
     padding: 10,
     gap: 6,
     borderWidth: pixel.bevel,
-    borderTopColor: colors.bevelLight,
-    borderLeftColor: colors.bevelLight,
-    borderBottomColor: colors.bevelDark,
-    borderRightColor: colors.bevelDark,
+    borderTopColor: ui.bevelLight,
+    borderLeftColor: ui.bevelLight,
+    borderBottomColor: ui.bevelDark,
+    borderRightColor: ui.bevelDark,
   },
 });

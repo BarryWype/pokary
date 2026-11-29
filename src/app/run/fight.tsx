@@ -20,7 +20,7 @@ import type { FightEvent, PlayerAction, Row } from '@/game/expeditions/simulate'
 import { outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { ui } from '@/theme';
 
 /** A choice waiting on a target the player taps. */
 type Picking = { heroId: string; kind: 'special' | 'consumable'; side: 'enemy' | 'hero' };
@@ -43,10 +43,10 @@ function flashesOf(events: FightEvent[]) {
   }
   const flashes: Record<string, Flash> = {};
   for (const [key, s] of sums) {
-    if (s.down) flashes[key] = { text: 'down', color: colors.danger };
-    else if (s.hurt > 0) flashes[key] = { text: `-${Math.round(s.hurt)}`, color: colors.danger };
-    else if (s.heal > 0) flashes[key] = { text: `+${Math.round(s.heal)}`, color: ui.good };
-    else if (s.dodge) flashes[key] = { text: 'dodge', color: ui.brassLight };
+    if (s.down) flashes[key] = { text: 'down', color: ui.danger };
+    else if (s.hurt > 0) flashes[key] = { text: `-${Math.round(s.hurt)}`, color: ui.danger };
+    else if (s.heal > 0) flashes[key] = { text: `+${Math.round(s.heal)}`, color: ui.goodText };
+    else if (s.dodge) flashes[key] = { text: 'dodge', color: ui.gild };
   }
   return flashes;
 }
@@ -358,37 +358,37 @@ export default function Fight() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ui.woodDeep, paddingHorizontal: 10, gap: 6 },
+  screen: { flex: 1, backgroundColor: ui.background, paddingHorizontal: 10, gap: 6 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barText: { color: ui.onWood, fontSize: 15 },
-  field: { flex: 1, flexDirection: 'row', gap: 8, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.outline, padding: 6 },
+  barText: { color: ui.text, fontSize: 15 },
+  field: { flex: 1, flexDirection: 'row', gap: 8, backgroundColor: ui.background, borderWidth: 2, borderColor: ui.outline, padding: 6 },
   heroes: { flex: 1, flexDirection: 'row', gap: 4 },
   column: { flex: 1, gap: 6, alignItems: 'stretch' },
-  rowLabel: { color: ui.onWoodMuted, fontSize: 12, textAlign: 'center' },
-  figure: { alignItems: 'center', backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
+  rowLabel: { color: ui.textMuted, fontSize: 12, textAlign: 'center' },
+  figure: { alignItems: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
   figureTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  specialBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.brassDim },
-  consumableBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'stretch', minHeight: 34, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.brassDim, paddingHorizontal: 4 },
-  consumableText: { color: ui.onWood, fontSize: 14 },
-  figureName: { color: ui.onWood, fontSize: 13 },
+  specialBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.rim },
+  consumableBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'stretch', minHeight: 34, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.rim, paddingHorizontal: 4 },
+  consumableText: { color: ui.text, fontSize: 14 },
+  figureName: { color: ui.text, fontSize: 13 },
   enemies: { flex: 1.1, gap: 6, justifyContent: 'center' },
-  enemy: { backgroundColor: ui.parchment, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
+  enemy: { backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline, padding: 4, gap: 2 },
   enemyTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   enemyName: { flex: 1, fontSize: 14 },
-  enemyTags: { fontSize: 11, color: colors.muted },
-  focused: { borderStyle: 'dashed', borderColor: ui.ember, borderWidth: 3 },
-  pickable: { borderColor: ui.brassLight, borderWidth: 3 },
+  enemyTags: { fontSize: 11, color: ui.textMuted },
+  focused: { borderStyle: 'dashed', borderColor: ui.blood, borderWidth: 3 },
+  pickable: { borderColor: ui.gild, borderWidth: 3 },
   out: { opacity: 0.35 },
   flash: { position: 'absolute', top: 0, right: 4, fontSize: 18, fontWeight: 'bold' },
   ticker: { minHeight: 54, justifyContent: 'flex-end' },
-  line: { color: ui.onWood, fontSize: 14 },
+  line: { color: ui.text, fontSize: 14 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pickText: { color: ui.brassLight, fontSize: 18, flex: 1 },
+  pickText: { color: ui.gild, fontSize: 18, flex: 1 },
   spent: { opacity: 0.4 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  clockRow: { flexDirection: 'row', gap: 8, backgroundColor: ui.woodDark, borderWidth: 2, borderColor: ui.outline, padding: 6 },
-  clockBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.brassDim, opacity: 0.85 },
-  clockOn: { borderColor: ui.ember, opacity: 1 },
+  clockRow: { flexDirection: 'row', gap: 8, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline, padding: 6 },
+  clockBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.rim, opacity: 0.85 },
+  clockOn: { borderColor: ui.blood, opacity: 1 },
   tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tutorialTitle: { fontSize: 24, marginBottom: 8 },
   tutorialText: { fontSize: 16, marginBottom: 12 },

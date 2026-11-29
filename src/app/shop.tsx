@@ -9,7 +9,7 @@ import { items } from '@/content/items';
 import { shopPrices } from '@/content/shop';
 import { buyItem } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
-import { colors } from '@/theme';
+import { ui } from '@/theme';
 
 /** The store, between runs: consumables and lockpicks for banked gold. */
 export default function Shop() {
@@ -57,5 +57,5 @@ const styles = StyleSheet.create({
   heading: { fontSize: 20 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   itemName: { flex: 1, fontSize: 15 },
-  muted: { color: colors.muted, fontSize: 14 },
+  muted: { color: ui.textMuted, fontSize: 14 },
 });

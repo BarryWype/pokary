@@ -9,7 +9,7 @@ import { itemById } from '@/content/lookup';
 import { squadSize } from '@/content/roster';
 import { equipConsumable, isInjured, setSlot, setSquad } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
-import { colors } from '@/theme';
+import { ui } from '@/theme';
 
 /** The consumables a hero can carry: their own, then each one in stock. */
 const choicesFor = (stock: Record<string, number>, own: string | null) => [
@@ -68,6 +68,6 @@ export default function Squad() {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  muted: { color: colors.muted },
-  bad: { color: colors.danger },
+  muted: { color: ui.textMuted },
+  bad: { color: ui.danger },
 });
