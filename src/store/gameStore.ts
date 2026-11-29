@@ -5,8 +5,11 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { FightOutcome, InputLog } from '@/game/fight/fight';
 import * as runRules from '@/game/dungeon/run';
 import type { Door, RunState } from '@/game/dungeon/types';
+import { SAVE_VERSION, migrateSave } from '@/game/migrations';
 import * as guild from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
+
+export { SAVE_VERSION };
 
 type GameState = {
   /** A new player's offer, until they pick their squad. */
@@ -28,9 +31,6 @@ type GameState = {
 };
 
 const newSeed = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
-
-/** The saved state's shape version; bump it, with a migration step, when the saved state changes. */
-export const SAVE_VERSION = 1;
 
 // Everything the player has is saved on each change: the guild, the run (after
 // every room), and a fight's input log and round, so a fight the app lost
@@ -86,6 +86,7 @@ export const useGameStore = create<GameState>()(
       version: SAVE_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run }),
+      migrate: (persisted, version) => migrateSave(persisted, version),
     },
   ),
 );

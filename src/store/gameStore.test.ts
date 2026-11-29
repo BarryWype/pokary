@@ -37,6 +37,28 @@ describe('the save', () => {
     expect(useGameStore.getState().run!.torches).toBe(run.torches - 1);
   });
 
+  it('migrates a version 1 save on load: no run, no auto in the squad, lockpicks and tutorial flag added', async () => {
+    const v1Profile = {
+      roster: { heroes: [], gear: [] },
+      consumables: {},
+      gold: 7,
+      runsPlayed: 1,
+      injured: {},
+      squad: [{ heroId: 'h1', row: 'front', auto: true }],
+      freeRecruit: null,
+      seed: 'old',
+    };
+    await AsyncStorage.setItem('pocket-mercenaries', JSON.stringify({ state: { offer: null, profile: v1Profile, run: { status: 'exploring' } }, version: 1 }));
+    await useGameStore.persist.rehydrate();
+    const { profile, run } = useGameStore.getState();
+    expect(run).toBeNull();
+    expect(profile!.gold).toBe(7);
+    expect(profile!.lockpicks).toBe(0);
+    expect(profile!.seenTutorial).toBe(false);
+    expect(profile!.squad).toEqual([{ heroId: 'h1', row: 'front' }]);
+    expect((await saved()).version).toBe(SAVE_VERSION);
+  });
+
   it('keeps a fight’s input log and round, to replay it where the app lost it', async () => {
     useGameStore.getState().beginOffer();
     useGameStore.getState().startGame(useGameStore.getState().offer!.slice(0, 3).map((r) => r.hero.id));
