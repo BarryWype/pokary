@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState, type ReactElement } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -34,17 +33,16 @@ const wornBy = (profile: Profile, uid: string) => profile.roster.heroes.find((h)
 
 /** The guild's inventory, between runs: one bordered grid of every item; tap one for its tooltip. */
 export default function Inventory() {
-  const router = useRouter();
   const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const { width } = useWindowDimensions();
   const [tip, setTip] = useState<Tip | null>(null);
   const [equipUid, setEquipUid] = useState<string | null>(null);
   if (!profile) return null;
-  // Up to six columns filling the width (a little padding left and right);
-  // the dark background shows through the 2px gaps as grid lines. Empty
-  // sockets pad the grid out to whole rows, at least three of them.
-  const cell = Math.floor((width - 2 * 12 - 5 * 2) / 6);
+  // Six columns across the whole screen width (a hair of padding left and
+  // right); the near-black background shows through the 2px gaps as grid
+  // lines. Empty sockets pad the grid out to whole rows, at least three.
+  const cell = Math.floor((width - 2 * 6 - 5 * 2) / 6);
 
   /** The tooltip's body: what the tapped item is and does. */
   const tipBody = () => {
@@ -153,14 +151,16 @@ export default function Inventory() {
   }
   const total = Math.max(3 * 6, Math.ceil(cells.length / 6) * 6);
   while (cells.length < total) {
-    cells.push({ key: `empty-${cells.length}`, slot: <ItemSlot state="empty" size={cell} accessibilityLabel="Empty cell" style={styles.cellBg} /> });
+    cells.push({
+      key: `empty-${cells.length}`,
+      slot: <ItemSlot state="empty" size={cell} accessibilityLabel="Empty cell" style={styles.emptyCell} />,
+    });
   }
 
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.grid}>{cells.map((c) => c.slot)}</View>
-        <Button title="Back" onPress={() => router.back()} />
       </ScrollView>
 
       {tip ? (
@@ -213,11 +213,13 @@ export default function Inventory() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ui.woodDeep },
-  page: { paddingHorizontal: 12, paddingVertical: 16, gap: 10 },
+  screen: { flex: 1, backgroundColor: ui.outline },
+  page: { paddingHorizontal: 6, paddingVertical: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
-  /** Cells sit a shade lighter than the screen, so every cell — empty included — reads against the grid lines. */
-  cellBg: { backgroundColor: ui.woodDark },
+  /** Filled cells: dark wood on the near-black grid lines. */
+  cellBg: { backgroundColor: ui.woodDeep },
+  /** Empty cells keep their dashed outline, a shade lighter so the socket reads. */
+  emptyCell: { backgroundColor: ui.woodDeep, borderColor: ui.brassDim },
   muted: { color: colors.muted, fontSize: 15 },
   tipOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tipCard: { maxWidth: 340, gap: 6 },
