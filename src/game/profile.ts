@@ -43,7 +43,7 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     gold: 0,
     runsPlayed: 0,
     injured: {},
-    squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back', auto: true })),
+    squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back' })),
     freeRecruit: null,
     seenTutorial: false,
     seed,
@@ -57,10 +57,10 @@ export function setSquad(profile: Profile, heroId: string, inSquad: boolean, rep
   const without = profile.squad.filter((s) => s.heroId !== heroId && s.heroId !== (inSquad ? replace : undefined));
   if (!inSquad) return { ...profile, squad: without };
   if (isInjured(profile, heroId) || without.length >= squadSize) return profile;
-  return { ...profile, squad: [...without, { heroId, row: 'back', auto: true }] };
+  return { ...profile, squad: [...without, { heroId, row: 'back' }] };
 }
 
-export function setSlot(profile: Profile, heroId: string, change: Partial<Pick<SquadSlot, 'row' | 'auto'>>): Profile {
+export function setSlot(profile: Profile, heroId: string, change: Partial<Pick<SquadSlot, 'row'>>): Profile {
   return { ...profile, squad: profile.squad.map((s) => (s.heroId === heroId ? { ...s, ...change } : s)) };
 }
 

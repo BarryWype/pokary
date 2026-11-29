@@ -3,7 +3,7 @@ import { familyEffectRules as R } from '@/content/families';
 import { itemById } from '@/content/lookup';
 
 import type { Briefing, ConsumableDef } from '../types';
-import { familyFight, steady, type FamilyFight, type FightSetup } from './familyTestHelpers';
+import { driveFight, familyFight, steady, type FamilyFight, type FightSetup } from './familyTestHelpers';
 import { simulateRun } from './simulate';
 import { reportTally, type Contribution, type RunTally } from './tally';
 import { tallyCase } from './tallyCases';
@@ -44,11 +44,13 @@ describe('run tally', () => {
     expect(contribution(on, 'affix', 'hunter')).toMatchObject({ heroId: 'a', damage: expect.closeTo(on.fight.dealt.a * (1 - 1 / 1.2), 6) });
   });
 
-  it('credits a healing potion, at the boss, with its hero still standing', () => {
+  it('credits a healing consumable played by hand, at the boss, with its hero still standing', () => {
     const potion = itemById.healingPotion as ConsumableDef;
-    const on = familyFight(null, 0, withTally({ boss: { hp: 100, damage: 12 }, party: { a: { consumable: potion } } }));
-    expect(on.run.consumed).toEqual(['a']);
-    expect(contribution(on, 'consumable', 'healingPotion')).toMatchObject({ healing: on.fight.healed.a, boss: true, stood: true });
+    const setup = withTally({ boss: { hp: 100, damage: 12 }, party: { a: { consumable: potion } } });
+    const { result, world } = driveFight(null, 0, setup, (round) => (round === 3 ? [{ kind: 'consumable', heroId: 'a' }] : []));
+    expect(result.consumed).toEqual(['a']);
+    const contribution = world.tally()!.finish([result]).contributions.find((c) => c.kind === 'consumable' && c.id === 'healingPotion');
+    expect(contribution).toMatchObject({ healing: result.healed.a, boss: true, stood: true });
   });
 
   it('records the killing blow on the boss', () => {

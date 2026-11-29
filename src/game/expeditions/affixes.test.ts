@@ -3,7 +3,8 @@ import { familyEffectRules } from '@/content/families';
 import { itemById } from '@/content/lookup';
 
 import type { BossDef, ConsumableDef, DungeonDef } from '../types';
-import { simulateRun, type PartyMember, type RunResult } from './simulate';
+import { driveFight } from './familyTestHelpers';
+import { simulateRun, type PartyMember, type PlayerAction, type RunResult } from './simulate';
 
 /** No mishaps or run-wide luck, so each test sees the mechanic it targets. */
 const calm = { ...expeditionRules, mishapChance: 0, fortune: 0 };
@@ -166,10 +167,13 @@ describe('gear affixes', () => {
   it('potionHealing lifts the healing consumables used on this hero', () => {
     const rules = { ...steady, maxRounds: 1 };
     const potion = itemById.healingPotion as ConsumableDef;
-    const run = (affixes: Record<string, number>) =>
-      bossRun([member('a', affixes, { hp: 30, consumable: potion })], { damage: 20 }, rules);
-    expect(run({}).hp[0].hp).toBeCloseTo(10 + 30, 5);
-    expect(run({ potionAffinity: 20 }).hp[0].hp).toBeCloseTo(10 + 36, 5);
+    // The potion is played by hand in round 1: heal 30% (×1.2 with the affinity), then the boss's 20.
+    const drink = (affixes: Record<string, number>) =>
+      driveFight(null, 0, { boss: { damage: 20 }, party: { a: { affixes, hp: 30, consumable: potion } }, options: { rules } }, {
+        1: [{ kind: 'consumable', heroId: 'a' }],
+      }).world.heroes[0].hp;
+    expect(drink({})).toBeCloseTo(30 + 30 - 20, 5);
+    expect(drink({ potionAffinity: 20 })).toBeCloseTo(30 + 36 - 20, 5);
   });
 
   it('plays the same run twice on the same seed', () => {
@@ -237,12 +241,16 @@ describe('helmet affixes', () => {
 
   it('Focus lens makes the special stronger; Arcane gives it one more use', () => {
     const rules = { ...steady, maxRounds: 2 };
+    // Smite (×4) is played by hand in rounds 1 and 2; without a second use the round 2 play does nothing.
+    const play = { 1: [{ kind: 'special', heroId: 'a' }], 2: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
     const dealt = (affixes: Record<string, number>) =>
-      bossFight([member('a', affixes, { maxHp: 1e6, special: 'smite' })], { tags: ['undead'] }, rules).fight.dealt.a;
+      driveFight(null, 0, { boss: { tags: ['undead'], damage: 0 }, party: { a: { affixes, maxHp: 1e6, special: 'smite' } }, options: { rules } }, play).result.dealt.a!;
     const base = dealt({});
-    // Smite (×4) in round 1, a plain hit in round 2.
+    // Round 1: smite 40 plus the turn's hit 10; round 2: a plain hit 10.
+    expect(base).toBeCloseTo(60, 5);
     expect(dealt({ focusLens: 25 }) - base).toBeCloseTo(40 * 0.25, 5);
-    expect(dealt({ arcane: 1 }) - base).toBeCloseTo(40 - 10, 5);
+    // The Arcane helmet's extra use lets the round 2 play fire too: one more smite on top.
+    expect(dealt({ arcane: 1 }) - base).toBeCloseTo(40, 5);
   });
 
   it("Dragon's gaze makes its wearer a less likely target", () => {

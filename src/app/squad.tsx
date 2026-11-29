@@ -9,7 +9,7 @@ import { itemById } from '@/content/lookup';
 import { squadSize } from '@/content/roster';
 import { equipConsumable, isInjured, setSlot, setSquad } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
-import { colors, ui } from '@/theme';
+import { colors } from '@/theme';
 
 /** The consumables a hero can carry: their own, then each one in stock. */
 const choicesFor = (stock: Record<string, number>, own: string | null) => [
@@ -39,7 +39,6 @@ export default function Squad() {
             {slot ? (
               <View style={styles.controls}>
                 <Button small title={slot.row === 'front' ? 'Front row' : 'Back row'} onPress={() => updateProfile((p) => setSlot(p, hero.id, { row: slot.row === 'front' ? 'back' : 'front' }))} />
-                <Button small title={slot.auto ? 'Auto on' : 'Auto off'} color={slot.auto ? ui.good : colors.wood} onPress={() => updateProfile((p) => setSlot(p, hero.id, { auto: !slot.auto }))} />
                 <Button
                   small
                   emoji={own ? itemById[own].emoji : '🫙'}

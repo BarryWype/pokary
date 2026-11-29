@@ -202,38 +202,20 @@ describe('obstacles and events are quiet steps', () => {
   });
 });
 
-describe('consumables', () => {
-  /** One live trap at level 3: 80% of max HP in wounds, enough to reach the potion threshold. */
-  const wounded = (overrides: { consumable?: ConsumableDef | null } = {}) =>
-    simulateRun(
-      [member('a', { consumable: overrides.consumable ?? null })],
+describe('consumables and specials', () => {
+  it('never uses them on their own: a run with no player input fires no special and drinks no potion', () => {
+    // One live trap at level 3: 80% of max HP in wounds, well past any old auto-drink threshold.
+    const run = simulateRun(
+      [member('a', { consumable: potion, special: 'secondWind' })],
       dungeon([trap()], { damage: 1 }, [2, 2]),
       's',
       { rules: steady, briefing: briefingOf('traps', 3) },
     );
-
-  it('drinks a potion once below the threshold', () => {
-    const run = wounded({ consumable: potion });
-    const drank = run.encounters.find((e) => e.consumed.includes('a'))!;
-    expect(run.consumed).toEqual(['a']);
-    expect(drank.healed.a).toBeCloseTo(30);
-  });
-
-  it('drinks each potion its own share of max HP', () => {
-    for (const [id, share] of [['standardHealingPotion', 50], ['greaterHealingPotion', 70]] as const) {
-      const run = wounded({ consumable: itemById[id] as ConsumableDef });
-      const drank = run.encounters.find((e) => e.consumed.includes('a'))!;
-      expect(drank.healed.a).toBeCloseTo(share);
-    }
-  });
-
-  it('keeps the potion when HP never drops that low', () => {
-    const briefing = briefingOf('traps');
-    const gentleBoss = dungeon([trap()], { damage: 1 });
-    const run = simulateRun([member('a', { consumable: potion })], gentleBoss, 's', { rules: calm, briefing });
     expect(run.consumed).toEqual([]);
+    expect(run.encounters.some((e) => e.effects.some((f) => f.key === 'special'))).toBe(false);
+    // The hero still took the trap's wounds.
+    expect(run.encounters[0].taken.a).toBeGreaterThan(0);
   });
-
 });
 
 describe('knock-outs and outcomes', () => {

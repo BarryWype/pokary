@@ -53,8 +53,7 @@ export type PlayerAction =
   | { kind: 'special'; heroId: string; target?: TargetRef }
   | { kind: 'consumable'; heroId: string; target?: TargetRef }
   | { kind: 'focus'; enemy: number | null }
-  | { kind: 'row'; heroId: string; row: Row }
-  | { kind: 'auto'; heroId: string; on: boolean };
+  | { kind: 'row'; heroId: string; row: Row };
 
 /** What a round showed, in order, for the fight screen. Heroes and enemies by index. */
 export type FightEvent =
@@ -299,8 +298,6 @@ export type HeroState = {
   /** The Alchemist's second potion, still to use. */
   potionLeft: boolean;
   row: Row;
-  /** Fires the special and drinks the potion on their own triggers. */
-  auto: boolean;
   /** Loses their next attack (a row swap). */
   skipNext: boolean;
   /** The hero's keywords after the restriction, whatever their source. */
@@ -446,7 +443,6 @@ export function prepareSimulation(
       consumableCharges: member.consumable !== null ? 1 : 0,
       potionLeft: !!member.potion,
       row: 'front',
-      auto: true,
       skipNext: false,
       keywords,
       strong: new Set(member.gearKeywords.filter((k) => k.strong && keywords.has(k.keyword)).map((k) => k.keyword)),
@@ -572,7 +568,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     isBoss: boolean;
     focused: () => EnemyState | null;
     round: () => number;
-    hint: (hero: HeroState) => boolean;
     playable: (hero: HeroState) => boolean;
   } | null = null;
   const heroIndex = (hero: HeroState) => heroes.indexOf(hero);
@@ -659,8 +654,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
   const familyMaterials: MaterialStack[] = [];
   /** The hero's special, when they have one. */
   const specialOf = (hero: HeroState) => (hero.member.special ? specials[hero.member.special] : undefined);
-  /** Fires the specials triggered by damage or a knock-out; set while a fight runs. */
-  let damageTriggers: ((hero: HeroState, knockedOut: boolean) => void) | null = null;
   /** The Bulwark shields of the running fight, so hurt() can spend them; null between fights. */
   let fightShields: Map<string, number> | null = null;
   /** Heroes whose Unyielding save already fired this run. */
@@ -763,32 +756,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           hero.out = true;
           events.push({ kind: 'heroDown', hero: heroIndex(hero) });
           result.knockedOut.push(hero.member.heroId);
-          // A fall wakes the specials that answer one (Resurrection).
-          damageTriggers?.(hero, true);
           return;
         }
       }
     }
-    const potion = hero.member.consumable;
-    const threshold = rules.potionThreshold + (own(hero, 'potionThreshold')?.add ?? 0);
-    const low = () => hero.hp < threshold * hero.member.maxHp;
-    const healShare = potion?.when === 'lowHp' ? potion.heal : undefined;
-    if (hero.auto && hero.consumableCharges > 0 && healShare !== undefined && low()) {
-      hero.consumableCharges--;
-      const healed = heal(hero, healShare * potionFactor(hero), result);
-      result.consumed.push(hero.member.heroId);
-      if (tally) creditPotion(hero, potion!.id, healed, result);
-    }
-    // The Alchemist's second potion, once the first is gone or isn't one.
-    if (hero.auto && hero.potionLeft && low()) {
-      hero.potionLeft = false;
-      const healed = heal(hero, hero.member.potion!.heal! * potionFactor(hero), result);
-      if (tally) creditPotion(hero, hero.member.potion!.id, healed, result);
-      potionsDrunk.push(hero.member.heroId);
-      result.effects.push({ heroId: hero.member.heroId, key: 'secondPotion' });
-    }
-    // The specials that watch for damage fire after everything else is settled.
-    damageTriggers?.(hero, false);
   };
 
   /** Heroes who attacked at least once. */
@@ -881,8 +852,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     /** This fight's special-ability state: uses spent, and the effects that last. */
     const ctx: {
       spent: Set<string>;
-      /** The heroes who already took a hit in this fight. */
-      hitsTaken: Set<string>;
       /** The Riposte counters left, by hero. */
       counters: Map<string, { hits: number; share: number }>;
       /** Rounds of Vanish left, by hero. */
@@ -895,11 +864,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       party: { multiplier: number; rounds: number } | null;
       dots: { heroId: string; enemy: EnemyState; damage: number; rounds: number; source?: 'venomous'; shares?: Share[] }[];
       summons: { heroId: string; damage: number; rounds: number | null; shares?: Share[] }[];
-      /** Whether the boss's first turn already fired its specials. */
-      bossTurn: boolean;
     } = {
       spent: new Set(),
-      hitsTaken: new Set(),
       counters: new Map(),
       dodges: new Map(),
       absorbs: new Map(),
@@ -909,7 +875,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       party: null,
       dots: [],
       summons: [],
-      bossTurn: false,
     };
     // A Bulwark affix shields its wearer for this fight, and only for this fight.
     fightShields = new Map(
@@ -1316,6 +1281,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           log();
           break;
         }
+        case 'extraLoot':
+          extraLootRolls += def.effect.rolls;
+          log();
+          break;
       }
       if (!ownUseLeft(hero, def)) {
         const left = bonusUses.get(id)! - 1;
@@ -1325,28 +1294,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       if (def.uses === 'perFight') ctx.spent.add(id);
       if (def.uses === 'perExpedition') specialRunSpent.add(id);
       return true;
-    };
-    /**
-     * The specials that fire at the start of the hero's own attack; false when
-     * a strike or flurry replaces it.
-     */
-    const turnSpecial = (hero: HeroState, target: EnemyState): boolean => {
-      const def = specialOf(hero);
-      if (!def || !hero.auto) return true;
-      const t = def.trigger;
-      if (t.kind === 'heroTurn') {
-        if (!hasUseLeft(hero, def) || !specialRng.chance(t.chance)) return true;
-      } else if (t.kind === 'heroTurnVsTags') {
-        if (!hasUseLeft(hero, def) || !enemyTags(target.def).some((tag) => t.tags.includes(tag))) return true;
-      } else if (t.kind === 'enemyBelow') {
-        // The boss itself when the trigger says so, any living enemy when not.
-        const below = (e: EnemyState) => e.hp > 0 && (!t.boss || e === bossOf()) && e.hp < e.maxHp * t.pct;
-        if (!hasUseLeft(hero, def) || !enemies.some(below)) return true;
-      } else {
-        return true;
-      }
-      if (!fireSpecial(hero, def, { target })) return true;
-      return def.effect.kind !== 'strike' && def.effect.kind !== 'multiHit';
     };
     const heroesAttack = (attackers: HeroState[]) => {
       // Nobody is hurt while the heroes strike, so the conscious heroes hold for all of it.
@@ -1369,9 +1316,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           let target = firstFoe();
           if (!target) return;
           const id = hero.member.heroId;
-          // A special can fire on the hero's turn; a strike or flurry replaces the attack.
-          if (!second && !turnSpecial(hero, target)) return;
-          // The special may have felled the target; the attack falls to the next foe.
           if (target.hp <= 0) {
             target = firstFoe();
             if (!target) return;
@@ -1535,14 +1479,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
         tally?.credit('family', surprised.effect, null, 'turns', living().length);
         return;
-      }
-      // The boss's first turn is when the specials waiting for it fire.
-      if (isBoss && !ctx.bossTurn) {
-        ctx.bossTurn = true;
-        for (const hero of alive()) {
-          const def = specialOf(hero);
-          if (def?.trigger.kind === 'bossFirstTurn' && hero.auto && hasUseLeft(hero, def)) fireSpecial(hero, def);
-        }
       }
       for (const enemy of enemies.filter((e) => e.hp > 0)) {
         // A staggered enemy loses this attack.
@@ -1766,10 +1702,21 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const maxRounds = rules.maxRounds;
     /** The round now playing; the Opener's crit lift reads it. */
     let currentRound = 0;
-    /** Plays the hero's consumable now; a revival draught needs a fallen ally, the first one by default. */
+    /**
+     * Plays the hero's consumable now — their slot's, or the Alchemist's second
+     * potion when the slot is empty; a revival draught needs a fallen ally, the
+     * first one by default.
+     */
     const playConsumable = (hero: HeroState, target?: TargetRef) => {
-      const item = hero.member.consumable;
-      if (!item || hero.out || hero.consumableCharges <= 0) return;
+      // The consumable slot first; the Alchemist's potion slot when it's spent.
+      const slot =
+        hero.member.consumable && hero.consumableCharges > 0
+          ? { item: hero.member.consumable, potionSlot: false }
+          : hero.potionLeft && hero.member.potion
+            ? { item: hero.member.potion, potionSlot: true }
+            : null;
+      if (!slot || hero.out) return;
+      const item = slot.item;
       const id = hero.member.heroId;
       const elixir = item.elixir;
       if (item.heal !== undefined) {
@@ -1801,50 +1748,24 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       } else {
         return;
       }
-      hero.consumableCharges--;
+      if (slot.potionSlot) {
+        hero.potionLeft = false;
+        potionsDrunk.push(id);
+        result.effects.push({ heroId: id, key: 'secondPotion' });
+      } else {
+        hero.consumableCharges--;
+      }
       result.effects.push({ heroId: id, key: 'consumable', itemId: item.id });
       events.push({ kind: 'consumable', hero: heroIndex(hero), itemId: item.id });
     };
-    /** Whether the hero's special can be played now: conscious, with a use left, and not a loot special. */
+    /** Whether the hero's special can be played now: conscious, with a use left. */
     const playable = (hero: HeroState) => {
       const def = specialOf(hero);
-      return !!def && !hero.out && def.trigger.kind !== 'bossWon' && hasUseLeft(hero, def);
+      return !!def && !hero.out && hasUseLeft(hero, def);
     };
-    /** Whether the special's old trigger holds now: its button glows. */
-    const hint = (hero: HeroState): boolean => {
-      const def = specialOf(hero);
-      if (!def || !playable(hero)) return false;
-      const t = def.trigger;
-      switch (t.kind) {
-        case 'fightStart':
-          return currentRound <= 1 && !(t.minEnemies !== undefined && enemies.length < t.minEnemies) && !(t.boss && !isBoss);
-        case 'heroTurn':
-          return true;
-        case 'heroTurnVsTags':
-          return living().some((e) => enemyTags(e.def).some((tag) => t.tags.includes(tag)));
-        case 'enemyBelow':
-          return living().some((e) => (!t.boss || e === bossOf()) && e.hp < e.maxHp * t.pct);
-        case 'bossFirstTurn':
-          return isBoss && !ctx.bossTurn;
-        case 'allyKnockedOut':
-          return heroes.some((h) => h.out);
-        case 'hpBelow':
-          return t.who === 'self' ? hero.hp < t.pct * hero.member.maxHp : alive().some((h) => h.hp < t.pct * h.member.maxHp);
-        case 'partyBelow': {
-          const standing = alive();
-          return standing.reduce((sum, h) => sum + h.hp / h.member.maxHp, 0) / standing.length < t.pct;
-        }
-        case 'firstHit':
-          return ctx.hitsTaken.has(hero.member.heroId);
-        case 'betweenFights':
-          return alive().some((h) => h.hp < h.member.maxHp);
-        default:
-          return false;
-      }
-    };
-    const ACTION_ORDER: Record<PlayerAction['kind'], number> = { auto: 0, row: 1, focus: 2, consumable: 3, special: 4 };
+    const ACTION_ORDER: Record<PlayerAction['kind'], number> = { row: 0, focus: 1, consumable: 2, special: 3 };
     const heroOf = (action: PlayerAction) => ('heroId' in action ? heroes.findIndex((h) => h.member.heroId === action.heroId) : -1);
-    /** The round's player actions, in a fixed order: toggles, rows, focus, consumables, specials; heroes in party order. */
+    /** The round's player actions, in a fixed order: rows, focus, consumables, specials; heroes in party order. */
     const applyActions = (actions: PlayerAction[]) => {
       const ordered = actions
         .map((action, i) => ({ action, i }))
@@ -1860,8 +1781,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
         const hero = heroes.find((h) => h.member.heroId === action.heroId);
         if (!hero) continue;
-        if (action.kind === 'auto') hero.auto = action.on;
-        else if (action.kind === 'row') {
+        if (action.kind === 'row') {
           if (hero.row === action.row) continue;
           hero.row = action.row;
           hero.skipNext = !hero.out;
@@ -1884,15 +1804,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
       }
     };
-    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, hint, playable };
-    // The specials that fire at the fight's start, once the enemies stand and the firebombs are out.
-    for (const hero of alive()) {
-      const def = specialOf(hero);
-      if (def?.trigger.kind !== 'fightStart' || !hero.auto) continue;
-      const t = def.trigger;
-      if ((t.minEnemies !== undefined && enemies.length < t.minEnemies) || (t.boss && !isBoss)) continue;
-      if (hasUseLeft(hero, def)) fireSpecial(hero, def);
-    }
+    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable };
     // Raised enemies join with the family effects that scale summons; their damage multiplies their own.
     const raisedAllies = allies.map((ally) => {
       const hero = heroes.find((h) => h.member.heroId === ally.heroId)!;
@@ -1919,30 +1831,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       const ownShare = (): { shares?: Share[] } => (tally && hookOwner ? { shares: [{ kind: 'family', id: hookOwner, heroId: null, frac: 1 }] } : {});
       runHooks('fightReady', ready);
     }
-    // While the fight runs, hurt() hands the specials that watch for damage or a fall over to it.
-    damageTriggers = (hero, knockedOut) => {
-      const firstHit = !ctx.hitsTaken.has(hero.member.heroId);
-      ctx.hitsTaken.add(hero.member.heroId);
-      for (const other of alive()) {
-        const def = specialOf(other);
-        if (!def || !other.auto) continue;
-        const t = def.trigger;
-        // A fall wakes the specials that answer one; a hero knocked out can't act.
-        if (t.kind === 'allyKnockedOut') {
-          if (knockedOut && hasUseLeft(other, def)) fireSpecial(other, def, { victim: hero });
-        } else if (t.kind === 'hpBelow' && !knockedOut) {
-          const below = (h: HeroState) => h.hp < t.pct * h.member.maxHp;
-          const applies = t.who === 'self' ? other === hero && below(other) : alive().some(below);
-          if (applies && hasUseLeft(other, def)) fireSpecial(other, def);
-        } else if (t.kind === 'partyBelow' && !knockedOut) {
-          const living = alive();
-          const share = living.reduce((sum, h) => sum + h.hp / h.member.maxHp, 0) / living.length;
-          if (share < t.pct && hasUseLeft(other, def)) fireSpecial(other, def);
-        } else if (t.kind === 'firstHit' && !knockedOut && other === hero && firstHit && !hero.out && hasUseLeft(other, def)) {
-          fireSpecial(other, def);
-        }
-      }
-    };
     try {
       for (let round = 1; round <= maxRounds; round++) {
         announceDowns();
@@ -2034,7 +1922,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       }
     } finally {
       announceDowns();
-      damageTriggers = null;
       fightShields = null;
     }
   };
@@ -2202,24 +2089,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     return quietResult(encounter.type === 'obstacle' ? encounter.name : eventById[encounter.eventId].name);
   };
 
-  /** Between encounters: the family effects and a hero's between-fights special after a fight, then the healer. */
+  /** Between encounters: the family effects after a fight, then the healer. */
   const afterEncounter = (result: EncounterResult) => {
-    // The family effects between fights, then a hero's between-fights special, before the healer.
+    // The family effects between fights, before the healer.
     if (fought(result) && hooks.betweenFights.length > 0 && alive().length > 0) {
       const between = { ...familyBase(result), heroes: alive() };
       runHooks('betweenFights', between);
-    }
-    if (fought(result)) {
-      for (const hero of alive()) {
-        const def = specialOf(hero);
-        if (hero.auto && def?.trigger.kind === 'betweenFights' && def.effect.kind === 'heal' && alive().some((h) => h.hp < h.member.maxHp)) {
-          for (const h of alive()) {
-            const healed = heal(h, def.effect.pct, result);
-            tally?.healBy(hero.member.heroId, healed);
-          }
-          result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
-        }
-      }
     }
     // A healer tends the party between encounters.
     const healer = withAbility('partyHeal');
@@ -2231,17 +2106,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       result.effects.push({ heroId: healer.hero.member.heroId, key: 'partyHeal' });
     }
   };
-  /** A won boss fight pays a hero's Steal its extra loot rolls. */
-  const bossWon = (result: EncounterResult) => {
-    for (const hero of alive()) {
-      const def = specialOf(hero);
-      if (def?.trigger.kind !== 'bossWon' || def.effect.kind !== 'extraLoot') continue;
-      extraLootRolls += def.effect.rolls;
-      specialRunSpent.add(hero.member.heroId);
-      result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
-    }
-  };
-
   /** One room's fight: its band (or its boss), then what follows a won fight. Fills `result`. */
   const startRoom = function* (enemyDefs: (MobDef | BossDef)[], isBoss: boolean, result: EncounterResult): FightRun {
     let enemies = enemyDefs;
@@ -2257,8 +2121,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     yield* runFight(enemies, result, exposedAt(fightsSeen), isBoss);
     fightsSeen++;
     if (!result.cleared) return;
-    if (isBoss) bossWon(result);
-    else afterEncounter(result);
+    afterEncounter(result);
   };
 
   const carried = (): RunCarry => ({
@@ -2370,7 +2233,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     };
   };
 
-  return { playRun, startRoom, heroes, events, live: () => live, carried, extraLootRolls: () => extraLootRolls, familyMaterials };
+  return { playRun, startRoom, heroes, events, live: () => live, carried, extraLootRolls: () => extraLootRolls, familyMaterials, tally: () => tally };
 }
 
 export type World = ReturnType<typeof createWorld>;

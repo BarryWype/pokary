@@ -3,6 +3,7 @@ import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
 
 import type { Briefing, ConsumableDef, DungeonDef, EncounterDef, HeroClassId, MobGroup, ThreatId } from '../types';
+import { driveFight, type FightSetup } from './familyTestHelpers';
 import { simulateRun, type PartyMember } from './simulate';
 
 // Class signatures inside the run: what simulateRun does with them.
@@ -189,14 +190,18 @@ describe('the Engineer and the Ranger at a trap', () => {
 });
 
 describe('the Alchemist’s second slot', () => {
-  const hitter = pool([], { hp: 1e6, damage: 1 }, [1, 1]);
-
-  it('drinks the second potion once the first is gone', () => {
+  it('plays the second potion by hand once the first is gone', () => {
     const potion = consumable('healingPotion');
-    const low = member('a', 'alchemist', { maxHp: 100, hp: 3, power: 0, consumable: potion, potion });
-    const result = simulateRun([low], hitter, 's', { rules: { ...steady, maxRounds: 1 } });
-    expect(result.potionsDrunk).toEqual(['a']);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'secondPotion' });
+    const setup: FightSetup = {
+      boss: { hp: 1e6, damage: 1 },
+      party: { a: { classId: 'alchemist', maxHp: 100, hp: 3, power: 0, consumable: potion, potion } },
+      options: { rules: { ...steady, maxRounds: 2 } },
+    };
+    // Round 1 drinks the slot's potion; round 2's play falls back to the second slot.
+    const { result, world } = driveFight(null, 0, setup, { 1: [{ kind: 'consumable', heroId: 'a' }], 2: [{ kind: 'consumable', heroId: 'a' }] });
+    expect(result.consumed).toEqual(['a', 'a']);
+    expect(result.effects).toContainEqual({ heroId: 'a', key: 'secondPotion' });
+    expect(world.heroes[0].potionLeft).toBe(false);
   });
 
 });

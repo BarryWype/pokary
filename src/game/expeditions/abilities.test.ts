@@ -141,19 +141,3 @@ describe('support and combat primitives', () => {
     expect(weak([{ kind: 'elementalAdvantage', multiplier: 3 }])).toBe(weak([]));
   });
 });
-
-describe('trait effects', () => {
-  /** One live trap at level 1, half-missed: 40% of max HP in wounds, before the boss. */
-  const wounded = (): DungeonDef => oneEncounter(trap);
-
-  it('potionThreshold: drinks earlier', () => {
-    const potion = { id: 'p', name: 'potion', emoji: '', slot: 'consumable' as const, heal: 1, when: 'lowHp' as const };
-    const briefing = briefingOf('traps', 1);
-    const run = (abilities: Ability[]) =>
-      simulateRun([member('a', abilities, { consumable: potion })], wounded(), 's', { rules: steady, briefing });
-    // Down to 60% of max HP: below the raised threshold (65%), above the normal one (35%).
-    expect(run([{ kind: 'potionThreshold', add: 0.3 }]).consumed).toEqual(['a']);
-    expect(run([]).consumed).toEqual([]);
-  });
-
-});

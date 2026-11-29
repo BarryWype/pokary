@@ -17,7 +17,7 @@ import type { Door, Room, RunHero, RunState } from './types';
 // The run through a location's map, room by room. Pure: every function takes
 // a run and returns the next one.
 
-export type SquadSlot = { heroId: string; row: RunHero['row']; auto: boolean };
+export type SquadSlot = { heroId: string; row: RunHero['row'] };
 
 const FIGHTS = new Set(['fight', 'boss']);
 const BOSSES = new Set(['boss']);
@@ -48,7 +48,8 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
     heroes: squad.map((slot) => {
       const hero = heroOf(roster, slot.heroId);
       return {
-        ...slot,
+        heroId: slot.heroId,
+        row: slot.row,
         hp: partyMember(roster, hero).maxHp,
         out: false,
         consumableCharges: maxCharges(roster, slot.heroId),
@@ -144,7 +145,7 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
   const room = run.map.rooms[id];
   const location = locationById[run.map.locationId];
   const members = runParty(run, roster);
-  const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, auto: h.auto, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
+  const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
   const fight: RoomFight = { name: room.type, enemies: roomEnemies(room), isBoss: BOSSES.has(room.type), threats: roomThreats(run, room), tier: location.tier };
   return { party, room: fight, seed: room.seed, carry: run.carry ?? undefined };
 }

@@ -301,8 +301,6 @@ export type Ability =
   | { kind: 'supplyNeed'; add: number }
   /** Underfed and Starving penalties are multiplied by this for this hero. */
   | { kind: 'hungerResist'; multiplier: number }
-  /** Added to the share of max HP below which this hero drinks a potion. */
-  | { kind: 'potionThreshold'; add: number }
   /** This hero counts as having the keyword (traits). */
   | { kind: 'keyword'; keyword: Keyword }
   // Class signatures (see threats/signatures.ts and expeditions/simulate.ts).

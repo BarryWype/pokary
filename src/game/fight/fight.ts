@@ -23,7 +23,6 @@ export type FightHero = {
   /** Stats, gear, special and consumable; `member.hp` is the HP carried in from the run. */
   member: PartyMember;
   row: Row;
-  auto: boolean;
   consumableCharges: number;
   /** The Alchemist's second potion. */
   potionLeft: boolean;
@@ -74,14 +73,13 @@ export type FightView = {
     maxHp: number;
     out: boolean;
     row: Row;
-    auto: boolean;
     special: SpecialId | null;
-    /** The special can be played now. */
+    /** The special can be played now (only the player plays it). */
     specialReady: boolean;
-    /** Its old trigger holds now: the button glows. */
-    specialHint: boolean;
     consumable: string | null;
     consumableCharges: number;
+    /** The Alchemist's second potion, still to use. */
+    potionLeft: boolean;
   }[];
   enemies: { id: string; name: string; hp: number; maxHp: number; tags: Tag[]; isBoss: boolean; staggered: boolean }[];
 };
@@ -133,7 +131,6 @@ export function createFight(party: FightHero[], room: RoomFight, seed: string, c
   const world = createWorld(prepared, seed, carry);
   world.heroes.forEach((hero, i) => {
     hero.row = party[i].row;
-    hero.auto = party[i].auto;
     hero.consumableCharges = hero.member.consumable ? party[i].consumableCharges : 0;
     hero.potionLeft = !!hero.member.potion && party[i].potionLeft;
   });
@@ -170,12 +167,11 @@ export function view(state: FightState): FightView {
       maxHp: hero.member.maxHp,
       out: hero.out,
       row: hero.row,
-      auto: hero.auto,
       special: hero.member.special ?? null,
       specialReady: !state.done && !!live?.playable(hero),
-      specialHint: !state.done && !!live?.hint(hero),
       consumable: hero.member.consumable?.id ?? null,
       consumableCharges: hero.consumableCharges,
+      potionLeft: hero.potionLeft,
     })),
     enemies: enemies.map((enemy) => ({
       id: enemy.def.id,

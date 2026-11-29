@@ -28,7 +28,7 @@ const offer = heroOffer('run-test');
 const roster: Roster = { heroes: offer.map((r) => r.hero), gear: offer.flatMap((r) => r.gear) };
 const byClass = (classId: string) => offer.find((r) => r.hero.classId === classId)!.hero.id;
 const squad = (classes = ['warrior', 'cleric', 'thief']): SquadSlot[] =>
-  classes.map((c, i) => ({ heroId: byClass(c), row: i === 0 ? 'front' : 'back', auto: true }));
+  classes.map((c, i) => ({ heroId: byClass(c), row: i === 0 ? 'front' : 'back' }));
 const fresh = (classes?: string[]) => startRun(roster, squad(classes), 'cave', 'run-seed');
 const rooms = (run: RunState, type: Room['type']) => Object.values(run.map.rooms).filter((r) => r.type === type);
 /** The run standing in `ids` as cleared rooms, the party in the last one. */
@@ -186,8 +186,8 @@ describe('walking in', () => {
   });
 });
 
-test('a room fight carries the squad’s rows, Auto and HP', () => {
-  const run = { ...fresh(), heroes: fresh().heroes.map((h, i) => ({ ...h, hp: 10 + i, auto: i !== 1 })) };
+test('a room fight carries the squad’s rows and HP', () => {
+  const run = { ...fresh(), heroes: fresh().heroes.map((h, i) => ({ ...h, hp: 10 + i })) };
   const { party } = roomFight(run, roster, rooms(run, 'fight')[0].id);
-  expect(party.map((p) => [p.row, p.auto, p.member.hp])).toEqual([['front', true, 10], ['back', false, 11], ['back', true, 12]]);
+  expect(party.map((p) => [p.row, p.member.hp])).toEqual([['front', 10], ['back', 11], ['back', 12]]);
 });

@@ -2,15 +2,14 @@ import { expeditionRules } from '@/content/dungeons';
 import { fightRules } from '@/content/fight';
 import { itemById } from '@/content/lookup';
 
-import { member, steady } from '../expeditions/familyTestHelpers';
-import { simulateRun, type FightEvent, type PartyMember, type PlayerAction } from '../expeditions/simulate';
+import { member } from '../expeditions/familyTestHelpers';
+import type { FightEvent, PartyMember, PlayerAction } from '../expeditions/simulate';
 import type { BossDef, ConsumableDef, MobDef } from '../types';
 import { createFight, outcome, replay, specialTarget, step, view, type FightHero, type RoomFight } from './fight';
 
 const hero = (m: PartyMember, overrides: Partial<FightHero> = {}): FightHero => ({
   member: m,
   row: 'front',
-  auto: true,
   consumableCharges: m.consumable ? 1 : 0,
   potionLeft: !!m.potion,
   ...overrides,
@@ -77,35 +76,21 @@ describe('a room fight', () => {
     expect(outcome(resumed)).toEqual(outcome(full.state));
   });
 
-  it('with every hero on Auto and no input, plays as PQ’s run plays the fight', () => {
-    // Steady rules (no variance, crits, dodges or mishaps) and one hero the enemies can pick: the rng can't
-    // change these fights, so a room fight and PQ's run of it, which draws its encounters first, must match.
-    const rules = { ...steady, maxRounds: 40, enemyHpScale: 1, enemyDamageScale: 1, bossHpScale: 1, bossDamageScale: 1, consumableCharges: fightRules.consumableCharges, roundMs: 1000 };
-    const setups: { party: PartyMember[]; boss: BossDef }[] = [
-      // Second wind fires below 30% HP; the potion is drunk below 35%.
-      { party: [member('a', { maxHp: 100, power: 8, special: 'secondWind', consumable: potion })], boss: { ...mob('ogre', { hp: 200, damage: 12 }), effect: 'enrage' } },
-      // Taunt draws the hits onto the warrior; Mend patches the party up.
-      { party: [member('a', { maxHp: 150, power: 10, threat: 3, special: 'taunt' }), member('b', { maxHp: 60, power: 9, threat: 0, special: 'mend' })], boss: mob('troll', { hp: 300, damage: 10 }) },
-      // Smite at the boss's first turn, Execute below its threshold.
-      { party: [member('a', { maxHp: 200, power: 12, special: 'smite' }), member('b', { maxHp: 200, power: 12, threat: 0, special: 'execute' })], boss: mob('lich', { hp: 400, damage: 9, tags: ['undead'] }) },
-    ];
-    for (const { party: members, boss } of setups) {
-      const pq = simulateRun(members, { id: 'd', name: 'd', emoji: '', tier: 1, encounterCount: [1, 1], encounters: [], boss, gold: [0, 0], xp: 0 }, 'pq', { rules: steady });
-      const { state } = playOut(members.map((m) => hero(m)), room([boss], { isBoss: true, name: boss.name }), 'room', {}, rules);
-      // PQ lists no mobs for a boss step.
-      expect({ ...outcome(state)!.encounter, mobs: [] }).toEqual(pq.encounters[0]);
-    }
+  it('fires no special and drinks no potion without player input', () => {
+    // Every hero carries a special (and one a potion); with no actions, none of them ever fires.
+    const { events } = playOut(party(), band(), 'idle');
+    expect(events.flat().filter((e) => e.kind === 'special' || e.kind === 'consumable')).toEqual([]);
+    expect(outcome(playOut(party(), band(), 'idle').state)!.heroes[0].consumableCharges).toBe(1);
   });
 
   it('never moves the enemies’ rolls for a player action', () => {
     // Enemies too tough to fall: every action changes only what it does, so who the enemies attack,
     // what they dodge and how hard they hit stay the same, round after round.
     const tough = () => room([mob('a', { hp: 1e6 }), mob('b', { hp: 1e6, damage: 9 }), mob('c', { hp: 1e6, speed: 8 })]);
-    const manual = () => party().map((h) => ({ ...h, auto: false }));
     const rules = { ...fightRules, maxRounds: 8 };
     const enemyRolls = (events: FightEvent[][]) => events.map((round) => round.filter((e) => e.kind === 'attack' || e.kind === 'dodge' || e.kind === 'hurt'));
-    const plain = playOut(manual(), tough(), 'rolls', {}, rules);
-    const played = playOut(manual(), tough(), 'rolls', {
+    const plain = playOut(party(), tough(), 'rolls', {}, rules);
+    const played = playOut(party(), tough(), 'rolls', {
       1: [{ kind: 'focus', enemy: 2 }],
       2: [{ kind: 'special', heroId: 'w', target: { side: 'enemy', index: 0 } }, { kind: 'special', heroId: 'r' }],
       3: [{ kind: 'consumable', heroId: 'w' }],
@@ -119,42 +104,36 @@ describe('a room fight', () => {
 
 describe('player actions', () => {
   it('sends the party’s normal attacks to the focused enemy until it falls', () => {
-    const { events } = playOut(party().map((h) => ({ ...h, auto: false })), band(), 'focus', { 1: [{ kind: 'focus', enemy: 2 }] });
+    const { events } = playOut(party(), band(), 'focus', { 1: [{ kind: 'focus', enemy: 2 }] });
     const firstRound = events[0].filter((e) => e.kind === 'hit');
     expect(firstRound.length).toBeGreaterThan(0);
     expect(firstRound.every((e) => e.kind === 'hit' && e.enemy === 2)).toBe(true);
   });
 
-  it('plays a special by hand only, once its hero is off Auto', () => {
-    const off = party().map((h) => ({ ...h, auto: false }));
-    const idle = playOut(off, band(), 'manual');
+  it('plays a special only when the player presses it', () => {
+    const idle = playOut(party(), band(), 'manual');
     expect(idle.events.flat().filter((e) => e.kind === 'special')).toEqual([]);
-    const state = createFight(off, band(), 'manual');
-    expect(view(state).heroes[0]).toMatchObject({ special: 'flurry', specialReady: true, specialHint: true });
+    const state = createFight(party(), band(), 'manual');
+    expect(view(state).heroes[0]).toMatchObject({ special: 'flurry', specialReady: true });
     const { events } = step(state, [{ kind: 'special', heroId: 'w' }]);
     expect(events).toContainEqual({ kind: 'special', hero: 0, specialId: 'flurry' });
     // Flurry is once a fight.
     expect(view(state).heroes[0].specialReady).toBe(false);
   });
 
-  it('lights Second wind only once its hero is below 30% HP', () => {
-    const low = createFight([hero(member('c', { maxHp: 100, hp: 20, special: 'secondWind' }), { auto: false })], band(), 'hint');
-    expect(view(low).heroes[0].specialHint).toBe(true);
-    const high = createFight([hero(member('c', { maxHp: 100, special: 'secondWind' }), { auto: false })], band(), 'hint');
-    expect(view(high).heroes[0]).toMatchObject({ specialReady: true, specialHint: false });
-  });
-
-  it('uses a consumable’s charges, and drinks the potion on its own only on Auto', () => {
-    const low = (auto: boolean) => hero(member('a', { maxHp: 100, hp: 30, power: 5, consumable: potion }), { auto, consumableCharges: 2 });
-    const onAuto = createFight([low(true)], band(), 'potion');
-    step(onAuto);
-    expect(view(onAuto).heroes[0].consumableCharges).toBeLessThan(2);
-    const byHand = createFight([low(false)], band(), 'potion');
+  it('uses a consumable’s charges only when played, and falls back to the Alchemist’s second potion', () => {
+    const low = () => hero(member('a', { maxHp: 100, hp: 30, power: 5, consumable: potion }), { consumableCharges: 2 });
+    const byHand = createFight([low()], band(), 'potion');
     step(byHand);
     expect(view(byHand).heroes[0].consumableCharges).toBe(2);
     const { events } = step(byHand, [{ kind: 'consumable', heroId: 'a' }]);
     expect(events[0]).toMatchObject({ kind: 'heal', hero: 0 });
     expect(view(byHand).heroes[0].consumableCharges).toBe(1);
+    // No consumable in the slot, but the second potion: it is the one played.
+    const alchemist = createFight([hero(member('a', { maxHp: 100, hp: 30, power: 5, consumable: null, potion }), { consumableCharges: 0, potionLeft: true })], band(), 'potion2');
+    const used = step(alchemist, [{ kind: 'consumable', heroId: 'a' }]);
+    expect(used.events[0]).toMatchObject({ kind: 'heal', hero: 0 });
+    expect(view(alchemist).heroes[0].potionLeft).toBe(false);
   });
 
   it('throws a firebomb at every enemy and gets a fallen ally up with a revival draught', () => {
@@ -175,7 +154,7 @@ describe('player actions', () => {
   });
 
   it('costs a hero their next attack to change rows mid-fight', () => {
-    const alone = () => [hero(member('a', { power: 10 }), { auto: false })];
+    const alone = () => [hero(member('a', { power: 10 }))];
     const swapped = createFight(alone(), band(), 'row');
     const { events } = step(swapped, [{ kind: 'row', heroId: 'a', row: 'back' }]);
     expect(events).toContainEqual({ kind: 'row', hero: 0, row: 'back' });
@@ -223,8 +202,10 @@ describe('the end of a room fight', () => {
 
   it('carries per-run special uses to the next room', () => {
     const wounded = () => [hero(member('a', { maxHp: 100, hp: 20, power: 50, special: 'secondWind' }))];
-    // Second wind fires at the first hit taken below 30% HP, and only once a run.
-    const first = playOut(wounded(), room([mob('m', { hp: 300 })]), 'carry').state;
+    // Played by hand once, a per-run special is spent for the rest of the run.
+    const first = createFight(wounded(), room([mob('m', { hp: 300 })]), 'carry');
+    step(first, [{ kind: 'special', heroId: 'a' }]);
+    while (!first.done) step(first);
     const carry = outcome(first)!.carry;
     expect(carry.specialsSpent).toEqual(['a']);
     const next = createFight(wounded(), room([mob('m', { hp: 30 })]), 'carry2', carry);

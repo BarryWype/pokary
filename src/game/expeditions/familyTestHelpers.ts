@@ -1,8 +1,9 @@
 import { expeditionRules , dungeonById } from '@/content/dungeons';
 import { familyRules, type FamilyEffectId, type FamilyId } from '@/content/families';
+import { mobById } from '@/content/enemies';
 
-import type { BossDef, DungeonDef, MobGroup } from '../types';
-import { simulateRun, type EncounterResult, type PartyMember, type RunOptions, type RunResult } from './simulate';
+import type { BossDef, DungeonDef, MobDef, MobGroup } from '../types';
+import { createWorld, emptyResult, prepareSimulation, simulateRun, type EncounterResult, type PartyMember, type PlayerAction, type RunCarry, type RunOptions, type RunResult, type World } from './simulate';
 
 /** No mishaps, fortune, variance or enemy crits, so a family effect is the only thing that changes. */
 export const steady = { ...expeditionRules, mishapChance: 0, fortune: 0, damageVariance: 0, enemyCritChance: 0 };
@@ -94,3 +95,58 @@ export function familyFight(family: FamilyId | null, level: number, setup: Fight
 /** How many times the fight logged the effect (at most once per encounter). */
 export const logged = (fight: EncounterResult, effect: FamilyEffectId) =>
   fight.effects.filter((e) => e.key === 'family' && e.familyEffect === effect).length;
+
+export type DrivenFight = { result: EncounterResult; world: World };
+
+/**
+ * One fight of a party at a family level, driven round by round like the
+ * game's fight screen: `actions` gives the player actions of each round, or a
+ * function of the round and the world (to play a special whenever it is ready).
+ */
+export function driveFight(
+  family: FamilyId | null,
+  level: number,
+  setup: FightSetup,
+  actions: Record<number, PlayerAction[]> | ((round: number, world: World) => PlayerAction[]) = {},
+  carry?: RunCarry,
+): DrivenFight {
+  const count = level > 0 ? familyRules.levels[level - 1] : 0;
+  const entries = Object.entries(setup.party ?? { a: {} });
+  const party = entries.map(([id, over], i) =>
+    member(id, {
+      ...over,
+      familyTags: [
+        ...(over.familyTags ?? []),
+        ...(i === 0 && family && count > 0 ? [{ family, count, source: 'gear' as const }] : []),
+      ],
+    }),
+  );
+  const isBoss = !setup.mobs;
+  const enemies: (MobDef | BossDef)[] = isBoss
+    ? [{ id: 'testBoss', name: 'test boss', hp: 1e6, damage: 5, damageType: 'power', speed: 5, tags: [], ...setup.boss } as BossDef]
+    : setup.mobs!.flatMap((g) => Array<MobDef>(g.count).fill(mobById[g.mobId]));
+  const dungeon: DungeonDef = {
+    ...dungeonById.ratCellar,
+    encounterCount: [1, 1],
+    encounters: [],
+    boss: enemies[0] as BossDef,
+  };
+  const world = createWorld(
+    prepareSimulation(party, dungeon, { rules: setup.options?.rules ?? steady, briefing: setup.options?.briefing ?? null, tally: setup.options?.tally }),
+    setup.seed ?? 'seed',
+    carry,
+  );
+  const result = emptyResult(isBoss ? 'boss' : 'fight', 'test', setup.mobs ?? []);
+  const gen = world.startRoom(enemies, isBoss, result);
+  let r = gen.next([]);
+  let round = 0;
+  while (!r.done) {
+    round++;
+    r = gen.next(typeof actions === 'function' ? actions(round, world) : (actions[round] ?? []));
+  }
+  return { result, world };
+}
+
+/** Play the first hero's special whenever it is ready. */
+export const autoPlaySpecial = (_round: number, world: World): PlayerAction[] =>
+  world.live()?.playable(world.heroes[0]) ? [{ kind: 'special', heroId: world.heroes[0].member.heroId }] : [];

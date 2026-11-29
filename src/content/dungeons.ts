@@ -88,8 +88,6 @@ export const expeditionRules = {
   speed: { secondAttackPerPoint: 0.1, max: 0.5 },
   /** Party Luck (sum of the heroes'): rewards per point of it. */
   luck: { goldPerPoint: 0.05, rollPerPoint: 0.1 },
-  /** Potions are drunk when their hero falls below this share of max HP. */
-  potionThreshold: 0.35,
   /** Enraged bosses hit this much harder below half HP. */
   enrageMultiplier: 1.5,
   /** A sweeping boss hits every hero for this share of its damage. */

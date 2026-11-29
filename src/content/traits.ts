@@ -89,13 +89,6 @@ export const traits: TraitDef[] = [
     effects: [{ kind: 'goldMultiplier', multiplier: 0.9 }],
   },
   {
-    id: 'coward',
-    name: 'Coward',
-    description: 'Drinks their potion early, below 60% HP.',
-    positive: false,
-    effects: [{ kind: 'potionThreshold', add: 0.25 }],
-  },
-  {
     id: 'loud',
     name: 'Loud',
     description: '−1 Watch against Darkness.',

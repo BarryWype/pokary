@@ -281,7 +281,7 @@ export default function Fight() {
                   accessibilityLabel={special.name}
                   disabled={!hero.specialReady || hero.out}
                   onPress={() => playSpecial(hero.heroId)}
-                  style={[styles.action, hero.specialHint && styles.glow, (!hero.specialReady || hero.out) && styles.spent]}
+                  style={[styles.action, (!hero.specialReady || hero.out) && styles.spent]}
                 >
                   <GameIcon emoji="✨" icon={special.icon} size={26} />
                   <Text style={styles.actionText} numberOfLines={1}>
@@ -290,22 +290,14 @@ export default function Fight() {
                 </Pressable>
               ) : null}
               <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: hero.auto }}
-                onPress={() => queue({ kind: 'auto', heroId: hero.heroId, on: !hero.auto })}
-                style={[styles.auto, hero.auto && styles.autoOn]}
-              >
-                <Text style={styles.autoText}>{hero.auto ? 'Auto' : 'Hand'}</Text>
-              </Pressable>
-              <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : 'No consumable'}
-                disabled={!item || hero.consumableCharges <= 0 || hero.out}
+                accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : hero.potionLeft ? 'Second potion' : 'No consumable'}
+                disabled={hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft)}
                 onPress={() => playConsumable(hero.heroId)}
-                style={[styles.action, styles.consumable, (!item || hero.consumableCharges <= 0 || hero.out) && styles.spent]}
+                style={[styles.action, styles.consumable, (hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft)) && styles.spent]}
               >
                 <GameIcon emoji={item?.emoji ?? '🫙'} icon={item?.icon} size={26} />
-                <Text style={styles.actionText}>{String(hero.consumableCharges)}</Text>
+                <Text style={styles.actionText}>{hero.consumableCharges > 0 ? String(hero.consumableCharges) : hero.potionLeft ? '+' : '0'}</Text>
               </Pressable>
             </View>
           );
@@ -345,11 +337,7 @@ const styles = StyleSheet.create({
   controlText: { color: ui.onWood, fontSize: 14 },
   action: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: ui.woodMid, borderWidth: 2, borderColor: ui.brassDim, padding: 6, minHeight: 48 },
   consumable: { flex: 0, minWidth: 64, justifyContent: 'center' },
-  glow: { borderColor: ui.brassLight, backgroundColor: ui.woodSelected },
   spent: { opacity: 0.4 },
   actionText: { color: ui.onWood, fontSize: 14, flexShrink: 1 },
-  auto: { borderWidth: 2, borderColor: ui.brassDim, paddingHorizontal: 6, paddingVertical: 10 },
-  autoOn: { backgroundColor: ui.good },
-  autoText: { color: ui.onWood, fontSize: 13 },
   queued: { color: ui.brassLight, fontSize: 13, textAlign: 'center' },
 });

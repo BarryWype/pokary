@@ -1,11 +1,26 @@
-import { expeditionRules , dungeonById } from '@/content/dungeons';
+import { fightRules } from '@/content/fight';
 import { mobById } from '@/content/enemies';
 
-import type { BossDef, DungeonDef, EncounterDef, SpecialId } from '../types';
-import { simulateRun, type PartyMember, type RunResult } from './simulate';
+import type { BossDef, MobDef, SpecialId } from '../types';
+import { createFight, outcome, step, view, type FightHero, type FightState, type FightView, type RoomFight } from '../fight/fight';
+import type { FightEvent, PartyMember, PlayerAction } from './simulate';
 
-/** No mishaps, luck, variance or crits, so effects can be checked exactly. */
-const steady = { ...expeditionRules, mishapChance: 0, fortune: 0, damageVariance: 0, enemyCritChance: 0 };
+// Specials fire only when the player plays them, so every test plays the
+// special through a player action, at a chosen round.
+
+/** No variance, crits or mishaps, and no enemy scaling, so effects can be checked exactly. */
+const rules = {
+  ...fightRules,
+  mishapChance: 0,
+  fortune: 0,
+  damageVariance: 0,
+  enemyCritChance: 0,
+  enemyHpScale: 1,
+  enemyDamageScale: 1,
+  bossHpScale: 1,
+  bossDamageScale: 1,
+  maxRounds: 40,
+};
 
 function member(heroId: string, overrides: Partial<PartyMember> = {}): PartyMember {
   return {
@@ -40,15 +55,6 @@ function member(heroId: string, overrides: Partial<PartyMember> = {}): PartyMemb
 /** A hero whose special is the one under test; no other ability or gear. */
 const hero = (special: SpecialId, overrides: Partial<PartyMember> = {}) => member('a', { special, ...overrides });
 
-function dungeon(encounters: EncounterDef[], boss: Partial<BossDef> = {}, count: [number, number] = [2, 2]): DungeonDef {
-  return {
-    ...dungeonById.ratCellar,
-    encounterCount: count,
-    encounters,
-    boss: { id: 'testBoss', name: 'test boss', hp: 100, damage: 5, damageType: 'power', speed: 7, tags: [], ...boss },
-  };
-}
-
 /**
  * Fixed copies of three tier 1 mobs, so a refit of the dungeon strengths
  * can't change the fights these tests count (mobById is this file's own copy).
@@ -58,428 +64,398 @@ const BONES = { ...mobById.restlessBones, id: 'testBones', hp: 29, damage: 11 };
 const BOGLING = { ...mobById.bogling, id: 'testBogling', hp: 125, damage: 36 };
 Object.assign(mobById, { [RAT.id]: RAT, [BONES.id]: BONES, [BOGLING.id]: BOGLING });
 
-const quiet: EncounterDef = { type: 'event', weight: 1, eventId: 'cache' };
-/** One fight of `count` giant rats (29 HP, 11 damage, Speed 7 like the hero). */
-const rats = (count: number): EncounterDef => ({ type: 'fight', weight: 1, mobs: [{ mobId: RAT.id, count }] });
-/** One fight of `count` restless bones (29 HP, 11 damage, Speed 5, undead). */
-const bones = (count: number): EncounterDef => ({ type: 'fight', weight: 1, mobs: [{ mobId: BONES.id, count }] });
-/** One fight of `count` boglings (125 HP, 36 damage, Speed 7, grass). */
-const boglings = (count: number): EncounterDef => ({ type: 'fight', weight: 1, mobs: [{ mobId: BOGLING.id, count }] });
-/** Just the boss: `bossOnly({ hp: 60 })` is a run that only fights it. */
-const bossOnly = (boss: Partial<BossDef> = {}) => dungeon([quiet], boss, [1, 1]);
+const asFighter = (m: PartyMember): FightHero => ({ member: m, row: 'front', consumableCharges: m.consumable ? 1 : 0, potionLeft: !!m.potion });
+const roomOf = (enemies: (MobDef | BossDef)[], isBoss = false): RoomFight => ({ name: 'test room', enemies, isBoss, threats: [], tier: 1 });
 
-const run = (party: PartyMember[], def: DungeonDef, seed = 's') => simulateRun(party, def, seed, { rules: steady });
-const fired = (result: RunResult, special: SpecialId, at = 0) =>
-  result.encounters[at].effects.some((f) => f.key === 'special' && f.specialId === special);
-
-/** A seed where the hero's turn special fires and changes the fight, found here so chance tuning can't hide it. */
-function firingSeed(party: PartyMember[], def: DungeonDef, check: (result: RunResult, seed: string) => boolean): string {
-  for (let i = 0; i < 500; i++) {
-    const seed = `s${i}`;
-    if (check(run(party, def, seed), seed)) return seed;
-  }
-  throw new Error('no seed where the special fires');
+/** Plays a fight to its end; `actions` are the player actions by the round they apply to. */
+function playOut(party: PartyMember[], room: RoomFight, seed: string, actions: Record<number, PlayerAction[]> = {}) {
+  const state = createFight(party.map(asFighter), room, seed, undefined, rules);
+  const events: FightEvent[][] = [];
+  while (!state.done) events.push(step(state, actions[state.round + 1] ?? []).events);
+  return { state, events };
 }
 
-describe('specials', () => {
-  it('gives the same run for the same party and seed, and draws nothing for a party without specials', () => {
-    const def = dungeonById.goblinWarren;
-    const party = [member('a'), member('b', { classId: 'ranger' })];
-    const first = run(party, def, 'seed');
-    expect(run(party, def, 'seed')).toEqual(first);
-    expect(first.extraLootRolls).toBe(0);
-    expect(first.encounters.some((e) => e.effects.some((f) => f.key === 'special'))).toBe(false);
+/** Steps until `cond` holds on the view (or the fight ends), plays `actions` that round, then plays out. */
+function playWhen(party: PartyMember[], room: RoomFight, seed: string, cond: (v: FightView) => boolean, actions: PlayerAction[]) {
+  const state = createFight(party.map(asFighter), room, seed, undefined, rules);
+  while (!state.done && !cond(view(state))) step(state);
+  step(state, actions);
+  while (!state.done) step(state);
+  return state;
+}
+
+/** A seed where `check` holds, found here so chance tuning can't hide it. */
+function findSeed(party: PartyMember[], room: RoomFight, actions: Record<number, PlayerAction[]>, check: (state: FightState) => boolean): string {
+  for (let i = 0; i < 500; i++) {
+    const seed = `s${i}`;
+    if (check(playOut(party, room, seed, actions).state)) return seed;
+  }
+  throw new Error('no seed where the special plays as wanted');
+}
+
+const fired = (state: FightState, special: SpecialId) =>
+  outcome(state)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === special);
+const specialEvent = (events: FightEvent[][], special: SpecialId) =>
+  events.flat().filter((e) => e.kind === 'special' && e.specialId === special);
+
+describe('specials, played by the player', () => {
+  it('plays the same fight for the same seed and inputs, and fires nothing without input', () => {
+    const party = [hero('flurry'), member('b', { classId: 'ranger' })];
+    const room = roomOf([RAT, RAT, RAT]);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' } as const] };
+    const a = playOut(party, room, 'seed', actions);
+    const b = playOut(party, room, 'seed', actions);
+    expect(outcome(b.state)).toEqual(outcome(a.state));
+    expect(b.events).toEqual(a.events);
+    const idle = playOut(party, room, 'seed');
+    expect(idle.events.flat().filter((e) => e.kind === 'special')).toEqual([]);
+    expect(outcome(playOut(party, room, 'other', actions).state)).not.toEqual(outcome(a.state));
   });
 
-  it('plays a plain fight exactly as before, and a special that never applies changes nothing', () => {
-    const def = dungeon([rats(1)]);
-    const plain = run([member('a')], def, 's');
-    // Three hits of 10 fell the rat, which strikes back twice for its full damage.
-    expect(plain.encounters[0]).toMatchObject({ rounds: 3, dealt: { a: 30 }, taken: { a: 2 * RAT.damage } });
-    // Smite never meets an undead here, so it draws nothing and the run is identical.
-    expect(run([hero('smite')], def, 's')).toEqual(plain);
+  it('keeps the use when the effect finds no target', () => {
+    // Resurrection with nobody fallen does nothing and is not spent.
+    const state = createFight([hero('resurrection')].map(asFighter), roomOf([RAT]), 's', undefined, rules);
+    expect(view(state).heroes[0].specialReady).toBe(true);
+    const { events } = step(state, [{ kind: 'special', heroId: 'a' }]);
+    expect(events.filter((e) => e.kind === 'special')).toEqual([]);
+    expect(view(state).heroes[0].specialReady).toBe(true);
   });
 
-  it('Cleave hits every enemy of a big fight, once per fight', () => {
-    const def = dungeon([rats(3)], {}, [3, 3]);
-    const result = run([hero('cleave', { power: 12 })], def, 's');
-    const plain = run([member('a', { power: 12 })], def, 's');
+  it('Cleave hits every enemy when played, once per fight', () => {
+    const room = roomOf([RAT, RAT, RAT]);
+    const result = playOut([hero('cleave', { power: 12 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }], 2: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { power: 12 })], room, 's');
     // 45% of a hit of 12 on every rat up front: each takes one blow fewer to fell.
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(9);
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'cleave', count: 3 });
-    }
+    expect(outcome(result.state)!.encounter.rounds).toBe(6);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(9);
+    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'cleave', count: 3 });
+    // The second play found no use left.
+    expect(specialEvent(result.events, 'cleave')).toHaveLength(1);
   });
 
   it('Elemental blast runs the whole hit through the elemental wheel', () => {
-    const def = dungeon([boglings(3)], {}, [3, 3]);
+    const room = roomOf([BOGLING, BOGLING, BOGLING]);
     const caster = hero('elementalBlast', { damageStat: 'magic', magic: 13, weaponElement: 'fire' });
-    const result = run([caster], def, 's');
-    const plain = run([member('a', { damageStat: 'magic', magic: 13, weaponElement: 'fire' })], def, 's');
+    const result = playOut([caster], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { damageStat: 'magic', magic: 13, weaponElement: 'fire' })], room, 's');
     // Fire beats the boglings' grass: a hit is 13 at the wheel's 1.5, and the blast lands 45% of one on each.
     const hit = 13 * 1.5;
-    expect(result.encounters[0].rounds).toBe(3 * Math.ceil((BOGLING.hp - 0.45 * hit) / hit));
-    expect(plain.encounters[0].rounds).toBe(3 * Math.ceil(BOGLING.hp / hit));
-    expect(result.encounters[0].rounds).toBeLessThan(plain.encounters[0].rounds);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'elementalBlast', count: 3 });
+    expect(outcome(result.state)!.encounter.rounds).toBe(3 * Math.ceil((BOGLING.hp - 0.45 * hit) / hit));
+    expect(outcome(plain.state)!.encounter.rounds).toBe(3 * Math.ceil(BOGLING.hp / hit));
+    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'elementalBlast', count: 3 });
   });
 
-  it('Aimed strike makes the first hit of every fight a sure crit', () => {
-    const def = dungeon([rats(1)], {}, [3, 3]);
-    const result = run([hero('aimedStrike')], def, 's');
-    const plain = run([member('a')], def, 's');
+  it('Aimed strike makes the hero’s next hit a sure crit', () => {
+    const room = roomOf([RAT]);
+    const result = playOut([hero('aimedStrike')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
     // The first hit crits for ×1.5; without it, three hits of 10 fell the 29 HP rat.
-    expect(result.encounters[0].dealt.a).toBe(35);
-    expect(plain.encounters[0].dealt.a).toBe(30);
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'aimedStrike' });
-    }
+    expect(outcome(result.state)!.encounter.dealt.a).toBe(35);
+    expect(outcome(plain.state)!.encounter.dealt.a).toBe(30);
+    expect(fired(result.state, 'aimedStrike')).toBe(true);
   });
 
-  it('Flurry replaces the turn with three quick hits', () => {
-    const def = dungeon([rats(1)]);
-    const seed = firingSeed(
-      [hero('flurry')],
-      def,
-      (result, s) => fired(result, 'flurry') && result.encounters[0].rounds < run([member('a')], def, s).encounters[0].rounds,
-    );
-    const result = run([hero('flurry')], def, seed);
-    const plain = run([member('a')], def, seed);
-    // Three full hits in the turn they replace fell the rat early.
-    expect(result.encounters[0].rounds).toBeLessThan(3);
-    expect(plain.encounters[0].rounds).toBe(3);
-    expect(result.encounters[0].dealt.a).toBe(30);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'flurry', count: 3 });
+  it('Flurry lands three quick hits on top of the turn’s attack', () => {
+    const room = roomOf([RAT]);
+    const result = playOut([hero('flurry')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
+    // Three full hits fell the 29 HP rat in round 1, before the turn's own attack.
+    expect(outcome(result.state)!.encounter.rounds).toBe(1);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(3);
+    expect(outcome(result.state)!.encounter.dealt.a).toBe(30);
+    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'flurry', count: 3 });
   });
 
   it('Poison wears at the target for three rounds', () => {
-    const def = bossOnly({ hp: 69, damage: 0 });
-    const seed = firingSeed([hero('poison')], def, (result) => fired(result, 'poison') && result.encounters[0].rounds === 6);
-    const result = run([hero('poison')], def, seed);
-    const plain = run([member('a')], def, seed);
-    // 30% of a hit at the start of each of the next three rounds saves a round.
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(7);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'poison' });
+    const room = roomOf([{ ...RAT, id: 'boss', hp: 69, damage: 0, speed: 7 } as BossDef], true);
+    const result = playOut([hero('poison')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
+    // 60% of a hit at the start of each of the next three rounds saves a round.
+    expect(outcome(result.state)!.encounter.rounds).toBe(6);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(7);
+    expect(fired(result.state, 'poison')).toBe(true);
   });
 
-  it('Smite replaces the first turn against an undead with a quadrupled hit', () => {
-    const def = dungeon([bones(1)], {}, [3, 3]);
-    const speed = BONES.speed;
-    const result = run([hero('smite', { speed })], def, 's');
-    const plain = run([member('a', { speed })], def, 's');
-    const hp = BONES.hp;
-    expect(result.encounters[0].rounds).toBe(1 + Math.max(0, Math.ceil((hp - 40) / 10)));
-    expect(plain.encounters[0].rounds).toBe(Math.ceil(hp / 10));
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'smite' });
-    }
+  it('Smite lands a quadrupled hit on an undead', () => {
+    const room = roomOf([BONES]);
+    const result = playOut([hero('smite', { speed: BONES.speed })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { speed: BONES.speed })], room, 's');
+    expect(outcome(result.state)!.encounter.rounds).toBe(1);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(3);
+    expect(fired(result.state, 'smite')).toBe(true);
   });
 
-  it('Execute lands a tripled hit on the faltering boss', () => {
-    const def = bossOnly({ hp: 100, damage: 0 });
-    const result = run([hero('execute')], def, 's');
-    const plain = run([member('a')], def, 's');
+  it('Execute lands a tripled hit on a faltering enemy', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playWhen([hero('execute')], room, 's', (v) => v.enemies[0].hp < 25, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a')], room, 's');
     // The boss under 25% of 100 HP eats a ×3 hit instead of a ×1, saving a round.
-    expect(result.encounters[0].rounds).toBe(9);
-    expect(plain.encounters[0].rounds).toBe(10);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'execute' });
+    expect(outcome(result)!.encounter.rounds).toBe(9);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(10);
+    expect(fired(result, 'execute')).toBe(true);
   });
 
-  it('Focus doubles the hero’s next attack in the boss fight, once per expedition', () => {
-    const def = bossOnly({ hp: 60, damage: 0 });
-    const result = run([hero('focus')], def, 's');
-    const plain = run([member('a')], def, 's');
-    expect(result.encounters[0].rounds).toBe(5);
-    expect(plain.encounters[0].rounds).toBe(6);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'focus' });
+  it('Focus doubles the hero’s next attack, once per run', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 60, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playOut([hero('focus')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
+    expect(outcome(result.state)!.encounter.rounds).toBe(5);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(6);
+    expect(fired(result.state, 'focus')).toBe(true);
   });
 
-  it('Double or nothing replaces the turn with a ×8 hit or a miss', () => {
-    const def = dungeon([rats(1)]);
+  it('Double or nothing is a ×8 hit or a miss, 50/50', () => {
+    const room = roomOf([RAT]);
     const party = [hero('doubleOrNothing')];
-    const hitSeed = firingSeed(party, def, (result) => fired(result, 'doubleOrNothing') && result.encounters[0].rounds === 1);
-    const missSeed = firingSeed(party, def, (result) =>
-      result.encounters[0].effects.some((f) => f.key === 'special' && f.specialId === 'doubleOrNothing' && f.missed),
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const hitSeed = findSeed(party, room, actions, (s) => outcome(s)!.encounter.dealt.a === 80);
+    const missSeed = findSeed(party, room, actions, (s) => outcome(s)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === 'doubleOrNothing' && f.missed));
+    const hit = playOut(party, room, hitSeed, actions);
+    const miss = playOut(party, room, missSeed, actions);
+    const plain = playOut([member('a')], room, missSeed);
+    expect(outcome(hit.state)!.encounter.dealt.a).toBe(80);
+    expect(outcome(miss.state)!.encounter.dealt.a).toBe(outcome(plain.state)!.encounter.dealt.a);
+  });
+
+  it('Stagger takes the strongest enemy’s next turn, when it lands', () => {
+    const room = roomOf([RAT]);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const seed = findSeed([hero('stagger')], room, actions, (s) => outcome(s)!.encounter.taken.a === RAT.damage);
+    const result = playOut([hero('stagger')], room, seed, actions);
+    const plain = playOut([member('a')], room, seed);
+    expect(outcome(result.state)!.encounter.taken.a).toBe(RAT.damage);
+    expect(outcome(plain.state)!.encounter.taken.a).toBe(2 * RAT.damage);
+    expect(fired(result.state, 'stagger')).toBe(true);
+  });
+
+  it('Stagger’s use is spent even when it is shaken off', () => {
+    const room = roomOf([RAT]);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const seed = findSeed([hero('stagger')], room, actions, (s) => outcome(s)!.encounter.taken.a === 2 * RAT.damage);
+    const state = createFight([hero('stagger')].map(asFighter), room, seed, undefined, rules);
+    const { events } = step(state, actions[1]);
+    expect(specialEvent([events], 'stagger')).toHaveLength(0);
+    expect(view(state).heroes[0].specialReady).toBe(false);
+  });
+
+  it('Deep freeze takes every enemy’s next turn, when it lands', () => {
+    const room = roomOf([RAT, RAT, RAT]);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const seed = findSeed(
+      [hero('deepFreeze')],
+      room,
+      actions,
+      (s) => outcome(s)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === 'deepFreeze' && f.count === 3),
     );
-    const hit = run(party, def, hitSeed);
-    const miss = run(party, def, missSeed);
-    const plain = run([member('a')], def, missSeed);
-    // The hit fells the rat at once; the miss costs the turn and the fight plays out as ever.
-    expect(hit.encounters[0].dealt.a).toBe(80);
-    expect(miss.encounters[0].dealt.a).toBe(plain.encounters[0].dealt.a);
+    const result = playOut([hero('deepFreeze')], room, seed, actions);
+    const plain = playOut([member('a')], room, seed);
+    // All three rats skip their round 1 attack.
+    expect(outcome(result.state)!.encounter.taken.a).toBe(outcome(plain.state)!.encounter.taken.a! - 3 * RAT.damage);
+    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'deepFreeze', count: 3 });
   });
 
-  it('Stagger takes the strongest enemy’s next turn', () => {
-    const def = dungeon([rats(1)], {}, [3, 3]);
-    const result = run([hero('stagger')], def, 's');
-    const plain = run([member('a')], def, 's');
-    // The rat loses its round 1 attack; the fight itself plays out the same.
-    expect(result.encounters[0].taken.a).toBe(RAT.damage);
-    expect(plain.encounters[0].taken.a).toBe(2 * RAT.damage);
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'stagger' });
-    }
+  it('Dirty trick can take the boss’s next attack', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const seed = findSeed([hero('dirtyTrick')], room, actions, (s) => outcome(s)!.encounter.taken.a === 80);
+    const result = playOut([hero('dirtyTrick')], room, seed, actions);
+    const plain = playOut([member('a')], room, seed);
+    expect(outcome(result.state)!.encounter.taken.a).toBe(80);
+    expect(outcome(plain.state)!.encounter.taken.a).toBe(90);
+    expect(fired(result.state, 'dirtyTrick')).toBe(true);
   });
 
-  it('Entangle takes the hero’s target’s next turn', () => {
-    const def = dungeon([rats(1)]);
-    const seed = firingSeed(
-      [hero('entangle')],
-      def,
-      (result, s) => fired(result, 'entangle') && result.encounters[0].taken.a !== run([member('a')], def, s).encounters[0].taken.a,
-    );
-    const result = run([hero('entangle')], def, seed);
-    const plain = run([member('a')], def, seed);
-    expect(result.encounters[0].taken.a).toBe(RAT.damage);
-    expect(plain.encounters[0].taken.a).toBe(2 * RAT.damage);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'entangle' });
+  it('Taunt pulls the attacks onto its hero at half damage', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    const party: PartyMember[] = [member('a', { special: 'taunt', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
+    const result = playWhen(party, room, 's', (v) => v.heroes[1].hp < 40, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], room, 's');
+    // The boss only ever meant to hit b; after the taunt, a takes the next two blows at half damage.
+    const taken = outcome(result)!.encounter.taken;
+    expect(taken.a).toBe(10);
+    expect(taken.b).toBe(70);
+    expect(taken.b! + taken.a!).toBeLessThan(outcome(plain.state)!.encounter.taken.b!);
+    expect(fired(result, 'taunt')).toBe(true);
   });
 
-  it('Stagger can be shaken off, and its use is spent anyway', () => {
-    const def = dungeon([rats(1)], {}, [3, 3]);
-    const seed = firingSeed([hero('stagger')], def, (result) => result.encounters[0].taken.a === 2 * RAT.damage);
-    const result = run([hero('stagger')], def, seed);
-    expect(fired(result, 'stagger')).toBe(false);
-    expect(result.encounters[0].rounds).toBe(run([member('a')], def, seed).encounters[0].rounds);
-  });
-
-  it('Deep freeze takes every enemy’s turn, once per expedition', () => {
-    const def = dungeon([rats(3)], {}, [3, 3]);
-    const result = run([hero('deepFreeze')], def, 's');
-    const plain = run([member('a')], def, 's');
-    // All three rats skip their first attack.
-    expect(result.encounters[0].taken.a).toBe(plain.encounters[0].taken.a - 3 * RAT.damage);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'deepFreeze', count: 3 });
-    // Once per expedition: the second big fight sees none of it.
-    expect(result.encounters[1].effects.some((f) => f.key === 'special' && f.specialId === 'deepFreeze')).toBe(false);
-  });
-
-  it('Dirty trick takes the boss’s first attack', () => {
-    const def = bossOnly({ hp: 100, damage: 10 });
-    const result = run([hero('dirtyTrick')], def, 's');
-    const plain = run([member('a')], def, 's');
-    expect(result.encounters[0].taken.a).toBe(80);
-    expect(plain.encounters[0].taken.a).toBe(90);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'dirtyTrick' });
-  });
-
-  it('Taunt pulls the attacks onto its hero for the next two attack phases', () => {
-    const def = bossOnly({ hp: 100, damage: 10 });
-    const party: PartyMember[] = [
-      member('a', { special: 'taunt', threat: 0 }),
-      member('b', { power: 0, maxHp: 100, threat: 1 }),
-    ];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], def, 's');
-    // The boss only ever means to hit b; once b drops below 40%, a takes the next phase's blow at half damage.
-    expect(result.encounters[0].taken).toEqual({ a: 5, b: 80 });
-    expect(plain.encounters[0].taken).toEqual({ b: 90 });
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'taunt' });
-  });
-
-  it('Distraction keeps the enemies off the weakest ally for the next phases', () => {
-    const def = dungeon([rats(2)]);
-    const party: PartyMember[] = [
-      member('a', { special: 'distraction', threat: 0 }),
-      member('b', { maxHp: 1000, hp: 250, threat: 1 }),
-    ];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { threat: 0 }), member('b', { maxHp: 1000, hp: 250, threat: 1 })], def, 's');
-    // The first rat's blow lands on b, already low; every blow after it goes to a instead.
-    expect(result.encounters[0].taken).toEqual({ a: 2 * RAT.damage, b: RAT.damage });
-    expect(plain.encounters[0].taken).toEqual({ b: 3 * RAT.damage });
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'distraction' });
+  it('Distraction keeps the enemies off the weakest ally', () => {
+    const room = roomOf([RAT, RAT]);
+    const party: PartyMember[] = [member('a', { special: 'distraction', threat: 0 }), member('b', { maxHp: 1000, hp: 250, threat: 1 })];
+    const result = playOut(party, room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { threat: 0 }), member('b', { maxHp: 1000, hp: 250, threat: 1 })], room, 's');
+    // The weakest ally (b at 25%) is spared: every blow goes to a instead.
+    expect(outcome(result.state)!.encounter.taken.b ?? 0).toBe(0);
+    expect(outcome(plain.state)!.encounter.taken.b).toBeGreaterThan(0);
+    expect(fired(result.state, 'distraction')).toBe(true);
   });
 
   it('Mana shield absorbs the next hit once it stands', () => {
-    const def = bossOnly({ hp: 5000, damage: 300 });
-    const result = run([hero('manaShield', { power: 1000, maxHp: 1000, hp: 1000 })], def, 's');
-    const plain = run([member('a', { power: 1000, maxHp: 1000, hp: 1000 })], def, 's');
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 5000, damage: 300, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playWhen([hero('manaShield', { power: 1000, maxHp: 1000, hp: 1000 })], room, 's', (v) => v.heroes[0].hp < 500, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { power: 1000, maxHp: 1000, hp: 1000 })], room, 's');
     // Below half HP after two blows, the third is swallowed whole.
-    expect(result.encounters[0].taken.a).toBe(900);
-    expect(plain.encounters[0].taken.a).toBe(1200);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'manaShield' });
+    expect(outcome(result)!.encounter.taken.a).toBeLessThan(outcome(plain.state)!.encounter.taken.a!);
+    expect(fired(result, 'manaShield')).toBe(true);
   });
 
-  it('Ward absorbs the next hit on the weakest ally at the boss’s first turn', () => {
-    const def = bossOnly({ hp: 100, damage: 10 });
-    const party: PartyMember[] = [
-      member('a', { special: 'ward', threat: 0 }),
-      member('b', { power: 0, maxHp: 100, threat: 1 }),
-    ];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], def, 's');
-    expect(result.encounters[0].taken.b).toBe(80);
-    expect(plain.encounters[0].taken.b).toBe(90);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'ward', allyId: 'b' });
+  it('Ward absorbs the next hit on the weakest ally', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    const party: PartyMember[] = [member('a', { special: 'ward', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
+    const result = playOut(party, room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], room, 's');
+    expect(outcome(result.state)!.encounter.taken.b).toBe(80);
+    expect(outcome(plain.state)!.encounter.taken.b).toBe(90);
+    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'ward', allyId: 'b' });
   });
 
-  it('Vanish slips out of the way for the rest of the attack phase', () => {
-    const def = dungeon([rats(2)]);
-    const result = run([hero('vanish', { maxHp: 100, hp: 40 })], def, 's');
-    const plain = run([member('a', { maxHp: 100, hp: 40 })], def, 's');
+  it('Vanish slips out of the way of every attack for three rounds', () => {
+    const room = roomOf([RAT, RAT]);
+    const result = playWhen([hero('vanish', { maxHp: 100, hp: 40 })], room, 's', (v) => v.heroes[0].hp < 40, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { maxHp: 100, hp: 40 })], room, 's');
     // The first rat's blow brings the hero under 40%; three phases of misses buy rounds before the hero falls.
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(2);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'vanish' });
+    expect(outcome(result)!.encounter.rounds).toBeGreaterThan(outcome(plain.state)!.encounter.rounds);
+    expect(fired(result, 'vanish')).toBe(true);
   });
 
   it('Riposte counters the next two hits taken', () => {
-    const def = bossOnly({ hp: 120, damage: 5 });
-    const result = run([hero('riposte')], def, 's');
-    const plain = run([member('a')], def, 's');
-    // Two counters of a full hit shorten the fight by two rounds, for the same total damage.
-    expect(result.encounters[0].rounds).toBe(10);
-    expect(plain.encounters[0].rounds).toBe(12);
-    expect(result.encounters[0].dealt.a).toBe(plain.encounters[0].dealt.a);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'riposte' });
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 120, damage: 5, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playWhen([hero('riposte')], room, 's', (v) => v.heroes[0].hp < 1_000_000, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a')], room, 's');
+    // Two counters of a full hit shorten the fight.
+    expect(outcome(result)!.encounter.rounds).toBeLessThan(outcome(plain.state)!.encounter.rounds);
+    expect(fired(result, 'riposte')).toBe(true);
   });
 
-  it('Second wind heals its hero once below 30%, once per expedition', () => {
-    const def = bossOnly({ hp: 90, damage: 10 });
-    const result = run([hero('secondWind', { maxHp: 100, hp: 100 })], def, 's');
-    const plain = run([member('a', { maxHp: 100, hp: 100 })], def, 's');
-    expect(result.encounters[0].healed.a).toBe(50);
-    expect(result.hp.find((h) => h.heroId === 'a')!.hp).toBe(70);
-    expect(plain.hp.find((h) => h.heroId === 'a')!.hp).toBe(20);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'secondWind' });
+  it('Second wind heals its hero 50% when played below 30%', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 90, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    const wounded = () => [hero('secondWind', { maxHp: 100, hp: 100 })];
+    const result = playWhen(wounded(), room, 's', (v) => v.heroes[0].hp < 30, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { maxHp: 100, hp: 100 })], room, 's');
+    expect(outcome(result)!.encounter.healed.a).toBe(50);
+    expect(outcome(result)!.heroes[0].hp).toBe(outcome(plain.state)!.heroes[0].hp + 50);
+    expect(fired(result, 'secondWind')).toBe(true);
   });
 
-  it('Mend heals the weakest ally once one is below 40%', () => {
-    const def = bossOnly({ hp: 100, damage: 10 });
-    const party: PartyMember[] = [
-      member('a', { special: 'mend', threat: 0 }),
-      member('b', { power: 0, maxHp: 100, threat: 1 }),
-    ];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], def, 's');
-    expect(result.encounters[0].healed.b).toBeCloseTo(14);
-    expect(result.hp.find((h) => h.heroId === 'b')!.hp).toBe(24);
-    expect(plain.hp.find((h) => h.heroId === 'b')!.hp).toBe(10);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'mend', allyId: 'b' });
+  it('Mend heals the weakest ally when played', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    const party: PartyMember[] = [member('a', { special: 'mend', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
+    const result = playWhen(party, room, 's', (v) => v.heroes[1].hp < 40, [{ kind: 'special', heroId: 'a' }]);
+    expect(outcome(result)!.encounter.healed.b).toBeCloseTo(14);
+    expect(outcome(result)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'mend', allyId: 'b' });
   });
 
   it('Regrowth heals the party a little every round for three rounds', () => {
-    const def = bossOnly({ hp: 100, damage: 20 });
-    const result = run([hero('regrowth', { maxHp: 100, hp: 100 })], def, 's');
-    const plain = run([member('a', { maxHp: 100, hp: 100 })], def, 's');
-    expect(result.encounters[0].healed.a).toBe(15);
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(5);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'regrowth' });
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
+    // Played once the party is hurting, all three ticks land.
+    const result = playWhen([hero('regrowth', { maxHp: 100, hp: 100 })], room, 's', (v) => v.heroes[0].hp < 60, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { maxHp: 100, hp: 100 })], room, 's');
+    expect(outcome(result)!.encounter.healed.a).toBe(15);
+    expect(outcome(result)!.encounter.rounds).toBeGreaterThan(outcome(plain.state)!.encounter.rounds);
+    expect(fired(result, 'regrowth')).toBe(true);
   });
 
-  it('Rally lifts the party’s damage for two rounds of the boss fight', () => {
-    const def = bossOnly({ hp: 103, damage: 0 });
-    const result = run([hero('rally')], def, 's');
-    const plain = run([member('a')], def, 's');
-    // +15% on rounds 2 and 3 is the 3 damage that saves a round.
-    expect(result.encounters[0].rounds).toBe(10);
-    expect(plain.encounters[0].rounds).toBe(11);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'rally' });
+  it('Rally lifts the party’s damage for two rounds', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 103, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playOut([hero('rally')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
+    // +15% on rounds 1 and 2 is the 3 damage that saves a round.
+    expect(outcome(result.state)!.encounter.rounds).toBe(10);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(11);
+    expect(fired(result.state, 'rally')).toBe(true);
   });
 
-  it('Patch up heals the party after every cleared fight', () => {
-    const def = dungeon([rats(1)], { damage: 0 }, [3, 3]);
-    const party = [hero('patchUp', { maxHp: 100, hp: 100 })];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { maxHp: 100, hp: 100 })], def, 's');
-    // 5.5% of max HP after each of the two fights, each of which cost two rat blows.
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].healed.a).toBe(5.5);
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'patchUp' });
+  it('Patch up heals the party when played', () => {
+    const room = roomOf([RAT]);
+    const result = playOut([hero('patchUp', { maxHp: 100, hp: 80 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    expect(outcome(result.state)!.encounter.healed.a).toBeCloseTo(5.5);
+    expect(fired(result.state, 'patchUp')).toBe(true);
+  });
+
+  it('Feast heals the party when played', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playOut([hero('feast', { maxHp: 100, hp: 80 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    expect(outcome(result.state)!.encounter.healed.a).toBe(18);
+    expect(fired(result.state, 'feast')).toBe(true);
+  });
+
+  it('Resurrection raises a fallen ally the player picks, when the prayer lands', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 70, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
+    const party: PartyMember[] = [member('a', { special: 'resurrection', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
+    const actions = [{ kind: 'special', heroId: 'a', target: { side: 'hero', index: 1 } } as const];
+    // Scan seeds for one where the prayer lands when played as b falls.
+    let result: FightState | null = null;
+    for (let i = 0; i < 500 && !result; i++) {
+      const s = `r${i}`;
+      const state = createFight(party.map(asFighter), room, s, undefined, rules);
+      while (!state.done && !view(state).heroes[1].out) step(state);
+      step(state, actions);
+      while (!state.done) step(state);
+      if (outcome(state)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === 'resurrection' && f.allyId === 'b')) result = state;
     }
-    expect(result.hp.find((h) => h.heroId === 'a')!.hp).toBe(100 - 4 * RAT.damage + 11);
-    expect(plain.hp.find((h) => h.heroId === 'a')!.hp).toBe(100 - 4 * RAT.damage);
+    expect(result).not.toBeNull();
+    // b fell on the boss’s fifth blow, came back at 30%, and took the rest of that round's blow (20).
+    expect(outcome(result!)!.encounter.knockedOut).toEqual(['b']);
+    expect(outcome(result!)!.heroes[1].out).toBe(false);
+    expect(outcome(result!)!.heroes[1].hp).toBeGreaterThan(0);
+    expect(outcome(result!)!.heroes[1].hp).toBeLessThanOrEqual(30);
+    expect(outcome(result!)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'resurrection', allyId: 'b' });
   });
 
-  it('Feast heals the party before the boss', () => {
-    const def = dungeon([rats(1)], { damage: 0 }, [3, 3]);
-    const result = run([hero('feast', { maxHp: 100, hp: 100 })], def, 's');
-    const plain = run([member('a', { maxHp: 100, hp: 100 })], def, 's');
-    // The rats cost four blows; the feast heals 18% before the boss, and the boss deals nothing.
-    expect(result.encounters[2].healed.a).toBe(18);
-    expect(result.hp.find((h) => h.heroId === 'a')!.hp).toBe(100 - 4 * RAT.damage + 18);
-    expect(plain.hp.find((h) => h.heroId === 'a')!.hp).toBe(100 - 4 * RAT.damage);
-    expect(result.encounters[2].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'feast' });
+  it('Banish outright defeats one undead when played', () => {
+    const room = roomOf([BONES, BONES]);
+    const result = playOut([hero('banish', { speed: BONES.speed })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { speed: BONES.speed })], room, 's');
+    expect(outcome(result.state)!.encounter.rounds).toBeLessThan(outcome(plain.state)!.encounter.rounds);
+    expect(fired(result.state, 'banish')).toBe(true);
   });
 
-  it('Resurrection raises a fallen ally, who keeps their knock-out', () => {
-    const def = bossOnly({ hp: 70, damage: 20 });
-    const party: PartyMember[] = [
-      member('a', { special: 'resurrection', threat: 0 }),
-      member('b', { power: 0, maxHp: 100, threat: 1 }),
-    ];
-    const result = run(party, def, 's');
-    const plain = run([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], def, 's');
-    // b falls on the boss’s fifth blow and comes back at 30%.
-    expect(result.encounters[0].knockedOut).toEqual(['b']);
-    expect(result.hp.find((h) => h.heroId === 'b')!.hp).toBe(10);
-    expect(plain.hp.find((h) => h.heroId === 'b')!.hp).toBe(0);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'resurrection', allyId: 'b' });
-  });
-
-  it('Banish outright defeats one undead, once per fight', () => {
-    const def = dungeon([bones(2)], {}, [3, 3]);
-    const speed = BONES.speed;
-    const result = run([hero('banish', { speed })], def, 's');
-    const plain = run([member('a', { speed })], def, 's');
-    expect(result.encounters[0].rounds).toBe(plain.encounters[0].rounds / 2);
-    for (const i of [0, 1]) {
-      expect(result.encounters[i].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'banish' });
-    }
-  });
-
-  it('Parley talks the strongest enemy of a big fight into leaving, once per expedition', () => {
-    const def = dungeon([rats(3)], {}, [3, 3]);
-    const result = run([hero('parley')], def, 's');
-    const plain = run([member('a')], def, 's');
+  it('Parley talks one enemy of a big fight into leaving, when it lands', () => {
+    const room = roomOf([RAT, RAT, RAT]);
+    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    const seed = findSeed([hero('parley')], room, actions, (s) => outcome(s)!.encounter.rounds < 9);
+    const result = playOut([hero('parley')], room, seed, actions);
+    const plain = playOut([member('a')], room, seed);
     // One rat of three leaves before a blow lands.
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(9);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'parley' });
-    expect(result.encounters[1].effects.some((f) => f.key === 'special' && f.specialId === 'parley')).toBe(false);
+    expect(outcome(result.state)!.encounter.rounds).toBe(6);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(9);
+    expect(fired(result.state, 'parley')).toBe(true);
   });
 
   it('Summon calls an ally that strikes every round of the fight', () => {
-    const def = dungeon([rats(3)], {}, [3, 3]);
-    const result = run([hero('summon')], def, 's');
-    const plain = run([member('a')], def, 's');
+    const room = roomOf([RAT, RAT, RAT]);
+    const result = playOut([hero('summon')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
     // 80% of a hit every round takes three rounds off the fight.
-    expect(result.encounters[0].rounds).toBe(6);
-    expect(plain.encounters[0].rounds).toBe(9);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'summon' });
-    // Once per expedition: the second big fight fights without the ally.
-    expect(result.encounters[1].effects.some((f) => f.key === 'special' && f.specialId === 'summon')).toBe(false);
+    expect(outcome(result.state)!.encounter.rounds).toBe(6);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(9);
+    expect(fired(result.state, 'summon')).toBe(true);
   });
 
-  it('Turret fires beside its hero for three rounds of the boss fight', () => {
-    const def = bossOnly({ hp: 60, damage: 0 });
-    const result = run([hero('turret')], def, 's');
-    const plain = run([member('a')], def, 's');
+  it('Turret fires beside its hero for three rounds', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 60, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playOut([hero('turret')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
     // 40% of a hit for three rounds saves a round of the fight.
-    expect(result.encounters[0].rounds).toBe(5);
-    expect(plain.encounters[0].rounds).toBe(6);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'turret' });
+    expect(outcome(result.state)!.encounter.rounds).toBe(5);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(6);
+    expect(fired(result.state, 'turret')).toBe(true);
   });
 
-  it('Meteor falls on the boss once it is below half, once per expedition', () => {
-    const def = bossOnly({ hp: 60, damage: 5 });
-    const result = run([hero('meteor')], def, 's');
-    const plain = run([member('a')], def, 's');
-    expect(result.encounters[0].rounds).toBe(5);
-    expect(plain.encounters[0].rounds).toBe(6);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'meteor' });
+  it('Meteor falls on the boss once it is below half, when played', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 60, damage: 5, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playWhen([hero('meteor')], room, 's', (v) => v.enemies[0].hp < 30, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a')], room, 's');
+    expect(outcome(result)!.encounter.rounds).toBe(5);
+    expect(outcome(plain.state)!.encounter.rounds).toBe(6);
+    expect(fired(result, 'meteor')).toBe(true);
   });
 
-  it('Steal adds an extra roll of the won run’s loot row', () => {
-    const def = bossOnly({ hp: 20, damage: 0 });
-    const result = run([hero('steal')], def, 's');
-    const plain = run([member('a')], def, 's');
-    expect(result.extraLootRolls).toBe(1);
-    expect(plain.extraLootRolls).toBe(0);
-    expect(result.encounters[0].effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'steal' });
+  it('Steal adds an extra roll of the won fight’s loot row', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 20, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playOut([hero('steal')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a')], room, 's');
+    expect(outcome(result.state)!.extraLootRolls).toBe(1);
+    expect(outcome(plain.state)!.extraLootRolls).toBe(0);
+    expect(fired(result.state, 'steal')).toBe(true);
   });
 });

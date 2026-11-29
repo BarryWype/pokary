@@ -54,7 +54,6 @@ export type RunHero = {
   hp: number;
   out: boolean;
   row: Row;
-  auto: boolean;
   consumableCharges: number;
   potionLeft: boolean;
 };

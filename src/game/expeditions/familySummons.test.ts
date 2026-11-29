@@ -2,7 +2,8 @@ import { familyEffectRules as R, type FamilyEffectId, type FamilyId } from '@/co
 import { mobById } from '@/content/enemies';
 import { specials } from '@/content/specials';
 
-import { familyFight, logged, steady, type FamilyFight, type FightSetup } from './familyTestHelpers';
+import type { PlayerAction } from './simulate';
+import { driveFight, familyFight, logged, steady, type FamilyFight, type FightSetup } from './familyTestHelpers';
 
 const power = 10;
 const noSecond = { rules: { ...steady, speed: { ...steady.speed, secondAttackPerPoint: 0 } } };
@@ -48,18 +49,6 @@ describe('family summons', () => {
         expect(rounds(off)).toBe(killRound(55, 0, 0));
         expect(rounds(on)).toBe(killRound(55, R.pack.houndShare * power, R.pack.houndRounds));
       }, 'pack1', 'A spirit hound answered a’s call.', 'Un chien spectral a répondu à l’appel de a.'],
-    // With a summoner, the hound comes too: the turret and the hound both hit.
-    ['Pack 1: the hound joins a summoner’s turret', 'pack', 1, withTurret(55),
-      (on, off) => {
-        expect(rounds(off)).toBe(killRound(55, turret.share * power, turret.rounds));
-        expect(rounds(on)).toBe(killRoundMany(55, [[turret.share * power, turret.rounds], [R.pack.houndShare * power, R.pack.houndRounds]]));
-      }, 'pack1', 'A spirit hound answered a’s call.', null],
-    ['Pack 2: every summon hits 25% harder and stays a round longer, the hound included', 'pack', 2, withTurret(60),
-      (on) => {
-        const boost = (share: number, n: number): [number, number] => [share * power * R.pack.damage, n + R.pack.extraRounds];
-        expect(rounds(on)).toBe(killRoundMany(60, [boost(turret.share, turret.rounds), boost(R.pack.houndShare, R.pack.houndRounds)]));
-        expect(logged(on.fight, 'pack1')).toBe(1);
-      }, 'pack2', 'The pack drove a’s summon harder and longer.', 'La meute a poussé l’invocation de a à frapper plus fort et plus longtemps.'],
     ['Pack 3: a second hound, both shaped by Pack 2', 'pack', 3, plain(69),
       (on, off) => {
         expect(rounds(off)).toBe(killRound(69, 0, 0));
@@ -80,6 +69,24 @@ describe('family summons', () => {
     check(on, off);
     expect(logged(on.fight, effect)).toBe(en ? 1 : 0);
     expect(familyFight(family, level, setup).run).toEqual(on.run);
+  });
+
+  // The turret is a special: it fires only when the player plays it, in round 1.
+  const playTurret = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+
+  test('Pack 1: the hound joins a summoner’s turret', () => {
+    const off = driveFight(null, 0, withTurret(55), playTurret);
+    const on = driveFight('pack', 1, withTurret(55), playTurret);
+    expect(off.result.rounds).toBe(killRound(55, turret.share * power, turret.rounds));
+    expect(on.result.rounds).toBe(killRoundMany(55, [[turret.share * power, turret.rounds], [R.pack.houndShare * power, R.pack.houndRounds]]));
+    expect(logged(on.result, 'pack1')).toBe(1);
+  });
+
+  test('Pack 2: every summon hits 25% harder and stays a round longer, the hound included', () => {
+    const on = driveFight('pack', 2, withTurret(60), playTurret);
+    const boost = (share: number, n: number): [number, number] => [share * power * R.pack.damage, n + R.pack.extraRounds];
+    expect(on.result.rounds).toBe(killRoundMany(60, [boost(turret.share, turret.rounds), boost(R.pack.houndShare, R.pack.houndRounds)]));
+    expect(logged(on.result, 'pack2')).toBe(1);
   });
 
   test('Wild 3 calms one beast a run, in its first beast fight', () => {
