@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { GameIcon } from '@/components/GameIcon';
@@ -43,6 +43,10 @@ export default function HeroSheet() {
   if (!profile || !id) return null;
   const hero = profile.roster.heroes.find((h) => h.id === id);
   if (!hero) return null;
+  // The top arrows step through the roster's sheets.
+  const index = profile.roster.heroes.findIndex((h) => h.id === hero.id);
+  const prev = profile.roster.heroes[index - 1];
+  const next = profile.roster.heroes[index + 1];
   const stats = heroStats(profile.roster, hero);
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
@@ -74,11 +78,29 @@ export default function HeroSheet() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.top}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous mercenary"
+          disabled={!prev}
+          onPress={() => prev && router.replace({ pathname: '/hero', params: { id: prev.id } })}
+          style={[styles.arrow, !prev && styles.arrowOff]}
+        >
+          <GameIcon emoji="⬅️" size={22} />
+        </Pressable>
         <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={44} />
         <View style={styles.lines}>
           <Text style={styles.name}>{hero.name}</Text>
           <Text style={styles.sub}>{`${heroClass.name}, level ${hero.level}`}</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next mercenary"
+          disabled={!next}
+          onPress={() => next && router.replace({ pathname: '/hero', params: { id: next.id } })}
+          style={[styles.arrow, !next && styles.arrowOff]}
+        >
+          <GameIcon emoji="➡️" size={22} />
+        </Pressable>
       </View>
 
       <Panel>
@@ -155,6 +177,8 @@ export default function HeroSheet() {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.wood, borderWidth: 2, borderColor: colors.ink },
+  arrowOff: { opacity: 0.35 },
   lines: { flex: 1 },
   name: { fontSize: 26 },
   sub: { fontSize: 16, color: colors.muted },

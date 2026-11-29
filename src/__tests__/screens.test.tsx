@@ -97,6 +97,42 @@ describe('the screens', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/run/fight');
   });
 
+  it('on the map, opens the inventory and each hero’s sheet', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: fresh() });
+    });
+    const tree = render(<RunMap />);
+    const inv = tree.root.findAllByProps({ title: 'Inventory' })[0];
+    act(() => inv.props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith('/inventory');
+    const heroId = useGameStore.getState().run!.heroes[0].heroId;
+    const name = profile.roster.heroes.find((h) => h.id === heroId)!.name;
+    const sheet = tree.root.findAllByProps({ accessibilityLabel: `Sheet: ${name}` })[0];
+    act(() => sheet.props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroId } });
+  });
+
+  it('steps between mercenary sheets with the top arrows', () => {
+    const heroes = profile.roster.heroes;
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    mockRouteParams = { id: heroes[1].id };
+    const tree = render(<HeroSheet />);
+    const prev = tree.root.findAllByProps({ accessibilityLabel: 'Previous mercenary' })[0];
+    const next = tree.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })[0];
+    expect(prev.props.disabled).toBe(false);
+    expect(next.props.disabled).toBe(false);
+    act(() => next.props.onPress());
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroes[2].id } });
+    act(() => prev.props.onPress());
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroes[0].id } });
+    act(() => tree.unmount());
+    mockRouteParams = { id: heroes[0].id };
+    const first = render(<HeroSheet />);
+    expect(first.root.findAllByProps({ accessibilityLabel: 'Previous mercenary' })[0].props.disabled).toBe(true);
+  });
+
   it('plays a fight round by round, saving its rounds, to its end on the run', () => {
     act(() => {
       useGameStore.setState({ profile, run: inFight() });

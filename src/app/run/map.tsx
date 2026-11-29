@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -54,6 +55,7 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
 }
 
 export default function RunMap() {
+  const router = useRouter();
   const run = useRunRoute('map');
   const profile = useGameStore((s) => s.profile);
   const updateRun = useGameStore((s) => s.updateRun);
@@ -75,6 +77,7 @@ export default function RunMap() {
         <IconLabel emoji="🗝️" label={run.keys.join(' ') || '0'} labelStyle={styles.barText} />
         <IconLabel emoji="🪙" label={String(run.loot.gold)} labelStyle={styles.barText} />
         <IconLabel emoji="🗝️" label={`×${profile.lockpicks}`} labelStyle={styles.barText} />
+        <Button small title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
       </View>
       <View style={{ width: cell * run.map.width, height: cell * run.map.height, alignSelf: 'center' }}>
         {run.map.doors.map((door) => {
@@ -130,11 +133,18 @@ export default function RunMap() {
       <Panel color={ui.woodDark}>
         {run.heroes.map((h, i) => (
           <View key={h.heroId} style={styles.hero}>
-            <GameIcon emoji={heroClasses[members[i].classId].emoji} icon={heroClasses[members[i].classId].icon} size={26} />
-            <View style={styles.heroLines}>
-              <Text style={styles.heroName}>{`${members[i].name} · ${h.row} row`}</Text>
-              <HpBar hp={h.out ? 0 : h.hp} maxHp={members[i].maxHp} />
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Sheet: ${members[i].name}`}
+              onPress={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
+              style={styles.heroSheet}
+            >
+              <GameIcon emoji={heroClasses[members[i].classId].emoji} icon={heroClasses[members[i].classId].icon} size={26} />
+              <View style={styles.heroLines}>
+                <Text style={styles.heroName}>{`${members[i].name} · ${h.row} row`}</Text>
+                <HpBar hp={h.out ? 0 : h.hp} maxHp={members[i].maxHp} />
+              </View>
+            </Pressable>
             <Button small title={h.row === 'front' ? 'To back' : 'To front'} onPress={() => swapRow(h.heroId)} />
           </View>
         ))}
@@ -163,6 +173,7 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroSheet: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroLines: { flex: 1, gap: 2 },
   heroName: { color: ui.onWood, fontSize: 16 },
   hint: { color: ui.onWoodMuted, fontSize: 14 },
