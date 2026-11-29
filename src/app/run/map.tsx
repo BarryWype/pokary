@@ -92,11 +92,40 @@ export default function RunMap() {
   const profile = useGameStore((s) => s.profile);
   const updateRun = useGameStore((s) => s.updateRun);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
+  // The map viewport is pannable; it re-centres on the room the party stands in.
+  // `startX/startY` hold where the current drag began (gesture deltas are cumulative).
+  const [pan, setPan] = useState({ x: 0, y: 0, startX: 0, startY: 0 });
+  const cell = Math.floor((width - 32) / 3);
+  const viewportH = Math.floor(height * 0.5);
+  const clampPan = (x: number, y: number) => {
+    if (!run) return { x: 0, y: 0 };
+    return {
+      x: Math.min(Math.max(0, cell * run.map.width - width), Math.max(0, x)),
+      y: Math.min(Math.max(0, cell * run.map.height - viewportH), Math.max(0, y)),
+    };
+  };
+  // Re-centre the viewport when the party moves to another room or the zoom changes (render-time adjustment).
+  const focusKey = run ? `${run.at}@${cell},${viewportH},${width}` : null;
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  if (run && focusKey && focusedKey !== focusKey) {
+    const here = run.map.rooms[run.at];
+    const c = clampPan(here.x * cell + cell / 2 - width / 2, here.y * cell + cell / 2 - viewportH / 2);
+    setFocusedKey(focusKey);
+    setPan({ ...c, startX: c.x, startY: c.y });
+  }
+  const panResponder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 || Math.abs(g.dy) > 10,
+    onPanResponderGrant: () => setPan((p) => ({ ...p, startX: p.x, startY: p.y })),
+    onPanResponderMove: (_, g) =>
+      setPan((p) => {
+        const c = clampPan(p.startX - g.dx, p.startY - g.dy);
+        return { x: c.x, y: c.y, startX: p.startX, startY: p.startY };
+      }),
+  });
   if (!run || !profile) return null;
   const known = rules.knowledge(run);
-  const cell = Math.floor((width - 32) / run.map.width);
   const members = rules.runParty(run, profile.roster);
   // The party strip: back row on the left, the frontline on the right; each card takes ~30% of the screen width.
   const party = run.heroes.map((h, i) => ({ h, m: members[i] })).sort((a, b) => (a.h.row === 'front' ? 1 : 0) - (b.h.row === 'front' ? 1 : 0));
@@ -114,7 +143,8 @@ export default function RunMap() {
         <IconLabel emoji="🗝️" label={`×${profile.lockpicks}`} labelStyle={styles.barText} />
         <Button small title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
       </View>
-      <View style={{ width: cell * run.map.width, height: cell * run.map.height, alignSelf: 'center' }}>
+      <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport" {...panResponder.panHandlers}>
+        <View style={{ width: cell * run.map.width, height: cell * run.map.height, transform: [{ translateX: -pan.x }, { translateY: -pan.y }] }}>
         {run.map.doors.map((door) => {
           if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;
           const [ax, ay] = door.a.split(',').map(Number);
@@ -163,6 +193,7 @@ export default function RunMap() {
             </Pressable>
           );
         })}
+        </View>
       </View>
       {selected && known[selected] === 'frontier' ? (
         <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} />
@@ -195,6 +226,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   barTitle: { color: ui.text, fontSize: 20, flex: 1 },
   barText: { color: ui.text },
+  viewport: { overflow: 'hidden', alignSelf: 'stretch', borderWidth: 2, borderColor: ui.rim, backgroundColor: ui.surface },
   cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: ui.rim, backgroundColor: ui.surface },
   visited: { backgroundColor: ui.surfaceRaised, opacity: 0.7 },
   open: { borderColor: ui.gild, borderWidth: 3 },
