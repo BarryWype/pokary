@@ -253,6 +253,122 @@ describe('the clock', () => {
   });
 });
 
+describe('the clock’s rules', () => {
+  const wall = (overrides: Partial<MobDef> = {}) => room([mob('wall', { hp: 1e6, damage: 0, speed: 2, ...overrides })]);
+  const tags = (family: 'volley' | 'watch', count: number) => [{ family, count, source: 'class' as const }];
+
+  it('interrupts with a smoke bomb: every enemy’s gauge restarts from 0', () => {
+    const smoke = itemById.smokeBomb as ConsumableDef;
+    const h = () => hero(member('a', { maxHp: 1e6, power: 0, speed: 2, consumable: smoke }));
+    const fastWall = () => room([mob('wall', { hp: 1e6, damage: 0, speed: 20 })]);
+    const smoked = createFight([h()], fastWall(), 'smoke');
+    step(smoked, []);
+    step(smoked, [{ kind: 'consumable', heroId: 'a' }]);
+    // The gauge was reset at the tick's start, so only that tick's fill remains.
+    expect(view(smoked).enemies[0].gauge).toBeLessThan(0.05);
+    const plain = createFight([h()], fastWall(), 'smoke');
+    step(plain, []);
+    step(plain, []);
+    expect(view(plain).enemies[0].gauge).toBeGreaterThan(0.06);
+  });
+
+  it('interrupts with a skipTurn special: the target’s gauge restarts from 0', () => {
+    const h = () => hero(member('a', { maxHp: 1e6, power: 0, speed: 2, special: 'stagger' }));
+    const walls = () => room([mob('big', { hp: 2e6, damage: 0, speed: 20 }), mob('small', { hp: 1e6, damage: 0, speed: 2 })]);
+    // Find a seed where the 30% roll lands: the strongest enemy's gauge is back to a single tick's fill.
+    let interrupted: ReturnType<typeof createFight> | null = null;
+    for (let i = 0; i < 500 && !interrupted; i++) {
+      const s = createFight([h()], walls(), `int${i}`);
+      step(s, []);
+      step(s, [{ kind: 'special', heroId: 'a' }]);
+      if (view(s).enemies[0].gauge < 0.05) interrupted = s;
+    }
+    expect(interrupted).not.toBeNull();
+    expect(view(interrupted!).enemies[1].gauge).toBeGreaterThan(0.02); // only the weak one kept its fill
+    const plain = createFight([h()], walls(), 'int0');
+    step(plain, []);
+    step(plain, [{ kind: 'special', heroId: 'a' }]);
+    expect(view(plain).enemies[0].gauge).toBeGreaterThan(0.06); // the roll failed on this seed or the special wasn't spent: fill kept
+  });
+
+  it('the Stagger keyword knocks back: the target’s gauge loses half its fill', () => {
+    const rules = { ...fightRules, damageVariance: 0, maxSeconds: 10 };
+    const h = (keywords: PartyMember['gearKeywords']) => hero(member('a', { maxHp: 1e6, power: 10, speed: 20, gearKeywords: keywords }));
+    // The hero acts at tick 28; a staggered enemy keeps 28 ticks of fill minus half.
+    let knocked: ReturnType<typeof createFight> | null = null;
+    for (let i = 0; i < 500 && !knocked; i++) {
+      const s = createFight([h([{ keyword: 'stagger', magic: false }])], wall(), `kb${i}`, undefined, rules);
+      for (let t = 0; t < 30 && !s.done; t++) step(s, []);
+      if (view(s).enemies[0].gauge < 0.2) knocked = s;
+    }
+    expect(knocked).not.toBeNull();
+    const plain = createFight([h([])], wall(), 'kb0', undefined, rules);
+    for (let t = 0; t < 30 && !plain.done; t++) step(plain, []);
+    expect(view(plain).enemies[0].gauge).toBeGreaterThan(0.5);
+  });
+
+  it('Reach starts the hero’s gauge full; strong Reach carries +30% into the next fill', () => {
+    const h = (strong: boolean) =>
+      hero(member('a', { maxHp: 1e6, power: 10, speed: 2, gearKeywords: [{ keyword: 'reach', magic: false, ...(strong ? { strong: true as const } : {}) }] }));
+    const plain = createFight([h(false)], wall(), 'reach');
+    expect(view(plain).heroes[0].gauge).toBe(1);
+    const first = step(plain, []);
+    expect(first.events.some((e) => e.kind === 'hit' && e.hero === 0)).toBe(true); // acts on tick 1
+    expect(view(plain).heroes[0].gauge).toBeLessThan(0.05); // only the tick's fill remains
+    const strong = createFight([h(true)], wall(), 'reachStrong');
+    expect(view(strong).heroes[0].gauge).toBe(1.3);
+    step(strong, []);
+    expect(view(strong).heroes[0].gauge).toBeGreaterThan(0.3); // the +30% overflow carried
+  });
+
+  it('Volley 1 and Watch 3 start a hero’s gauge full; Watch 1 and Far sight partway', () => {
+    const one = (overrides: Partial<PartyMember>) => [hero(member('a', { maxHp: 1e6, power: 10, speed: 2, ...overrides }))];
+    const volley = createFight(one({ ranged: true, familyTags: tags('volley', 2) }), wall(), 'volley');
+    expect(view(volley).heroes[0].gauge).toBe(1);
+    const watch3 = createFight(one({ familyTags: tags('watch', 6) }), wall(), 'watch3');
+    expect(view(watch3).heroes[0].gauge).toBe(1);
+    const watch1 = createFight(one({ familyTags: tags('watch', 2) }), wall(), 'watch1');
+    expect(view(watch1).heroes[0].gauge).toBeCloseTo(0.4, 5);
+    const farSight = createFight(one({ affixes: { farSight: 3 } }), wall(), 'farsight');
+    expect(view(farSight).heroes[0].gauge).toBeCloseTo(0.3, 5);
+  });
+
+  it('a missed Darkness ambushes: enemies start full and act on tick 1, heroes at 0', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 }))];
+    const dark = room([mob('w', { hp: 1e6, damage: 5, speed: 20 })], { threats: [{ id: 'darkness', level: 1 }] });
+    const ambushed = createFight(h(), dark, 'ambush');
+    expect(view(ambushed).enemies[0].gauge).toBe(1);
+    expect(view(ambushed).heroes[0].gauge).toBe(0);
+    expect(step(ambushed, []).events.some((e) => e.kind === 'attack')).toBe(true);
+    const calm = createFight(h(), room([mob('w', { hp: 1e6, damage: 5, speed: 20 })]), 'calm');
+    expect(view(calm).enemies[0].gauge).toBe(0);
+    expect(step(calm, []).events.some((e) => e.kind === 'attack')).toBe(false);
+  });
+
+  it('counts a taunt down in seconds: 2 rounds are 8 s', () => {
+    const rules = { ...fightRules, damageVariance: 0, maxSeconds: 12 };
+    // Two fast enemies against a taunter and a wounded ally (the taunt's trigger).
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 2, special: 'taunt' })),
+      hero(member('b', { maxHp: 1000, hp: 300, power: 0, speed: 2 })),
+    ];
+    const foes = () => room([mob('e0', { hp: 1e6, damage: 5, speed: 20 }), mob('e1', { hp: 1e6, damage: 5, speed: 20 })]);
+    const s = createFight(h(), foes(), 'taunt', undefined, rules);
+    const hurts: { tick: number; hero: number }[] = [];
+    step(s, [{ kind: 'special', heroId: 'a' }]);
+    while (!s.done) {
+      const { events } = step(s, []);
+      for (const e of events) if (e.kind === 'hurt') hurts.push({ tick: s.tick, hero: e.hero });
+    }
+    // While the taunt holds (8 s = tick 80), every hit lands on the taunter; after it, the roll is free again.
+    const during = hurts.filter((h2) => h2.tick <= 80);
+    const after = hurts.filter((h2) => h2.tick > 80);
+    expect(during.length).toBeGreaterThan(0);
+    expect(during.every((h2) => h2.hero === 0)).toBe(true);
+    expect(after.some((h2) => h2.hero === 1)).toBe(true);
+  });
+});
+
 describe('the end of a room fight', () => {
   it('is won when every enemy falls, lost when every hero does, a timeout when the clock runs out', () => {
     expect(outcome(playOut(party(), room([mob('weak', { hp: 5, damage: 0 })]), 'win').state)!.result).toBe('won');

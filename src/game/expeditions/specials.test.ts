@@ -211,15 +211,26 @@ describe('specials, played by the player', () => {
     expect(outcome(miss.state)!.encounter.dealt.a).toBe(outcome(plain.state)!.encounter.dealt.a);
   });
 
-  it('Stagger takes the strongest enemy’s next turn, when it lands', () => {
-    const room = roomOf([RAT]);
-    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
-    const seed = findSeed([hero('stagger')], room, actions, (s) => outcome(s)!.encounter.taken.a === RAT.damage);
-    const result = playOut([hero('stagger')], room, seed, actions);
-    const plain = playOut([member('a')], room, seed);
-    expect(outcome(result.state)!.encounter.taken.a).toBe(RAT.damage);
-    expect(outcome(plain.state)!.encounter.taken.a).toBe(2 * RAT.damage);
-    expect(fired(result.state, 'stagger')).toBe(true);
+  it('Stagger interrupts the strongest enemy when it lands: its gauge restarts from 0', () => {
+    const room = roomOf([RAT, BOGLING]);
+    let landed: FightState | null = null;
+    for (let i = 0; i < 500 && !landed; i++) {
+      const s = createFight([hero('stagger')].map(asFighter), room, `sg${i}`, undefined, rules);
+      step(s, []);
+      const { events } = step(s, [{ kind: 'special', heroId: 'a' }]);
+      if (events.some((e) => e.kind === 'special' && e.specialId === 'stagger')) {
+        const v = view(s);
+        const ti = v.enemies.findIndex((e) => e.id === 'testBogling');
+        if (v.enemies[ti].gauge <= (fightRules.tickMs / 1000) / v.enemies[ti].actionTime + 1e-9) landed = s;
+      }
+    }
+    expect(landed).not.toBeNull();
+    const v = view(landed!);
+    const ti = v.enemies.findIndex((e) => e.id === 'testBogling');
+    // The interrupted enemy kept only the tick's fill; the other kept two ticks'.
+    expect(v.enemies[ti].gauge).toBeLessThan(v.enemies[1 - ti].gauge);
+    while (!landed!.done) step(landed!, []);
+    expect(fired(landed!, 'stagger')).toBe(true);
   });
 
   it('Stagger’s use is spent even when it is shaken off', () => {
@@ -232,44 +243,65 @@ describe('specials, played by the player', () => {
     expect(view(state).heroes[0].specialReady).toBe(false);
   });
 
-  it('Deep freeze takes every enemy’s next turn, when it lands', () => {
+  it('Deep freeze interrupts every enemy when it lands: all gauges restart from 0', () => {
     const room = roomOf([RAT, RAT, RAT]);
-    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
-    const seed = findSeed(
-      [hero('deepFreeze')],
-      room,
-      actions,
-      (s) => outcome(s)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === 'deepFreeze' && f.count === 3),
-    );
-    const result = playOut([hero('deepFreeze')], room, seed, actions);
-    const plain = playOut([member('a')], room, seed);
-    // All three rats skip their round 1 attack.
-    expect(outcome(result.state)!.encounter.taken.a).toBe(outcome(plain.state)!.encounter.taken.a! - 3 * RAT.damage);
-    expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'deepFreeze', count: 3 });
+    let landed: FightState | null = null;
+    for (let i = 0; i < 500 && !landed; i++) {
+      const s = createFight([hero('deepFreeze')].map(asFighter), room, `df${i}`, undefined, rules);
+      step(s, []);
+      const { events } = step(s, [{ kind: 'special', heroId: 'a' }]);
+      if (events.some((e) => e.kind === 'special' && e.specialId === 'deepFreeze')) {
+        const v = view(s);
+        if (v.enemies.every((e) => e.gauge <= (fightRules.tickMs / 1000) / e.actionTime + 1e-9)) landed = s;
+      }
+    }
+    expect(landed).not.toBeNull();
+    while (!landed!.done) step(landed!, []);
+    expect(outcome(landed!)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'deepFreeze', count: 3 });
   });
 
-  it('Dirty trick can take the boss’s next attack', () => {
-    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
-    const actions = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
-    const seed = findSeed([hero('dirtyTrick')], room, actions, (s) => outcome(s)!.encounter.taken.a === 80);
-    const result = playOut([hero('dirtyTrick')], room, seed, actions);
-    const plain = playOut([member('a')], room, seed);
-    expect(outcome(result.state)!.encounter.taken.a).toBe(80);
-    expect(outcome(plain.state)!.encounter.taken.a).toBe(90);
-    expect(fired(result.state, 'dirtyTrick')).toBe(true);
+  it('Dirty trick interrupts the boss when it lands: its gauge restarts from 0', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    let landed: FightState | null = null;
+    for (let i = 0; i < 500 && !landed; i++) {
+      const s = createFight([hero('dirtyTrick')].map(asFighter), room, `dt${i}`, undefined, rules);
+      step(s, []);
+      const { events } = step(s, [{ kind: 'special', heroId: 'a' }]);
+      if (events.some((e) => e.kind === 'special' && e.specialId === 'dirtyTrick')) {
+        const v = view(s);
+        if (v.enemies[0].gauge <= (fightRules.tickMs / 1000) / v.enemies[0].actionTime + 1e-9) landed = s;
+      }
+    }
+    expect(landed).not.toBeNull();
+    while (!landed!.done) step(landed!, []);
+    expect(fired(landed!, 'dirtyTrick')).toBe(true);
   });
 
-  it('Taunt pulls the attacks onto its hero at half damage', () => {
-    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
-    const party: PartyMember[] = [member('a', { special: 'taunt', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
-    const result = playWhen(party, room, 's', (v) => v.heroes[1].hp < 40, [{ kind: 'special', heroId: 'a' }]);
-    const plain = playOut([member('a', { threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })], room, 's');
-    // The boss only ever meant to hit b; after the taunt, a takes the next two blows at half damage.
-    const taken = outcome(result)!.encounter.taken;
-    expect(taken.a).toBe(10);
-    expect(taken.b).toBe(70);
-    expect(taken.b! + taken.a!).toBeLessThan(outcome(plain.state)!.encounter.taken.b!);
-    expect(fired(result, 'taunt')).toBe(true);
+  it('Taunt pulls the attacks onto its hero at half damage, for 8 s', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
+    // b starts below 40% HP, so the taunt can be played from tick 1.
+    const party: PartyMember[] = [
+      member('a', { special: 'taunt', threat: 0, power: 0, maxHp: 1e6 }),
+      member('b', { power: 0, maxHp: 100, hp: 30, threat: 1 }),
+    ];
+    const state = createFight(party.map(asFighter), room, 'taunt', undefined, { ...rules, maxSeconds: 20 });
+    const hurts: { tick: number; hero: number; amount: number }[] = [];
+    let castTick = -1;
+    while (!state.done) {
+      const actions = castTick < 0 ? [{ kind: 'special', heroId: 'a' }] : [];
+      const { events } = step(state, actions as PlayerAction[]);
+      if (actions.length > 0) castTick = state.tick;
+      for (const e of events) if (e.kind === 'hurt') hurts.push({ tick: state.tick, hero: e.hero, amount: e.amount });
+    }
+    expect(castTick).toBe(1);
+    // While the taunt holds (2 rounds = 8 s), every blow lands on a at half damage.
+    const during = hurts.filter((h) => h.tick < castTick + 80);
+    const after = hurts.filter((h) => h.tick >= castTick + 80);
+    expect(during.length).toBeGreaterThan(0);
+    expect(during.every((h) => h.hero === 0 && h.amount === 5)).toBe(true);
+    // After it wears off, the boss aims at b again.
+    expect(after.some((h) => h.hero === 1)).toBe(true);
+    expect(fired(state, 'taunt')).toBe(true);
   });
 
   it('Distraction keeps the enemies off the weakest ally', () => {

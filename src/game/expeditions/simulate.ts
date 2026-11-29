@@ -1210,7 +1210,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           ).filter((foe): foe is EnemyState => !!foe && foe.hp > 0);
           if (foes.length === 0) return false;
           // The foes may shake it off: the use is spent either way.
-          if (specialRng.chance(sure(e.chance))) foes.forEach((foe) => (foe.staggered = true));
+          // On the clock this is an Interrupt: the foe's gauge restarts from 0.
+          if (specialRng.chance(sure(e.chance)))
+            foes.forEach((foe) => {
+              if (clockMode) foe.gauge = 0;
+              else foe.staggered = true;
+            });
           else break;
           log(e.target === 'all' ? { count: foes.length } : {});
           break;
@@ -1452,7 +1457,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             !target.staggered &&
             rng.chance(isStrong(hero, 'stagger', tags) ? gearKeywordRules.strong.stagger.chance : gearKeywordRules.stagger.chance)
           ) {
-            target.staggered = true;
+            // On the clock the stagger is a knockback: the target's gauge loses half its fill.
+            if (clockMode) target.gauge = Math.max(0, target.gauge - 0.5);
+            else target.staggered = true;
           }
           if (second) return;
           const living = enemies.filter((e) => e.hp > 0);
@@ -1748,7 +1755,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           hitEnemy(enemy, id, Math.round(elixir.damage * TIER_SCALE[dungeon.tier - 1] * weaponMultiplier('fire', enemyElement(enemy.def))), bomb);
         }
       } else if (elixir?.kind === 'smokeBomb') {
-        for (const enemy of living()) enemy.staggered = true;
+        // On the clock every enemy's gauge restarts from 0 (an Interrupt).
+        for (const enemy of living()) {
+          if (clockMode) enemy.gauge = 0;
+          else enemy.staggered = true;
+        }
       } else if (elixir?.kind === 'revive') {
         const chosen = target?.side === 'hero' ? heroes[target.index] : undefined;
         const victim = chosen?.out ? chosen : heroes.find((h) => h.out);
@@ -1893,6 +1904,13 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               if (ctx.hot.rounds <= 0) ctx.hot = null;
             }
             if (ctx.party && --ctx.party.rounds < 0) ctx.party = null;
+            // Taunt, distraction, Vanish and summons count down in seconds like the rest (1 round = 4 s).
+            if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
+            if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
+            ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left > 1).map(([id, left]) => [id, left - 1]));
+            ctx.summons = ctx.summons
+              .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
+              .filter((summon) => summon.rounds === null || summon.rounds > 0);
           }
           for (const hero of alive()) hero.gauge = Math.min(2, hero.gauge + fillPerTick(hero.member.speed, 'hero'));
           for (const enemy of enemies) if (enemy.hp > 0) enemy.gauge = Math.min(2, enemy.gauge + fillPerTick(enemy.def.speed, 'enemy'));
@@ -1916,9 +1934,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
                 if ('tag' in ally) hitEnemy(target, ally.heroId, ally.def.damage * ally.damage, ally.shares, false);
                 else hitEnemy(target, ally.heroId, ally.damage, ally.shares, false);
               }
-              ctx.summons = ctx.summons
-                .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
-                .filter((summon) => summon.rounds === null || summon.rounds > 0);
             } else {
               const enemy = actor.actor as EnemyState;
               if (enemy.hp <= 0 || enemy.gauge < 1) continue;
@@ -1938,7 +1953,28 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       }
     };
 
+    // On the clock the fight opens on the gauges: everyone at 0, then the
+    // first-strike effects fill theirs. An ambush fills the enemies' (Darkness
+    // missed); a turned ambush (Watch 2) fills the party's halfway instead.
     if (clockMode) {
+      const firstStruck = new Set(alive().filter((h) => has(h, 'reach', anyTags)));
+      for (const hero of alive()) {
+        let gauge = 0;
+        if (firstStruck.has(hero)) gauge = isStrong(hero, 'reach', anyTags) ? 1.3 : 1;
+        // Volley 1 lets the first ranged hero loose first; Watch 3 the first hero left.
+        if (gauge < 1 && (families.volley ?? 0) >= 1 && hero.member.ranged) gauge = 1;
+        else if (gauge < 1 && (families.watch ?? 0) >= 3) gauge = 1;
+        // Watch 1 and Far sight are partial head starts.
+        if ((families.watch ?? 0) >= 1) gauge = Math.max(gauge, 0.4);
+        if (affixTotal(hero.member, 'firstRoundSpeed') > 0) gauge = Math.max(gauge, 0.3);
+        hero.gauge = ambush ? 0 : surprised ? 0.5 : gauge;
+      }
+      for (const enemy of enemies) if (enemy.hp > 0) enemy.gauge = ambush ? 1 : 0;
+      // A turned ambush: the enemies start at 0, and the effect is logged as in round mode.
+      if (surprised) {
+        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
+        tally?.credit('family', surprised.effect, null, 'turns', alive().length);
+      }
       yield* clockFight();
       return;
     }
