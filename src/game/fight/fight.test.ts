@@ -32,11 +32,11 @@ const room = (enemies: (MobDef | BossDef)[], overrides: Partial<RoomFight> = {})
   tier: 1,
   ...overrides,
 });
-/** Plays a fight to its end, the actions given by round. */
+/** Plays a fight to its end, the actions given by tick. */
 function playOut(party: FightHero[], r: RoomFight, seed: string, actions: Record<number, PlayerAction[]> = {}, rules = fightRules) {
   const state = createFight(party, r, seed, undefined, rules);
   const events: FightEvent[][] = [];
-  while (!state.done) events.push(step(state, actions[state.round + 1] ?? []).events);
+  while (!state.done) events.push(step(state, actions[state.tick + 1] ?? []).events);
   return { state, events };
 }
 
@@ -67,11 +67,11 @@ describe('a room fight', () => {
     expect(playOut(party(), band(), 'other-seed', actions).events).not.toEqual(a.events);
   });
 
-  it('replays up to a round, to resume a fight where it stopped', () => {
-    const actions = { 2: [{ kind: 'focus', enemy: 1 } as const] };
+  it('replays up to a tick, to resume a fight where it stopped', () => {
+    const actions = { 80: [{ kind: 'focus', enemy: 1 } as const] };
     const full = playOut(party(), band(), 'resume', actions);
-    const resumed = replay(party(), band(), 'resume', full.state.inputs, undefined, fightRules, 2);
-    expect(resumed.round).toBe(2);
+    const resumed = replay(party(), band(), 'resume', full.state.inputs, undefined, fightRules, 80);
+    expect(resumed.tick).toBe(80);
     while (!resumed.done) step(resumed, []);
     expect(outcome(resumed)).toEqual(outcome(full.state));
   });
@@ -87,7 +87,7 @@ describe('a room fight', () => {
     // Enemies too tough to fall: every action changes only what it does, so who the enemies attack,
     // what they dodge and how hard they hit stay the same, round after round.
     const tough = () => room([mob('a', { hp: 1e6 }), mob('b', { hp: 1e6, damage: 9 }), mob('c', { hp: 1e6, speed: 8 })]);
-    const rules = { ...fightRules, maxRounds: 8 };
+    const rules = { ...fightRules, maxSeconds: 3 };
     const enemyRolls = (events: FightEvent[][]) => events.map((round) => round.filter((e) => e.kind === 'attack' || e.kind === 'dodge' || e.kind === 'hurt'));
     const plain = playOut(party(), tough(), 'rolls', {}, rules);
     const played = playOut(party(), tough(), 'rolls', {
@@ -105,9 +105,11 @@ describe('a room fight', () => {
 describe('player actions', () => {
   it('sends the party’s normal attacks to the focused enemy until it falls', () => {
     const { events } = playOut(party(), band(), 'focus', { 1: [{ kind: 'focus', enemy: 2 }] });
-    const firstRound = events[0].filter((e) => e.kind === 'hit');
-    expect(firstRound.length).toBeGreaterThan(0);
-    expect(firstRound.every((e) => e.kind === 'hit' && e.enemy === 2)).toBe(true);
+    const flat = events.flat();
+    const downAt = flat.findIndex((e) => e.kind === 'enemyDown');
+    const hits = flat.slice(0, downAt < 0 ? undefined : downAt).filter((e) => e.kind === 'hit');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((e) => e.kind === 'hit' && e.enemy === 2)).toBe(true);
   });
 
   it('drops a fallen focus, and the party’s hits move on to the next enemy standing', () => {
@@ -115,8 +117,8 @@ describe('player actions', () => {
     step(state, [{ kind: 'focus', enemy: 0 }]);
     while (view(state).enemies[0].hp > 0 && !state.done) step(state);
     expect(view(state).focus).toBeNull();
-    const { events } = step(state);
-    const hits = events.filter((e) => e.kind === 'hit' && e.hero !== null);
+    let hits: FightEvent[] = [];
+    for (let i = 0; i < 200 && hits.length === 0 && !state.done; i++) hits = step(state).events.filter((e) => e.kind === 'hit' && e.hero !== null);
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.every((e) => e.kind === 'hit' && e.enemy === 1)).toBe(true);
   });
@@ -183,13 +185,17 @@ describe('player actions', () => {
     expect([...outcomes].sort()).toEqual(['failed', 'revived']);
   });
 
-  it('costs a hero their next attack to change rows mid-fight', () => {
+  it('resets the mover’s gauge to 0 on a row change mid-fight', () => {
     const alone = () => [hero(member('a', { power: 10 }))];
     const swapped = createFight(alone(), band(), 'row');
     const { events } = step(swapped, [{ kind: 'row', heroId: 'a', row: 'back' }]);
     expect(events).toContainEqual({ kind: 'row', hero: 0, row: 'back' });
     expect(events.filter((e) => e.kind === 'hit')).toEqual([]);
-    expect(step(swapped).events.filter((e) => e.kind === 'hit').length).toBeGreaterThan(0);
+    expect(view(swapped).heroes[0].gauge).toBeLessThan(0.1); // reset, then this tick's fill
+    // The hero acts again once the gauge refills.
+    let acted = false;
+    for (let i = 0; i < 200 && !acted; i++) acted = step(swapped).events.some((e) => e.kind === 'hit');
+    expect(acted).toBe(true);
   });
 
   it('keeps the back row out of most attacks, and weakens melee from there', () => {
@@ -201,7 +207,7 @@ describe('player actions', () => {
           room([mob('m', { hp: 1e6 })]),
           `rows${i}`,
           {},
-          { ...fightRules, maxRounds: 5 },
+          { ...fightRules, maxSeconds: 2 },
         );
         hits += events.flat().filter((e) => e.kind === 'attack' && e.hero === 1).length;
       }
@@ -209,7 +215,7 @@ describe('player actions', () => {
     };
     expect(count('back')).toBeLessThan(count('front') * 0.6);
     const dealt = (row: 'front' | 'back', ranged: boolean) =>
-      outcome(playOut([hero(member('a', { power: 10, ranged }), { row })], room([mob('m', { hp: 1e6, damage: 0 })]), 'melee', {}, { ...fightRules, maxRounds: 3 }).state)!.encounter.dealt.a;
+      outcome(playOut([hero(member('a', { power: 10, ranged }), { row })], room([mob('m', { hp: 1e6, damage: 0 })]), 'melee', {}, { ...fightRules, maxSeconds: 1.5 }).state)!.encounter.dealt.a;
     expect(dealt('back', false)).toBeCloseTo(dealt('front', false) * 0.6, 5);
     expect(dealt('back', true)).toBeCloseTo(dealt('front', true), 5);
   });
@@ -232,8 +238,23 @@ describe('player actions', () => {
   });
 });
 
+describe('the clock', () => {
+  it('fills gauges by Speed: faster heroes act more often, and the view exposes gauge and action time', () => {
+    const duo = () => [hero(member('f', { name: 'Fast', speed: 20, power: 5 })), hero(member('s', { name: 'Slow', speed: 2, power: 5 }))];
+    const { state, events } = playOut(duo(), room([mob('wall', { hp: 1e6, damage: 0 })]), 'pace', {}, { ...fightRules, maxSeconds: 20 });
+    const acts = (i: number) => events.flat().filter((e) => e.kind === 'hit' && e.hero === i).length;
+    expect(acts(0)).toBeGreaterThan(acts(1) * 1.5);
+    const v = view(state);
+    expect(v.tick).toBe(state.tick);
+    expect(v.seconds).toBeCloseTo((state.tick * fightRules.tickMs) / 1000, 5);
+    expect(v.heroes[0].actionTime).toBeLessThan(v.heroes[1].actionTime);
+    expect(v.heroes[0].gauge).toBeGreaterThanOrEqual(0);
+    expect(v.heroes[0].gauge).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('the end of a room fight', () => {
-  it('is won when every enemy falls, lost when every hero does, a timeout when the rounds run out', () => {
+  it('is won when every enemy falls, lost when every hero does, a timeout when the clock runs out', () => {
     expect(outcome(playOut(party(), room([mob('weak', { hp: 5, damage: 0 })]), 'win').state)!.result).toBe('won');
     expect(outcome(playOut([hero(member('a', { maxHp: 10, power: 0 }))], room([mob('brute', { damage: 50 })]), 'lose').state)!.result).toBe('lost');
     const long = playOut([hero(member('a', { maxHp: 1e6, power: 1 }))], room([mob('wall', { hp: 1e6, damage: 1 })]), 'long');

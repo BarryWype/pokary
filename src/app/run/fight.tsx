@@ -165,6 +165,9 @@ function HeroToken({
             {hero.name}
           </Text>
           <HpBar hp={hero.hp} maxHp={hero.maxHp} height={6} />
+          <View style={styles.gauge}>
+            <View style={[styles.gaugeFill, { width: `${Math.min(100, Math.max(0, hero.gauge)) * 100}%` }]} />
+          </View>
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
         {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
@@ -215,7 +218,7 @@ function DeckColumn({
         >
           {special ? <GameIcon emoji="✨" icon={special.icon} size={Math.round(size * 0.48)} /> : null}
           <Text style={[styles.deckLabel, queuedSpecial && styles.queuedText]} numberOfLines={1}>
-            {queuedSpecial ? 'Next round' : (special?.name ?? '—')}
+            {queuedSpecial ? 'Queued' : (special?.name ?? '—')}
           </Text>
           {uses ? <Text style={styles.uses}>{uses}</Text> : null}
         </Pressable>
@@ -253,13 +256,13 @@ export default function Fight() {
   const [boot] = useState(() => {
     if (!run || !profile || !pending) return null;
     const setup = rules.roomFight(run, profile.roster, pending.roomId);
-    return { setup, state: replay(setup.party, setup.room, setup.seed, pending.inputs, setup.carry, fightRules, pending.round) };
+    return { setup, state: replay(setup.party, setup.room, setup.seed, pending.inputs, setup.carry, fightRules, pending.tick) };
   });
   const fight = useRef<FightState | null>(boot?.state ?? null);
   const setup = boot?.setup ?? null;
   const queued = useRef<PlayerAction[]>([]);
   const [view, setView] = useState<FightView | null>(() => (boot ? viewOf(boot.state) : null));
-  const [paused, setPaused] = useState(() => !!pending && pending.round > 0);
+  const [paused, setPaused] = useState(() => !!pending && pending.tick > 0);
   const [speed, setSpeed] = useState<(typeof fightSpeeds)[number]>(1);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [flashes, setFlashes] = useState<Record<string, Flash>>({});
@@ -299,7 +302,7 @@ export default function Fight() {
     const actions = queued.current.splice(0);
     setOrders([]);
     const { events } = step(state, actions);
-    recordFight(state.inputs, state.round);
+    recordFight(state.inputs, state.tick);
     const names = viewOf(state).heroes.map((h) => h.name);
     setFlashes(flashesOf(events));
     setTimeout(() => setFlashes({}), FLASH_MS / speed);
@@ -312,7 +315,7 @@ export default function Fight() {
   const done = view?.done ?? true;
   useEffect(() => {
     if (paused || picking || tutorial || done) return;
-    const timer = setInterval(tick, fightRules.roundMs / speed);
+    const timer = setInterval(tick, fightRules.tickMs / speed);
     return () => clearInterval(timer);
   }, [paused, picking, tutorial, done, speed, tick]);
 
@@ -364,7 +367,7 @@ export default function Fight() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 2, paddingBottom: insets.bottom + 4 }]}>
       <View style={styles.bar}>
-        <IconLabel emoji={roomLooks[room.type].emoji} label={`${roomLooks[room.type].name} · round ${view.round}`} labelStyle={styles.barText} />
+        <IconLabel emoji={roomLooks[room.type].emoji} label={`${roomLooks[room.type].name} · ${Math.floor(view.seconds / 60)}:${String(Math.floor(view.seconds % 60)).padStart(2, '0')}`} labelStyle={styles.barText} />
         <IconLabel emoji="🕯️" label={String(run.torches)} labelStyle={styles.barText} />
       </View>
       {sockets.length > 0 ? <ThreatSockets sockets={sockets} /> : null}
@@ -430,6 +433,9 @@ export default function Fight() {
                       {enemy.name}
                     </Text>
                     <HpBar hp={enemy.hp} maxHp={enemy.maxHp} height={5} />
+                    <View style={styles.gauge}>
+                      <View style={[styles.gaugeFill, { width: `${Math.min(100, Math.max(0, enemy.gauge)) * 100}%` }]} />
+                    </View>
                   </View>
                   {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
                 </Pressable>
@@ -537,6 +543,8 @@ const styles = StyleSheet.create({
   focusBadge: { position: 'absolute', top: -6, left: -6 },
   pickable: { borderColor: bronze.highlight, borderWidth: 3, boxShadow: '0 0 12px rgba(181,143,90,0.45)' },
   out: { opacity: 0.35, filter: [{ grayscale: 1 }] },
+  gauge: { alignSelf: 'stretch', height: 5, backgroundColor: ui.background, borderWidth: 1, borderColor: ui.outline },
+  gaugeFill: { height: '100%', backgroundColor: ui.gild },
   flash: { position: 'absolute', top: -4, right: 0, fontSize: 18, fontWeight: 'bold' },
   ticker: { minHeight: 30, justifyContent: 'center' },
   line: { color: ui.textMuted, fontSize: 13, textAlign: 'center' },

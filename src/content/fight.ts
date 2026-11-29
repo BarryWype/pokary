@@ -26,8 +26,24 @@ export const fightRules = {
   bossDamageScale: 0.55,
   /** Charges a hero's consumable slot holds: healing potions, every other consumable. */
   consumableCharges: { potion: 2, other: 1 },
-  /** One round's length on the fight screen, in ms, at 1x — slow enough to follow each round (a first fight runs ~10s+). */
-  roundMs: 2500,
+  /** One tick's length on the fight screen, in ms, at 1x. The clock advances one tick at a time (doc/design/per-character-clocks.md). */
+  tickMs: 100,
+  /** A clock-mode fight still going after this many seconds is lost: the party falls back. */
+  maxSeconds: 100,
+  /** The clock: action time from Speed, `base + factor × 2^(−(S − ref) / per)` seconds, then haste/slow and the final clamp per side. */
+  clock: {
+    base: 2.5,
+    factor: 1.5,
+    ref: 6,
+    per: 5,
+    /** Final action-time clamp, in seconds: heroes 2.5–6.0, enemies 2.0–7.0. */
+    heroClamp: [2.5, 6.0] as [number, number],
+    enemyClamp: [2.0, 7.0] as [number, number],
+    /** Each haste/slow multiplier is clamped to this range before they multiply. */
+    hasteClamp: [0.5, 1.6] as [number, number],
+  },
+  /** One round, in ms, for effects that count rounds (1 round = 4 s in clock mode). */
+  roundMs: 4000,
 };
 
 export type FightRules = typeof fightRules;

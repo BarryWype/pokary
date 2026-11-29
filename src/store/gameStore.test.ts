@@ -66,9 +66,9 @@ describe('the save', () => {
     const run = useGameStore.getState().run!;
     const room = neighbours(run.map.doors, run.map.start).find((id) => run.map.rooms[id].type === 'fight')!;
     useGameStore.getState().enterRoom(room);
-    const inputs = [{ round: 2, actions: [{ kind: 'focus' as const, enemy: 1 }] }];
+    const inputs = [{ tick: 2, actions: [{ kind: 'focus' as const, enemy: 1 }] }];
     useGameStore.getState().recordFight(inputs, 4);
     await relaunch();
-    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', inputs, round: 4 });
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', inputs, tick: 4 });
   });
 });

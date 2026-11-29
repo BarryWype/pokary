@@ -38,6 +38,7 @@ const outerIds = (run: RunState) => Object.values(run.map.rooms).filter((r) => r
 const won = (run: RunState): FightOutcome => ({
   result: 'won',
   rounds: 5,
+  ticks: 40,
   heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: h.hp, out: false, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft })),
   carry: { specialsSpent: [], bonusUses: {}, lastStands: [], runOnce: [], raised: [], raisedFor: [], parleyed: false, calmed: false, fightsSeen: 1 },
   encounter: {} as FightOutcome['encounter'],
@@ -156,12 +157,12 @@ describe('walking in', () => {
   it('drops the wing-end fight’s key, and no reward waits after a plain fight', () => {
     const run = fresh();
     const keyRoom = Object.values(run.map.rooms).find((r) => r.keyFor)!;
-    const atKey: RunState = { ...run, pending: { kind: 'fight', roomId: keyRoom.id, from: run.at, inputs: [], round: 0 } };
+    const atKey: RunState = { ...run, pending: { kind: 'fight', roomId: keyRoom.id, from: run.at, inputs: [], tick: 0 } };
     const after = resolveFight(atKey, won(atKey));
     expect(after.keys).toEqual([keyRoom.keyFor]);
     expect(after.pending).toBeNull();
     const plain = rooms(run, 'fight').find((r) => !r.keyFor && r.zone === 'outer')!;
-    const atPlain: RunState = { ...run, pending: { kind: 'fight', roomId: plain.id, from: run.at, inputs: [], round: 0 } };
+    const atPlain: RunState = { ...run, pending: { kind: 'fight', roomId: plain.id, from: run.at, inputs: [], tick: 0 } };
     expect(resolveFight(atPlain, won(atPlain)).pending).toBeNull();
   });
 
@@ -174,7 +175,7 @@ describe('walking in', () => {
     expect(canEnter({ ...there, keys: ['A'] }, boss.id)).toBe(false);
     const open = { ...there, keys: ['A', 'C'] as RunState['keys'] };
     expect(canEnter(open, boss.id)).toBe(true);
-    const fighting: RunState = { ...open, pending: { kind: 'fight', roomId: boss.id, from: ante.id, inputs: [], round: 0 } };
+    const fighting: RunState = { ...open, pending: { kind: 'fight', roomId: boss.id, from: ante.id, inputs: [], tick: 0 } };
     const done = resolveFight(fighting, won(fighting));
     expect(done.status).toBe('won');
     expect(done.loot.gear.length).toBeGreaterThan(0);

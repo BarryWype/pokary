@@ -1,5 +1,7 @@
 import { fightRules, type FightRules } from '@/content/fight';
 
+import { actionTime as actionTimeOf } from './speed';
+
 import {
   createWorld,
   emptyResult,
@@ -38,16 +40,16 @@ export type RoomFight = {
   tier: number;
 };
 
-export type InputLog = { round: number; actions: PlayerAction[] }[];
+export type InputLog = { tick: number; actions: PlayerAction[] }[];
 
 export type FightState = {
   world: World;
   run: FightRun;
   result: EncounterResult;
-  /** Rounds played so far. */
-  round: number;
+  /** Ticks played so far. */
+  tick: number;
   done: boolean;
-  /** The player's actions, by the round they applied to. */
+  /** The player's actions, by the tick they applied to. */
   inputs: InputLog;
   maxRounds: number;
 };
@@ -56,6 +58,8 @@ export type FightOutcome = {
   /** Won: every enemy fell. Lost: every hero fell. Timeout: the rounds ran out; the party falls back. */
   result: 'won' | 'lost' | 'timeout';
   rounds: number;
+  /** Ticks played (the clock's time, 10 per second). */
+  ticks: number;
   heroes: { heroId: string; hp: number; out: boolean; consumableCharges: number; potionLeft: boolean }[];
   carry: RunCarry;
   encounter: EncounterResult;
@@ -63,7 +67,9 @@ export type FightOutcome = {
 };
 
 export type FightView = {
-  round: number;
+  tick: number;
+  /** The fight's elapsed time, in seconds. */
+  seconds: number;
   done: boolean;
   focus: number | null;
   heroes: {
@@ -83,8 +89,12 @@ export type FightView = {
     consumableCharges: number;
     /** The Alchemist's second potion, still to use. */
     potionLeft: boolean;
+    /** The clock's action gauge, 0 to full; the actor acts when it fills. */
+    gauge: number;
+    /** The actor's action time in seconds at its current Speed. */
+    actionTime: number;
   }[];
-  enemies: { id: string; name: string; hp: number; maxHp: number; tags: Tag[]; isBoss: boolean; staggered: boolean }[];
+  enemies: { id: string; name: string; hp: number; maxHp: number; tags: Tag[]; isBoss: boolean; staggered: boolean; gauge: number; actionTime: number }[];
 };
 
 /** What a played special or consumable needs picked: an enemy, a fallen ally, or nothing. */
@@ -137,7 +147,7 @@ export function createFight(party: FightHero[], room: RoomFight, seed: string, c
     dungeon,
     { rules, briefing: { threats: room.threats, restriction: null, opportunity: null } },
   );
-  const world = createWorld(prepared, seed, carry);
+  const world = createWorld(prepared, seed, carry, { clock: true });
   world.heroes.forEach((hero, i) => {
     hero.row = party[i].row;
     hero.consumableCharges = hero.member.consumable ? party[i].consumableCharges : 0;
@@ -146,15 +156,15 @@ export function createFight(party: FightHero[], room: RoomFight, seed: string, c
   const result = emptyResult(room.isBoss ? 'boss' : 'fight', room.name, groupsOf(enemies));
   const run = world.startRoom(enemies, room.isBoss, result);
   const first = run.next([]);
-  return { world, run, result, round: 0, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
+  return { world, run, result, tick: 0, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
 }
 
-/** Plays one round, with the player's actions applied at its start. */
+/** Plays one tick, with the player's actions applied at its start. */
 export function step(state: FightState, actions: PlayerAction[] = []): { state: FightState; events: FightEvent[] } {
   if (state.done) return { state, events: state.world.events.splice(0) };
-  if (actions.length > 0) state.inputs.push({ round: state.round + 1, actions });
+  if (actions.length > 0) state.inputs.push({ tick: state.tick + 1, actions });
   const next = state.run.next(actions);
-  state.round++;
+  state.tick++;
   state.done = !!next.done;
   return { state, events: state.world.events.splice(0) };
 }
@@ -165,7 +175,8 @@ export function view(state: FightState): FightView {
   const enemies = live?.enemies ?? [];
   const focused = live?.focused() ?? null;
   return {
-    round: state.round,
+    tick: state.tick,
+    seconds: (state.tick * fightRules.tickMs) / 1000,
     done: state.done,
     // A fallen focus no longer counts: the party's hits move on to the next enemy standing.
     focus: focused && focused.hp > 0 ? enemies.indexOf(focused) : null,
@@ -183,6 +194,8 @@ export function view(state: FightState): FightView {
       consumable: hero.member.consumable?.id ?? null,
       consumableCharges: hero.consumableCharges,
       potionLeft: hero.potionLeft,
+      gauge: hero.gauge,
+      actionTime: actionTimeOf(hero.member.speed, 'hero'),
     })),
     enemies: enemies.map((enemy) => ({
       id: enemy.def.id,
@@ -192,6 +205,8 @@ export function view(state: FightState): FightView {
       tags: enemy.def.tags,
       isBoss: !!live?.isBoss || 'effect' in enemy.def,
       staggered: enemy.staggered,
+      gauge: enemy.gauge,
+      actionTime: actionTimeOf(enemy.def.speed, 'enemy'),
     })),
   };
 }
@@ -204,6 +219,7 @@ export function outcome(state: FightState): FightOutcome | null {
   return {
     result: state.result.cleared ? 'won' : standing ? 'timeout' : 'lost',
     rounds: state.result.rounds,
+    ticks: state.tick,
     heroes: heroes.map((h) => ({
       heroId: h.member.heroId,
       hp: Math.max(0, Math.round(h.hp)),
@@ -217,7 +233,7 @@ export function outcome(state: FightState): FightOutcome | null {
   };
 }
 
-/** The same fight again from its seed and input log, played up to `rounds` (to the end when left out). */
+/** The same fight again from its seed and input log, played up to `ticks` (to the end when left out). */
 export function replay(
   party: FightHero[],
   room: RoomFight,
@@ -225,11 +241,11 @@ export function replay(
   inputs: InputLog,
   carry?: RunCarry,
   rules: FightRules = fightRules,
-  rounds = Infinity,
+  ticks = Infinity,
 ): FightState {
   const state = createFight(party, room, seed, carry, rules);
-  while (!state.done && state.round < rounds) {
-    step(state, inputs.find((input) => input.round === state.round + 1)?.actions ?? []);
+  while (!state.done && state.tick < ticks) {
+    step(state, inputs.find((input) => input.tick === state.tick + 1)?.actions ?? []);
   }
   state.world.events.length = 0;
   return state;

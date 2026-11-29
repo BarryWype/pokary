@@ -131,16 +131,16 @@ describe('the screens', () => {
     expect(last.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })).toHaveLength(0);
   });
 
-  it('plays a fight round by round, saving its rounds, to its end on the run', () => {
+  it('plays a fight tick by tick, saving its ticks, to its end on the run', () => {
     act(() => {
       useGameStore.setState({ profile, run: inFight() });
     });
     const tree = render(<Fight />);
-    expect(textOf(tree)).toContain('round 0');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
+    expect(textOf(tree)).toContain('0:00');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 20));
     const pending = useGameStore.getState().run!.pending;
-    expect(pending).toMatchObject({ kind: 'fight', round: 2 });
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * (fightRules.maxRounds + 2)));
+    expect(pending).toMatchObject({ kind: 'fight', tick: 20 });
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * (fightRules.maxSeconds * 10 + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
   });
 
@@ -151,19 +151,19 @@ describe('the screens', () => {
     const tree = render(<Fight />);
     const clock = (label: string) => tree.root.findAllByProps({ accessibilityLabel: label })[0];
     act(() => clock('Pause').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
-    expect(textOf(tree)).toContain('round 0');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 30));
+    expect(textOf(tree)).toContain('0:00');
     act(() => clock('Double speed').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 1');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:01');
     act(() => clock('Play').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 1');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 2');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:01');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:02');
   });
 
-  it('shows a tapped focus and a lane swap at once, before the round plays them', () => {
+  it('shows a tapped focus and a lane swap at once, before the next tick plays them', () => {
     act(() => {
       useGameStore.setState({ profile, run: inFight() });
     });
@@ -215,24 +215,24 @@ describe('the screens', () => {
     });
     const tree = render(<Fight />);
     expect(textOf(tree)).toContain('Nothing acts on its own');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
-    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', round: 0 });
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 20));
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 0 });
     const gotIt = tree.root.findAllByProps({ title: 'Got it' })[0];
     act(() => gotIt.props.onPress());
     expect(useGameStore.getState().profile!.seenTutorial).toBe(true);
     expect(textOf(tree)).not.toContain('Nothing acts on its own');
   });
 
-  it('comes back to a lost fight paused at the round it reached', () => {
+  it('comes back to a lost fight paused at the tick it reached', () => {
     const run = inFight();
     act(() => {
-      useGameStore.setState({ profile, run: { ...run, pending: { ...run.pending!, kind: 'fight', inputs: [], round: 3 } as typeof run.pending } });
+      useGameStore.setState({ profile, run: { ...run, pending: { ...run.pending!, kind: 'fight', inputs: [], tick: 30 } as typeof run.pending } });
     });
     const tree = render(<Fight />);
-    expect(textOf(tree)).toContain('round 3');
+    expect(textOf(tree)).toContain('0:03');
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Play' }).length).toBeGreaterThan(0);
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
-    expect(textOf(tree)).toContain('round 3');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 30));
+    expect(textOf(tree)).toContain('0:03');
   });
 
   it('shows a hero’s sheet — stats, passive and active, equipment — and equips a stash piece', () => {

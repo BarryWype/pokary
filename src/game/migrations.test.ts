@@ -1,4 +1,4 @@
-import { SAVE_VERSION, migrateSave, migrateV1toV2, type Save } from './migrations';
+import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, type Save } from './migrations';
 import type { Profile } from './profile';
 
 /** A version 1 profile, as the app wrote it before lockpicks, the tutorial flag and the auto removal. */
@@ -30,6 +30,16 @@ describe('the save migrations', () => {
       { heroId: 'h2', row: 'back' },
     ]);
     expect('auto' in migrated.profile!.squad[0]).toBe(false);
+  });
+
+  it('v2 → v3 restarts a pending clock fight from tick 0, keeping the seed', () => {
+    const run = { status: 'exploring', pending: { kind: 'fight', roomId: 'r1', from: 'r0', inputs: [{ round: 7, actions: [] }], round: 7 } };
+    const migrated = migrateV2toV3({ offer: null, profile: null, run } as never);
+    expect(migrated.run!.pending).toEqual({ kind: 'fight', roomId: 'r1', from: 'r0', inputs: [], tick: 0 });
+    // A loot room or no run passes through untouched.
+    const loot = { status: 'exploring', pending: { kind: 'loot', roomId: 'r1', finds: [] } };
+    expect(migrateV2toV3({ offer: null, profile: null, run: loot } as never).run!.pending).toEqual(loot.pending);
+    expect(migrateSave({ offer: null, profile: null, run } as never, 2).run!.pending).toMatchObject({ tick: 0, inputs: [] });
   });
 
   it('migrateSave applies the steps from the save’s version and passes the current one through', () => {

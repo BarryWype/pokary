@@ -24,7 +24,7 @@ type GameState = {
   updateRun: (change: (run: RunState, profile: guild.Profile) => RunState) => void;
   enterRoom: (id: string) => void;
   openDoor: (door: Door, how: 'cunning' | 'lockpick') => void;
-  recordFight: (inputs: InputLog, round: number) => void;
+  recordFight: (inputs: InputLog, tick: number) => void;
   finishFight: (outcome: FightOutcome) => void;
   /** Banks the finished run at the guild. */
   bankRun: () => void;
@@ -72,7 +72,7 @@ export const useGameStore = create<GameState>()(
             profile: how === 'lockpick' ? { ...profile, lockpicks: profile.lockpicks - 1 } : profile,
           });
         },
-        recordFight: (inputs, round) => withRun((run) => runRules.recordInputs(run, inputs, round)),
+        recordFight: (inputs, tick) => withRun((run) => runRules.recordInputs(run, inputs, tick)),
         finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
         bankRun: () => {
           const { run, profile } = get();

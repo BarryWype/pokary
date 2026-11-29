@@ -37,16 +37,17 @@ describe('the formation', () => {
     expect(formationSwap(lanes(), 'a', 'front')).toEqual([]);
   });
 
-  it('puts a living hero in front of a downed one for free: only the living mover loses a turn', () => {
+  it('puts a living hero in front of a downed one for free: only the living mover’s gauge resets', () => {
     const party = [hero('a', 'front'), hero('b', 'back'), hero('c', 'back')];
     party[0] = { ...party[0], member: { ...party[0].member, hp: 0 } };
     const state = createFight(party, room, 'downed');
     expect(view(state).heroes[0].out).toBe(true);
+    for (let i = 0; i < 20; i++) step(state); // let the gauges fill a while
     const { events } = step(state, formationSwap(view(state).heroes, 'b', 'front'));
     expect(view(state).heroes.map((h) => h.row)).toEqual(['back', 'front', 'back']);
-    const hitters = new Set(events.flatMap((e) => (e.kind === 'hit' && e.hero !== null ? [e.hero] : [])));
-    expect(hitters.has(1)).toBe(false);
-    expect(hitters.has(2)).toBe(true);
+    expect(events.filter((e) => e.kind === 'hit')).toEqual([]);
+    // The mover's gauge went back to (almost) 0; the bystander kept theirs.
+    expect(view(state).heroes[1].gauge).toBeLessThan(view(state).heroes[2].gauge);
   });
 
   it('shows the planned rows and focus before the round plays them', () => {
@@ -62,7 +63,7 @@ describe('the formation', () => {
     expect(back).toEqual([{ kind: 'focus', enemy: 1 }]);
   });
 
-  it('costs every hero who moved their next attack, and replays the same', () => {
+  it('resets every mover’s gauge, and replays the same', () => {
     const party = () => [hero('a', 'front'), hero('b', 'back'), hero('c', 'back')];
     const state = createFight(party(), room, 'swap');
     const orders = formationSwap(view(state).heroes, 'b', 'front');
@@ -72,7 +73,7 @@ describe('the formation', () => {
     expect(hitters.has(0)).toBe(false);
     expect(hitters.has(1)).toBe(false);
     step(state);
-    const again = replay(party(), room, 'swap', state.inputs, undefined, undefined, state.round);
+    const again = replay(party(), room, 'swap', state.inputs, undefined, undefined, state.tick);
     expect(view(again)).toEqual(view(state));
   });
 });

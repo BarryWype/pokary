@@ -2,7 +2,8 @@ import { affixById, type AffixEffect } from '@/content/affixes';
 import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
 import { mobById, TIER_SCALE } from '@/content/enemies';
-import { formationRules } from '@/content/fight';
+import { fightRules, formationRules } from '@/content/fight';
+import { fillPerTick } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
 import { restrictionRules } from '@/content/threats';
@@ -302,6 +303,8 @@ export type HeroState = {
   row: Row;
   /** Loses their next attack (a row swap). */
   skipNext: boolean;
+  /** The clock's action gauge, 0 to full (clock mode only; doc/design/per-character-clocks.md). */
+  gauge: number;
   /** The hero's keywords after the restriction, whatever their source. */
   keywords: Set<Keyword>;
   /** The hero's strong keywords the restriction left standing (see gearKeywordsOf). */
@@ -310,7 +313,7 @@ export type HeroState = {
   weakened: number;
 };
 /** `armour` is the share of the enemy's armour still standing (a shred lowers it for the fight). */
-export type EnemyState = { def: MobDef | BossDef; hp: number; maxHp: number; staggered: boolean; armour: number };
+export type EnemyState = { def: MobDef | BossDef; hp: number; maxHp: number; staggered: boolean; armour: number; /** The clock's action gauge (clock mode only). */ gauge: number };
 
 /** A party member as `heroAnswers` sees them: their family tags. */
 export function answersMemberOf(member: PartyMember): AnswersMember {
@@ -446,6 +449,7 @@ export function prepareSimulation(
       potionLeft: !!member.potion,
       row: 'front',
       skipNext: false,
+      gauge: 0,
       keywords,
       strong: new Set(member.gearKeywords.filter((k) => k.strong && keywords.has(k.keyword)).map((k) => k.keyword)),
       weakened,
@@ -524,7 +528,9 @@ const drain = (run: FightRun) => {
  * seed's first draw is the fortune; `playRun` then draws PQ's encounters and
  * fights them round by round, to the boss or the party's knock-out.
  */
-export function createWorld(prepared: PreparedSimulation, seed: string, carry?: RunCarry) {
+export function createWorld(prepared: PreparedSimulation, seed: string, carry?: RunCarry, options?: { clock?: boolean }) {
+  /** Clock mode (room fights only): ticks and per-actor gauges instead of shared rounds. `simulateRun` never sets it. */
+  const clockMode = !!options?.clock;
   const {
     rules,
     dungeon,
@@ -779,7 +785,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const enemies: EnemyState[] = enemyDefs.map((def) => {
       const maxHp = def.hp;
       // The dead walk here: undead are harder to put down.
-      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1 };
+      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0 };
     });
     const isElite = (enemy: EnemyState) => isBoss || 'effect' in enemy.def || enemy.def.id.includes(':elite');
     /** Enemies whose fall the events already showed. */
@@ -1451,7 +1457,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           if (second) return;
           const living = enemies.filter((e) => e.hp > 0);
           const gap = living.length > 0 ? (roundSpeed.get(hero) ?? hero.member.speed) - Math.max(...living.map((e) => e.def.speed)) : 0;
-          if (gap > 0 && rng.chance(Math.min(rules.speed.secondAttackPerPoint * gap, rules.speed.max))) heroAttack(true);
+          // Clock mode has no second-attack chance: more Speed already means more actions.
+          if (!clockMode && gap > 0 && rng.chance(Math.min(rules.speed.secondAttackPerPoint * gap, rules.speed.max))) heroAttack(true);
         };
         heroAttack();
         if (hooks.afterAttack.length > 0 && !hero.out) {
@@ -1484,13 +1491,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       hurt(protector, moved, result);
       return amount - moved;
     };
-    const enemiesAttack = (round: number) => {
-      if (surprised && round === 1) {
-        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
-        tally?.credit('family', surprised.effect, null, 'turns', living().length);
-        return;
-      }
-      for (const enemy of enemies.filter((e) => e.hp > 0)) {
+    /** One enemy's attack: on its own gauge in clock mode, in the round's enemy phase otherwise. */
+    const enemyAttack = (enemy: EnemyState, round: number) => {
         // A staggered enemy loses this attack.
         if (enemy.staggered) {
           enemy.staggered = false;
@@ -1499,7 +1501,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             tally!.credit('family', by, null, 'turns', 1);
             staggeredBy!.delete(enemy);
           }
-          continue;
+          return;
         }
         const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
         const enraged = boss?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2;
@@ -1702,7 +1704,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             if (--counter.hits <= 0) ctx.counters.delete(hero.member.heroId);
           }
         }
+    };
+    const enemiesAttack = (round: number) => {
+      if (surprised && round === 1) {
+        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
+        tally?.credit('family', surprised.effect, null, 'turns', living().length);
+        return;
       }
+      for (const enemy of enemies.filter((e) => e.hp > 0)) enemyAttack(enemy, round);
       // The attack phase counts a taunt's, a distraction's and a Vanish's rounds down.
       if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
       if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
@@ -1794,7 +1803,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         if (action.kind === 'row') {
           if (hero.row === action.row) continue;
           hero.row = action.row;
-          hero.skipNext = !hero.out;
+          // Clock mode: a row swap resets the mover's gauge; a downed hero moves free.
+          if (clockMode) {
+            if (!hero.out) hero.gauge = 0;
+          } else {
+            hero.skipNext = !hero.out;
+          }
           events.push({ kind: 'row', hero: heroIndex(hero), row: action.row });
         } else {
           acting = true;
@@ -1846,6 +1860,87 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       /** A family's own summon fights wholly for it. */
       const ownShare = (): { shares?: Share[] } => (tally && hookOwner ? { shares: [{ kind: 'family', id: hookOwner, heroId: null, frac: 1 }] } : {});
       runHooks('fightReady', ready);
+    }
+    /**
+     * Clock mode: the fight advances one tick at a time. Every standing actor
+     * fills its own gauge by its Speed's action time and acts when full; the
+     * overflow is kept and breaks ties (then heroes before enemies, then index).
+     */
+    const clockFight = function* (): FightRun {
+      const tickMs = fightRules.tickMs;
+      const maxTicks = (fightRules.maxSeconds * 1000) / tickMs;
+      const roundTicks = Math.round(fightRules.roundMs / tickMs);
+      try {
+        for (let tick = 1; tick <= maxTicks; tick++) {
+          announceDowns();
+          applyActions(yield);
+          result.rounds = Math.ceil((tick * tickMs) / fightRules.roundMs);
+          currentRound = result.rounds;
+          // Lasting effects land every round (4 s), as in round mode.
+          if (tick % roundTicks === 0) {
+            for (const dot of ctx.dots) {
+              if (dot.enemy.hp <= 0) continue;
+              hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares);
+              dot.rounds--;
+            }
+            ctx.dots = ctx.dots.filter((dot) => dot.rounds > 0 && dot.enemy.hp > 0);
+            if (ctx.hot) {
+              alive().forEach((h) => {
+                const healed = heal(h, ctx.hot!.pct, result);
+                tally?.healBy(ctx.hot!.heroId, healed);
+              });
+              ctx.hot.rounds--;
+              if (ctx.hot.rounds <= 0) ctx.hot = null;
+            }
+            if (ctx.party && --ctx.party.rounds < 0) ctx.party = null;
+          }
+          for (const hero of alive()) hero.gauge = Math.min(2, hero.gauge + fillPerTick(hero.member.speed, 'hero'));
+          for (const enemy of enemies) if (enemy.hp > 0) enemy.gauge = Math.min(2, enemy.gauge + fillPerTick(enemy.def.speed, 'enemy'));
+          const full = [
+            ...alive().map((h) => ({ side: 'hero' as const, actor: h as HeroState | EnemyState, i: heroes.indexOf(h), over: h.gauge - 1 })),
+            ...enemies.filter((e) => e.hp > 0).map((e) => ({ side: 'enemy' as const, actor: e as HeroState | EnemyState, i: enemies.indexOf(e), over: e.gauge - 1 })),
+          ]
+            .filter((a) => a.over >= 0)
+            .sort((a, b) => b.over - a.over || (a.side === b.side ? a.i - b.i : a.side === 'hero' ? -1 : 1));
+          for (const actor of full) {
+            if (actor.side === 'hero') {
+              const hero = actor.actor as HeroState;
+              if (hero.out || hero.gauge < 1) continue;
+              hero.gauge -= 1;
+              heroesAttack([hero]);
+              // Summons and raised allies strike on their owner's action.
+              for (const ally of [...raisedAllies, ...ctx.summons]) {
+                if (ally.heroId !== hero.member.heroId) continue;
+                const target = enemies.find((e) => e.hp > 0);
+                if (!target) break;
+                if ('tag' in ally) hitEnemy(target, ally.heroId, ally.def.damage * ally.damage, ally.shares, false);
+                else hitEnemy(target, ally.heroId, ally.damage, ally.shares, false);
+              }
+              ctx.summons = ctx.summons
+                .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
+                .filter((summon) => summon.rounds === null || summon.rounds > 0);
+            } else {
+              const enemy = actor.actor as EnemyState;
+              if (enemy.hp <= 0 || enemy.gauge < 1) continue;
+              enemy.gauge -= 1;
+              enemyAttack(enemy, currentRound);
+            }
+            if (enemies.every((e) => e.hp <= 0)) {
+              result.cleared = true;
+              return;
+            }
+            if (alive().length === 0) return;
+          }
+        }
+      } finally {
+        announceDowns();
+        fightShields = null;
+      }
+    };
+
+    if (clockMode) {
+      yield* clockFight();
+      return;
     }
     try {
       for (let round = 1; round <= maxRounds; round++) {

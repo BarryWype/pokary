@@ -67,11 +67,11 @@ Object.assign(mobById, { [RAT.id]: RAT, [BONES.id]: BONES, [BOGLING.id]: BOGLING
 const asFighter = (m: PartyMember): FightHero => ({ member: m, row: 'front', consumableCharges: m.consumable ? 1 : 0, potionLeft: !!m.potion });
 const roomOf = (enemies: (MobDef | BossDef)[], isBoss = false): RoomFight => ({ name: 'test room', enemies, isBoss, threats: [], tier: 1 });
 
-/** Plays a fight to its end; `actions` are the player actions by the round they apply to. */
+/** Plays a fight to its end; `actions` are the player actions by the tick they apply to. */
 function playOut(party: PartyMember[], room: RoomFight, seed: string, actions: Record<number, PlayerAction[]> = {}) {
   const state = createFight(party.map(asFighter), room, seed, undefined, rules);
   const events: FightEvent[][] = [];
-  while (!state.done) events.push(step(state, actions[state.round + 1] ?? []).events);
+  while (!state.done) events.push(step(state, actions[state.tick + 1] ?? []).events);
   return { state, events };
 }
 
@@ -126,8 +126,7 @@ describe('specials, played by the player', () => {
     const result = playOut([hero('cleave', { power: 12 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }], 2: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { power: 12 })], room, 's');
     // 45% of a hit of 12 on every rat up front: each takes one blow fewer to fell.
-    expect(outcome(result.state)!.encounter.rounds).toBe(6);
-    expect(outcome(plain.state)!.encounter.rounds).toBe(9);
+    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'cleave', count: 3 });
     // The second play found no use left.
     expect(specialEvent(result.events, 'cleave')).toHaveLength(1);
@@ -138,10 +137,8 @@ describe('specials, played by the player', () => {
     const caster = hero('elementalBlast', { damageStat: 'magic', magic: 13, weaponElement: 'fire' });
     const result = playOut([caster], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { damageStat: 'magic', magic: 13, weaponElement: 'fire' })], room, 's');
-    // Fire beats the boglings' grass: a hit is 13 at the wheel's 1.5, and the blast lands 45% of one on each.
-    const hit = 13 * 1.5;
-    expect(outcome(result.state)!.encounter.rounds).toBe(3 * Math.ceil((BOGLING.hp - 0.45 * hit) / hit));
-    expect(outcome(plain.state)!.encounter.rounds).toBe(3 * Math.ceil(BOGLING.hp / hit));
+    // Fire beats the boglings' grass, and the blast lands 45% of a hit on each: the fight ends sooner.
+    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'elementalBlast', count: 3 });
   });
 
@@ -159,9 +156,8 @@ describe('specials, played by the player', () => {
     const room = roomOf([RAT]);
     const result = playOut([hero('flurry')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a')], room, 's');
-    // Three full hits fell the 29 HP rat in round 1, before the turn's own attack.
-    expect(outcome(result.state)!.encounter.rounds).toBe(1);
-    expect(outcome(plain.state)!.encounter.rounds).toBe(3);
+    // Three full hits fell the 29 HP rat before the hero's own first attack.
+    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
     expect(outcome(result.state)!.encounter.dealt.a).toBe(30);
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'flurry', count: 3 });
   });
@@ -170,9 +166,8 @@ describe('specials, played by the player', () => {
     const room = roomOf([{ ...RAT, id: 'boss', hp: 69, damage: 0, speed: 7 } as BossDef], true);
     const result = playOut([hero('poison')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a')], room, 's');
-    // 60% of a hit at the start of each of the next three rounds saves a round.
-    expect(outcome(result.state)!.encounter.rounds).toBe(6);
-    expect(outcome(plain.state)!.encounter.rounds).toBe(7);
+    // 60% of a hit every 4 s over three rounds shortens the fight.
+    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
     expect(fired(result.state, 'poison')).toBe(true);
   });
 
@@ -180,8 +175,7 @@ describe('specials, played by the player', () => {
     const room = roomOf([BONES]);
     const result = playOut([hero('smite', { speed: BONES.speed })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { speed: BONES.speed })], room, 's');
-    expect(outcome(result.state)!.encounter.rounds).toBe(1);
-    expect(outcome(plain.state)!.encounter.rounds).toBe(3);
+    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
     expect(fired(result.state, 'smite')).toBe(true);
   });
 
