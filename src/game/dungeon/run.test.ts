@@ -15,6 +15,7 @@ import {
   lockedDoor,
   openDoor,
   openings,
+  reorderParty,
   resolveFight,
   roomFight,
   roomThreats,
@@ -50,6 +51,24 @@ describe('starting a run', () => {
     expect(run.torches).toBe(runRules.torches);
     expect(run.heroes.map((h) => h.hp)).toEqual(runParty(run, roster).map((m) => m.maxHp));
     expect(run.heroes.map((h) => h.consumableCharges)).toEqual([2, 2, 2].map(() => fightRules.consumableCharges.potion));
+  });
+});
+
+describe('reordering the party strip', () => {
+  it('moves a card one place sideways and makes the rightmost card the frontline', () => {
+    const run = fresh(); // warrior front, cleric and thief back; the strip shows back row first: [cleric, thief, warrior]
+    const [w, c, t] = run.heroes.map((h) => h.heroId);
+    // Drag the front card (rightmost) one place left: it lands between the two back cards.
+    const moved = reorderParty(run.heroes, w, -1);
+    expect(moved.map((h) => h.heroId)).toEqual([c, w, t]);
+    expect(moved.map((h) => h.row)).toEqual(['back', 'back', 'front']);
+    // Drag the leftmost card one place right.
+    const moved2 = reorderParty(run.heroes, c, 1);
+    expect(moved2.map((h) => h.heroId)).toEqual([t, c, w]);
+    expect(moved2.map((h) => h.row)).toEqual(['back', 'back', 'front']);
+    // Unknown hero or a move past the end leaves the party unchanged.
+    expect(reorderParty(run.heroes, 'nope', 1)).toBe(run.heroes);
+    expect(reorderParty(run.heroes, w, 1)).toBe(run.heroes);
   });
 });
 

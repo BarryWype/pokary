@@ -152,6 +152,20 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
 
 const withHeroes = (run: RunState, update: (hero: RunHero, i: number) => RunHero): RunState => ({ ...run, heroes: run.heroes.map(update) });
 
+/**
+ * Drag a party card one place sideways in the map's strip (front row last, so
+ * the rightmost card is the frontline); rows are assigned by position after the move.
+ */
+export function reorderParty(heroes: RunHero[], heroId: string, dir: 1 | -1): RunHero[] {
+  const order = [...heroes].sort((a, b) => (a.row === 'front' ? 1 : 0) - (b.row === 'front' ? 1 : 0));
+  const from = order.findIndex((h) => h.heroId === heroId);
+  const to = Math.min(order.length - 1, Math.max(0, from + dir));
+  if (from < 0 || to === from) return heroes;
+  const [moved] = order.splice(from, 1);
+  order.splice(to, 0, moved);
+  return order.map((h, i) => ({ ...h, row: (i === order.length - 1 ? 'front' : 'back') as RunHero['row'] }));
+}
+
 /** A trap's wounds on every standing hero, unless the squad's Cunning answers it; a trap never knocks anyone out. */
 function sprung(run: RunState, roster: Roster, room: Room): RunState {
   const members = runParty(run, roster);

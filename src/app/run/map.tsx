@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Image, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -14,7 +14,8 @@ import { locationById, runRules } from '@/content/locations';
 import { exploredRoomIcon, roomLooks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import * as rules from '@/game/dungeon/run';
-import type { RunState } from '@/game/dungeon/types';
+import type { RunHero, RunState } from '@/game/dungeon/types';
+import type { PartyMember } from '@/game/expeditions/simulate';
 import type { Profile } from '@/game/profile';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
@@ -54,6 +55,37 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
   );
 }
 
+/** One hero card in the party strip: class icon with the health bar below; tap for the sheet, drag sideways to reorder. */
+function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: PartyMember; runHero: RunHero; cellWidth: number; onPick: () => void; onMove: (dir: 1 | -1) => void }) {
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderRelease: (_, g) => {
+          if (g.dx > cellWidth / 2) onMove(1);
+          else if (g.dx < -cellWidth / 2) onMove(-1);
+        },
+      }),
+    [cellWidth, onMove],
+  );
+  const heroClass = heroClasses[member.classId];
+  return (
+    <Pressable
+      {...responder.panHandlers}
+      accessibilityRole="button"
+      accessibilityLabel={`Sheet: ${member.name}`}
+      onPress={onPick}
+      style={[styles.partyCell, { width: cellWidth }]}
+    >
+      <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={36} />
+      <HpBar hp={runHero.out ? 0 : runHero.hp} maxHp={member.maxHp} />
+      <Text style={styles.partyName} numberOfLines={1}>
+        {`${member.name} · ${runHero.row}`}
+      </Text>
+    </Pressable>
+  );
+}
+
 export default function RunMap() {
   const router = useRouter();
   const run = useRunRoute('map');
@@ -66,8 +98,11 @@ export default function RunMap() {
   const known = rules.knowledge(run);
   const cell = Math.floor((width - 32) / run.map.width);
   const members = rules.runParty(run, profile.roster);
-  const swapRow = (heroId: string) =>
-    updateRun((r) => ({ ...r, heroes: r.heroes.map((h) => (h.heroId === heroId ? { ...h, row: h.row === 'front' ? 'back' : 'front' } : h)) }));
+  // The party strip: back row on the left, the frontline on the right; each card takes ~30% of the screen width.
+  const party = run.heroes.map((h, i) => ({ h, m: members[i] })).sort((a, b) => (a.h.row === 'front' ? 1 : 0) - (b.h.row === 'front' ? 1 : 0));
+  const cellWidth = Math.floor(width * 0.3);
+  /** Drag a card one place sideways; the rightmost card becomes the frontline. */
+  const reorder = (heroId: string, dir: 1 | -1) => updateRun((r) => ({ ...r, heroes: rules.reorderParty(r.heroes, heroId, dir) }));
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 8 }]}>
       <View style={styles.bar}>
@@ -135,23 +170,18 @@ export default function RunMap() {
         <Text style={styles.hint}>Only the rooms you have walked through are lit. Tap an unexplored room to see the way in. Cleared rooms are free to walk back through.</Text>
       )}
       <Panel color={ui.surface}>
-        {run.heroes.map((h, i) => (
-          <View key={h.heroId} style={styles.hero}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Sheet: ${members[i].name}`}
-              onPress={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
-              style={styles.heroSheet}
-            >
-              <GameIcon emoji={heroClasses[members[i].classId].emoji} icon={heroClasses[members[i].classId].icon} size={26} />
-              <View style={styles.heroLines}>
-                <Text style={styles.heroName}>{`${members[i].name} · ${h.row} row`}</Text>
-                <HpBar hp={h.out ? 0 : h.hp} maxHp={members[i].maxHp} />
-              </View>
-            </Pressable>
-            <Button small title={h.row === 'front' ? 'To back' : 'To front'} onPress={() => swapRow(h.heroId)} />
-          </View>
-        ))}
+        <View style={styles.party}>
+          {party.map(({ h, m }) => (
+            <PartyCell
+              key={h.heroId}
+              member={m}
+              runHero={h}
+              cellWidth={cellWidth}
+              onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
+              onMove={(dir) => reorder(h.heroId, dir)}
+            />
+          ))}
+        </View>
       </Panel>
       <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
       <Text style={styles.hint}>
@@ -178,10 +208,9 @@ const styles = StyleSheet.create({
   locked: { backgroundColor: ui.danger },
   sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroSheet: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroLines: { flex: 1, gap: 2 },
-  heroName: { color: ui.text, fontSize: 16 },
+  party: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  partyCell: { alignItems: 'center', gap: 4, paddingVertical: 4 },
+  partyName: { color: ui.text, fontSize: 12, textAlign: 'center' },
   hint: { color: ui.textMuted, fontSize: 14 },
   muted: { color: ui.textMuted },
 });
