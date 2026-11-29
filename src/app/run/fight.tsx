@@ -168,7 +168,15 @@ function HeroToken({
           </Text>
           <HpBar hp={hero.hp} maxHp={hero.maxHp} height={6} />
           <View style={styles.gauge}>
-            <View style={[styles.gaugeFill, { width: `${Math.min(100, Math.max(0, hero.gauge)) * 100}%` }]} />
+            <View
+              style={[
+                styles.gaugeFill,
+                { width: `${Math.min(100, Math.max(0, hero.gauge)) * 100}%` },
+                hero.hasted && { backgroundColor: ui.goodText },
+                hero.slowed && { backgroundColor: ui.keyword },
+                hero.frozen && { backgroundColor: ui.textMuted },
+              ]}
+            />
           </View>
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
@@ -456,7 +464,15 @@ export default function Fight() {
                     </Text>
                     <HpBar hp={enemy.hp} maxHp={enemy.maxHp} height={5} />
                     <View style={styles.gauge}>
-                      <View style={[styles.gaugeFill, { width: `${Math.min(100, Math.max(0, enemy.gauge)) * 100}%` }]} />
+                      <View
+                        style={[
+                          styles.gaugeFill,
+                          { width: `${Math.min(100, Math.max(0, enemy.gauge)) * 100}%` },
+                          enemy.hasted && { backgroundColor: ui.goodText },
+                          enemy.slowed && { backgroundColor: ui.keyword },
+                          enemy.frozen && { backgroundColor: ui.textMuted },
+                        ]}
+                      />
                     </View>
                   </View>
                   {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}

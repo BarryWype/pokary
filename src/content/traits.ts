@@ -5,6 +5,27 @@ import type { TraitDef } from '@/game/types';
 // many heroes in the party have it, and different traits combine.
 export const traits: TraitDef[] = [
   {
+    id: 'swift',
+    name: 'Swift',
+    description: '+2 Speed.',
+    positive: true,
+    effects: [{ kind: 'statAdd', stat: 'speed', add: 2 }],
+  },
+  {
+    id: 'fleetFooted',
+    name: 'Fleet-footed',
+    description: 'Acts 15% faster while in the back row.',
+    positive: true,
+    effects: [{ kind: 'backRowHaste', multiplier: 1.15 }],
+  },
+  {
+    id: 'patient',
+    name: 'Patient',
+    description: '−1 Speed; the hit out of a full gauge is 25% stronger.',
+    positive: true,
+    effects: [{ kind: 'patient', speedAdd: -1, damageMultiplier: 1.25 }],
+  },
+  {
     id: 'resilient',
     name: 'Resilient',
     description: '+15% max HP.',

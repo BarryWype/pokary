@@ -3,7 +3,7 @@ import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
 import { clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
-import { fillPerTick } from '../fight/speed';
+import { clockFillPerTick, emptyFx, fillPerTick, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
 import { restrictionRules } from '@/content/threats';
@@ -307,6 +307,8 @@ export type HeroState = {
   skipNext: boolean;
   /** The clock's action gauge, 0 to full (clock mode only; doc/design/per-character-clocks.md). */
   gauge: number;
+  /** Timed gauge effects: haste, slow, freeze (clock mode only). */
+  fx: ClockFx;
   /** The hero's keywords after the restriction, whatever their source. */
   keywords: Set<Keyword>;
   /** The hero's strong keywords the restriction left standing (see gearKeywordsOf). */
@@ -332,6 +334,8 @@ export type EnemyState = {
   windUp: number | null;
   /** The wind-up attack's name, for the ticker (clock mode only). */
   windUpName: string | null;
+  /** Timed gauge effects: haste, slow, freeze (clock mode only). */
+  fx: ClockFx;
 };
 
 /** A party member as `heroAnswers` sees them: their family tags. */
@@ -469,6 +473,7 @@ export function prepareSimulation(
       row: 'front',
       skipNext: false,
       gauge: 0,
+      fx: emptyFx(),
       keywords,
       strong: new Set(member.gearKeywords.filter((k) => k.strong && keywords.has(k.keyword)).map((k) => k.keyword)),
       weakened,
@@ -574,6 +579,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     hookOwners,
     penaltyThreat,
   } = prepared;
+  /** A water dungeon is underwater: on the clock the party's gauges fill slower all fight (doc section 2). */
+  const underwater =
+    (activeBriefing.threats.find((t) => t.id === 'element' && t.element)?.element ?? dungeon.boss.element ?? undefined) === 'water';
   const rng = createRng(seed);
   // Specials draw from their own stream, so a special changes only what it does, not every later roll.
   const specialRng = createRng(`${seed}|specials`);
@@ -804,7 +812,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const enemies: EnemyState[] = enemyDefs.map((def) => {
       const maxHp = def.hp;
       // The dead walk here: undead are harder to put down.
-      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null };
+      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null, fx: emptyFx() };
     });
     const isElite = (enemy: EnemyState) => isBoss || 'effect' in enemy.def || enemy.def.id.includes(':elite');
     /** Enemies whose fall the events already showed. */
@@ -1237,6 +1245,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
                 foe.windUp = null;
                 foe.windUpName = null;
                 restartGauge(foe);
+                // Deep freeze is a frost special: the foes' gauges also pause.
+                if (def.id === 'deepFreeze') foe.fx = withFreeze(foe.fx, currentTick + fightRules.clock.freezeSeconds * 10);
               } else foe.staggered = true;
             });
           else break;
@@ -1298,6 +1308,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
         case 'partyDamage':
           ctx.party = { multiplier: def.effect.multiplier, rounds: def.effect.rounds };
+          // On the clock a rally also rouses: every ally's gauge leaps.
+          if (clockMode) for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + fightRules.clock.rousePct);
           log();
           break;
         case 'removeEnemy': {
@@ -1329,6 +1341,38 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           extraLootRolls += def.effect.rolls;
           log();
           break;
+        // Clock-mode gauge effects (doc section 2). In round mode they have no clock to act on.
+        case 'actNow':
+          if (clockMode) hero.gauge = 2;
+          log();
+          break;
+        case 'haste':
+          if (clockMode) hero.fx = withHaste(hero.fx, def.effect.mult, currentTick + def.effect.seconds * 10);
+          log();
+          break;
+        case 'rouse':
+          if (clockMode) for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + def.effect.pct);
+          log();
+          break;
+        case 'knockback':
+        case 'freeze': {
+          const e = def.effect;
+          const foes = (
+            e.target === 'strongest'
+              ? [living().length > 0 ? strongest(living()) : undefined]
+              : e.target === 'one'
+                ? [opts.target ?? firstFoe()]
+                : e.target === 'boss'
+                  ? [bossOf()]
+                  : living()
+          ).filter((foe): foe is EnemyState => !!foe && foe.hp > 0);
+          if (foes.length === 0) return false;
+          if (!clockMode || !specialRng.chance(sure(e.chance))) break;
+          if (e.kind === 'knockback') for (const foe of foes) foe.gauge = Math.max(0, foe.gauge - e.pct);
+          else for (const foe of foes) foe.fx = withFreeze(foe.fx, currentTick + e.seconds * 10);
+          log(e.target === 'all' ? { count: foes.length } : {});
+          break;
+        }
       }
       if (!ownUseLeft(hero, def)) {
         const left = bonusUses.get(id)! - 1;
@@ -1376,6 +1420,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             hitEnemy(foe, id, damage, foe !== target && volley ? volley : shares);
           }
           attacked.add(id);
+          if (clockMode) {
+            // A water hit may chill the target: its gauge fills slower for a while.
+            if (hero.member.weaponElement === 'water' && target.hp > 0 && rng.chance(fightRules.clock.chillChance))
+              target.fx = withSlow(target.fx, fightRules.clock.slow.mult, currentTick + fightRules.clock.slow.seconds * 10);
+            // A strong Inspire rouses the party: every ally's gauge leaps.
+            if (has(hero, 'inspire', tags) && isStrong(hero, 'inspire', tags))
+              for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + fightRules.clock.rousePct);
+          }
           if (hooks.onHit.length > 0 || hooks.onKill.length > 0) {
             const hit = {
               ...family,
@@ -1679,6 +1731,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           }
           // A taunting hero braces for the hits they draw.
           if (ctx.taunt?.heroId === hero.member.heroId) taken *= ctx.taunt.damageTaken;
+          // A water hit may chill the hero: their gauge fills slower for a while.
+          if (clockMode && element === 'water' && rng.chance(fightRules.clock.chillChance))
+            hero.fx = withSlow(hero.fx, fightRules.clock.slow.mult, currentTick + fightRules.clock.slow.seconds * 10);
           // A Mana shield or Ward swallows the whole hit.
           const absorbed = ctx.absorbs.get(hero.member.heroId);
           if (absorbed !== undefined) {
@@ -1782,6 +1837,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const maxRounds = rules.maxRounds;
     /** The round now playing; the Opener's crit lift reads it. */
     let currentRound = 0;
+    /** The tick now playing on the clock (clock mode). */
+    let currentTick = 0;
     /**
      * Plays the hero's consumable now — their slot's, or the Alchemist's second
      * potion when the slot is empty; a revival draught needs a fallen ally, the
@@ -1827,7 +1884,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       } else if (elixir?.kind === 'stat') {
         hero.member = { ...hero.member, [elixir.stat]: Math.round(hero.member[elixir.stat] * elixir.multiplier) };
       } else if (elixir?.kind === 'speed') {
-        hero.member = { ...hero.member, speed: hero.member.speed + elixir.add };
+        // On the clock, Quicksilver is haste for the rest of the fight.
+        if (clockMode) hero.fx = withHaste(hero.fx, fightRules.clock.quicksilverHaste, Number.MAX_SAFE_INTEGER);
+        else hero.member = { ...hero.member, speed: hero.member.speed + elixir.add };
       } else if (elixir?.kind === 'crit') {
         hero.member = { ...hero.member, crit: hero.member.crit + elixir.add };
       } else if (elixir?.kind === 'oil') {
@@ -1944,6 +2003,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           applyActions(yield);
           result.rounds = Math.ceil((tick * tickMs) / fightRules.roundMs);
           currentRound = result.rounds;
+          currentTick = tick;
           // Lasting effects land every round (4 s), as in round mode.
           if (tick % roundTicks === 0) {
             for (const dot of ctx.dots) {
@@ -1969,9 +2029,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
               .filter((summon) => summon.rounds === null || summon.rounds > 0);
           }
-          // A winding-up enemy telegraphs instead of filling; the blow lands when the wind-up ends.
+          // A winding-up enemy telegraphs instead of filling; the blow lands when the wind-up ends. Freeze holds it.
           for (const enemy of enemies) {
             if (enemy.hp <= 0 || enemy.windUp === null) continue;
+            if (frozenAt(enemy.fx, tick)) continue;
             enemy.windUp -= tickMs / 1000;
             if (enemy.windUp > 1e-9) continue;
             enemy.windUp = null;
@@ -1983,10 +2044,15 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             }
             if (alive().length === 0) return;
           }
-          for (const hero of alive()) hero.gauge = Math.min(2, hero.gauge + fillPerTick(hero.member.speed, 'hero'));
+          for (const hero of alive()) {
+            // Fleet-footed: haste while in the back row.
+            const rowHaste = hero.member.abilities.find((a) => a.kind === 'backRowHaste');
+            const extra = rowHaste && hero.row === 'back' ? rowHaste.multiplier : 1;
+            hero.gauge = Math.min(2, hero.gauge + clockFillPerTick(fillPerTick(hero.member.speed, 'hero'), hero.fx, tick, extra));
+          }
           for (const enemy of enemies)
             if (enemy.hp > 0 && enemy.windUp === null)
-              enemy.gauge = Math.min(2, enemy.gauge + fillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy'));
+              enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(fillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy'), enemy.fx, tick));
           const full = [
             ...alive().map((h) => ({ side: 'hero' as const, actor: h as HeroState | EnemyState, i: heroes.indexOf(h), over: h.gauge - 1 })),
             ...enemies.filter((e) => e.hp > 0).map((e) => ({ side: 'enemy' as const, actor: e as HeroState | EnemyState, i: enemies.indexOf(e), over: e.gauge - 1 })),
@@ -1998,6 +2064,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               const hero = actor.actor as HeroState;
               if (hero.out || hero.gauge < 1) continue;
               hero.gauge -= 1;
+              // Patient: the hit out of a full gauge is stronger.
+              const patient = hero.member.abilities.find((a) => a.kind === 'patient');
+              if (patient) nextAttackMultiplier.set(hero.member.heroId, patient.damageMultiplier);
               heroesAttack([hero]);
               // Summons and raised allies strike on their owner's action.
               for (const ally of [...raisedAllies, ...ctx.summons]) {
@@ -2051,6 +2120,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         hero.gauge = ambush ? 0 : surprised ? 0.5 : gauge;
       }
       for (const enemy of enemies) if (enemy.hp > 0) enemy.gauge = ambush ? 1 : 0;
+      // Timed gauge effects start fresh each fight; underwater slows the party all fight long.
+      for (const hero of alive()) {
+        hero.fx = emptyFx();
+        if (underwater) hero.fx = withSlow(hero.fx, fightRules.clock.underwaterSlow, Number.MAX_SAFE_INTEGER);
+      }
       // On the clock every enemy commits its intent as its gauge starts.
       for (const enemy of enemies) if (enemy.hp > 0) enemy.intent = rollIntent(enemy);
       // A turned ambush: the enemies start at 0, and the effect is logged as in round mode.

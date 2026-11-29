@@ -1,7 +1,7 @@
 import { clockSpeedOf } from '@/content/enemies';
 import { fightRules, type FightRules } from '@/content/fight';
 
-import { actionTime as actionTimeOf } from './speed';
+import { actionTime as actionTimeOf, frozenAt, hasteAt, slowAt } from './speed';
 
 import {
   createWorld,
@@ -96,6 +96,10 @@ export type FightView = {
     gauge: number;
     /** The actor's action time in seconds at its current Speed. */
     actionTime: number;
+    /** Gauge tint: hasted (green), slowed (blue), frozen. */
+    hasted: boolean;
+    slowed: boolean;
+    frozen: boolean;
   }[];
   enemies: {
     id: string;
@@ -113,6 +117,10 @@ export type FightView = {
     windUp: number | null;
     /** The wind-up attack's name, for the ticker. */
     windUpName: string | null;
+    /** Gauge tint: hasted (green), slowed (blue), frozen. */
+    hasted: boolean;
+    slowed: boolean;
+    frozen: boolean;
   }[];
 };
 
@@ -215,6 +223,9 @@ export function view(state: FightState): FightView {
       potionLeft: hero.potionLeft,
       gauge: hero.gauge,
       actionTime: actionTimeOf(hero.member.speed, 'hero'),
+      hasted: hasteAt(hero.fx, state.tick) !== null,
+      slowed: slowAt(hero.fx, state.tick) !== null,
+      frozen: frozenAt(hero.fx, state.tick),
     })),
     enemies: enemies.map((enemy) => {
       const isBossEnemy = !!live?.isBoss || 'effect' in enemy.def;
@@ -232,6 +243,9 @@ export function view(state: FightState): FightView {
         intent: intent === 'all' ? 'all' : intent ? { hero: state.world.heroes.findIndex((h) => h.member.heroId === intent.heroId) } : null,
         windUp: enemy.windUp,
         windUpName: enemy.windUpName,
+        hasted: hasteAt(enemy.fx, state.tick) !== null,
+        slowed: slowAt(enemy.fx, state.tick) !== null,
+        frozen: frozenAt(enemy.fx, state.tick),
       };
     }),
   };

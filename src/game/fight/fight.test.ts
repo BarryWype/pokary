@@ -498,6 +498,133 @@ describe('intent and wind-ups', () => {
   });
 });
 
+describe('speed effects and traits on the clock', () => {
+  const fxRules = { ...fightRules, damageVariance: 0, maxSeconds: 30 };
+  const wallFoe = () => room([mob('wall', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
+
+  it('Quicksilver hastes its drinker for the rest of the fight', () => {
+    const quick = itemById.quicksilver as ConsumableDef;
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 6, consumable: quick }))];
+    const s = createFight(h(), wallFoe(), 'quick', undefined, fxRules);
+    step(s, [{ kind: 'consumable', heroId: 'a' } as PlayerAction]);
+    expect(view(s).heroes[0].hasted).toBe(true);
+    step(s, []);
+    const hastedFill = view(s).heroes[0].gauge; // one tick of hasted fill
+    const plain = createFight(h(), wallFoe(), 'quick', undefined, fxRules);
+    step(plain, []);
+    step(plain, []);
+    expect(view(plain).heroes[0].hasted).toBe(false);
+    expect(hastedFill).toBeGreaterThan(view(plain).heroes[0].gauge / 2 + 0.005); // ~25% faster than normal
+  });
+
+  it('a water dungeon is underwater: the party fills slower all fight', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 6 }))];
+    const wet = room([mob('wall', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })], {
+      threats: [{ id: 'element', level: 1, element: 'water' }],
+    });
+    const s = createFight(h(), wet, 'uw', undefined, fxRules);
+    expect(view(s).heroes[0].slowed).toBe(true);
+    step(s, []);
+    step(s, []);
+    expect(view(s).heroes[0].gauge).toBeCloseTo(2 * 0.025 * 0.8, 5); // slowed ×0.8
+    const dry = createFight(h(), wallFoe(), 'uw', undefined, fxRules);
+    expect(view(dry).heroes[0].slowed).toBe(false);
+  });
+
+  it('a water hit can chill its target', () => {
+    const h = (element: 'water' | 'fire') => [hero(member('a', { maxHp: 1e6, power: 10, speed: 20, weaponElement: element }))];
+    let chilled: ReturnType<typeof createFight> | null = null;
+    for (let i = 0; i < 200 && !chilled; i++) {
+      const s = createFight(h('water'), wallFoe(), `chill${i}`, undefined, fxRules);
+      for (let t = 0; t < 30 && !s.done; t++) step(s, []);
+      if (view(s).enemies[0].slowed) chilled = s;
+    }
+    expect(chilled).not.toBeNull();
+    const fire = createFight(h('fire'), wallFoe(), 'chill0', undefined, fxRules);
+    for (let t = 0; t < 30 && !fire.done; t++) step(fire, []);
+    expect(view(fire).enemies[0].slowed).toBe(false);
+  });
+
+  it('a rally rouses the party: every ally’s gauge leaps a quarter', () => {
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 6, special: 'rally' })),
+      hero(member('b', { maxHp: 1e6, power: 0, speed: 6 })),
+    ];
+    const bossRoom = () => room([mob('boss', { hp: 1e6, damage: 0, speed: 3, tags: ['brute'] })], { isBoss: true });
+    const s = createFight(h(), bossRoom(), 'rouse', undefined, fxRules);
+    step(s, []);
+    step(s, []);
+    const before = view(s).heroes.map((x) => x.gauge);
+    step(s, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
+    const after = view(s).heroes.map((x) => x.gauge);
+    for (let i = 0; i < 2; i++) expect(after[i]).toBeCloseTo(before[i] + fightRules.clock.rousePct + 0.025, 4);
+  });
+
+  it('Adrenaline fills the hero’s gauge at once, and they act this tick', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 10, speed: 2, special: 'adrenaline' }))];
+    const s = createFight(h(), wallFoe(), 'act', undefined, fxRules);
+    step(s, []);
+    step(s, []);
+    expect(view(s).heroes[0].gauge).toBeLessThan(0.1);
+    const { events } = step(s, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
+    expect(events.some((e) => e.kind === 'hit' && e.hero === 0)).toBe(true);
+  });
+
+  it('Tremor knocks every enemy’s gauge back 30%', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2, special: 'tremor' }))];
+    const foes = () => room([mob('e0', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }), mob('e1', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
+    // Find a seed where the 60% roll lands: after two ticks of fill (0.05), the knockback clamps to 0.
+    let knocked: ReturnType<typeof createFight> | null = null;
+    for (let i = 0; i < 200 && !knocked; i++) {
+      const s = createFight(h(), foes(), `trem${i}`, undefined, fxRules);
+      step(s, []);
+      const { events } = step(s, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
+      if (events.some((e) => e.kind === 'special' && e.specialId === 'tremor') && view(s).enemies.every((e) => e.gauge < 0.03)) knocked = s;
+    }
+    expect(knocked).not.toBeNull();
+  });
+
+  it('Deep freeze pauses the enemies’ gauges', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2, special: 'deepFreeze' }))];
+    const foes = () => room([mob('e0', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }), mob('e1', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }), mob('e2', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
+    let frozen: ReturnType<typeof createFight> | null = null;
+    for (let i = 0; i < 200 && !frozen; i++) {
+      const s = createFight(h(), foes(), `frz${i}`, undefined, fxRules);
+      step(s, []);
+      const { events } = step(s, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
+      if (events.some((e) => e.kind === 'special' && e.specialId === 'deepFreeze') && view(s).enemies.every((e) => e.frozen)) frozen = s;
+    }
+    expect(frozen).not.toBeNull();
+    // While frozen (2 s = 20 ticks), the gauges do not move.
+    const at = view(frozen!).enemies.map((e) => e.gauge);
+    for (let t = 0; t < 10; t++) step(frozen!, []);
+    expect(view(frozen!).enemies.map((e) => e.gauge)).toEqual(at);
+  });
+
+  it('Fleet-footed hastes a back-row hero; moving to front loses it', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 6, abilities: [{ kind: 'backRowHaste', multiplier: 1.15 }] }), { row: 'back' })];
+    const s = createFight(h(), wallFoe(), 'fleet', undefined, fxRules);
+    step(s, []);
+    step(s, []);
+    expect(view(s).heroes[0].gauge).toBeCloseTo(2 * 0.025 * 1.15, 5); // back-row haste
+    const front = createFight(h(), wallFoe(), 'fleet', undefined, fxRules);
+    front.world.heroes[0].row = 'front';
+    step(front, []);
+    step(front, []);
+    expect(view(front).heroes[0].gauge).toBeCloseTo(2 * 0.025, 5);
+  });
+
+  it('Patient’s hit out of a full gauge is 25% stronger', () => {
+    const h = (abilities: PartyMember['abilities']) => [hero(member('a', { maxHp: 1e6, power: 10, speed: 20, damageStat: 'power', abilities }))];
+    const foe = () => room([mob('wall', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
+    const patient = playOut(h([{ kind: 'patient', speedAdd: -1, damageMultiplier: 1.25 }]), foe(), 'pat', {}, fxRules);
+    const plain = playOut(h([]), foe(), 'pat', {}, fxRules);
+    const hitOf = (r: typeof patient) => r.events.flat().find((e) => e.kind === 'hit' && e.hero === 0);
+    expect(hitOf(patient)).toBeDefined();
+    expect((hitOf(patient) as { amount: number }).amount).toBeCloseTo((hitOf(plain) as { amount: number }).amount * 1.25, 3);
+  });
+});
+
 describe('the end of a room fight', () => {
   it('is won when every enemy falls, lost when every hero does, a timeout when the clock runs out', () => {
     expect(outcome(playOut(party(), room([mob('weak', { hp: 5, damage: 0 })]), 'win').state)!.result).toBe('won');

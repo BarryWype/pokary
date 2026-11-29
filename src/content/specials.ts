@@ -325,6 +325,26 @@ export const specials: Record<SpecialId, SpecialDef> = {
     trigger: { kind: 'fightStart', boss: true },
     uses: 'perExpedition',
   },
+  adrenaline: {
+    id: 'adrenaline',
+    name: 'Adrenaline',
+    icon: require('../../assets/icons/abilities-scaled/golden-hammer.png'),
+    description: "The hero's gauge fills at once. Once per fight.",
+    kind: 'unique',
+    effect: { kind: 'actNow' },
+    trigger: { kind: 'heroTurn', chance: 0.2 },
+    uses: 'perFight',
+  },
+  tremor: {
+    id: 'tremor',
+    name: 'Tremor',
+    icon: require('../../assets/icons/abilities-scaled/war-hammer.png'),
+    description: "Every enemy loses 30% of its gauge (60% chance). 20% chance on the hero's action.",
+    kind: 'unique',
+    effect: { kind: 'knockback', target: 'all', pct: 0.3, chance: 0.6 },
+    trigger: { kind: 'heroTurn', chance: 0.2 },
+    uses: 'perFight',
+  },
 };
 
 /** The share of recruitment rolls that pick the class's rare special. */

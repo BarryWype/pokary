@@ -28,3 +28,36 @@ export function actionTime(speed: number, side: Side, haste = 1): number {
 export function fillPerTick(speed: number, side: Side, haste = 1): number {
   return (fightRules.tickMs / 1000) / actionTime(speed, side, haste);
 }
+
+// Timed gauge effects on the clock (doc section 2): haste and slow multiply
+// the fill, freeze pauses it. Pure state plus pure transitions, tested below.
+
+/** An actor's timed gauge effects (clock mode). */
+export type ClockFx = {
+  /** Fill multiplier while the tick is before `until`. */
+  haste: { mult: number; until: number } | null;
+  /** Fill divisor while the tick is before `until`. */
+  slow: { mult: number; until: number } | null;
+  /** The gauge (and any wind-up) pauses while the tick is before this. */
+  frozenUntil: number;
+};
+
+export const emptyFx = (): ClockFx => ({ haste: null, slow: null, frozenUntil: 0 });
+
+export const hasteAt = (fx: ClockFx, tick: number): number | null => (fx.haste && tick < fx.haste.until ? fx.haste.mult : null);
+export const slowAt = (fx: ClockFx, tick: number): number | null => (fx.slow && tick < fx.slow.until ? fx.slow.mult : null);
+export const frozenAt = (fx: ClockFx, tick: number): boolean => tick < fx.frozenUntil;
+
+export const withHaste = (fx: ClockFx, mult: number, until: number): ClockFx => ({ ...fx, haste: { mult, until } });
+export const withSlow = (fx: ClockFx, mult: number, until: number): ClockFx => ({ ...fx, slow: { mult, until } });
+export const withFreeze = (fx: ClockFx, until: number): ClockFx => ({ ...fx, frozenUntil: Math.max(fx.frozenUntil, until) });
+
+/**
+ * How much of a gauge fills in one tick under timed effects: a frozen actor
+ * holds still, haste and slow multiply the fill (clamped as one product),
+ * and `extraHaste` carries row- or trait-based haste (Fleet-footed).
+ */
+export function clockFillPerTick(baseFill: number, fx: ClockFx, tick: number, extraHaste = 1): number {
+  if (frozenAt(fx, tick)) return 0;
+  return baseFill * combineHaste([hasteAt(fx, tick) ?? 1, slowAt(fx, tick) ?? 1, extraHaste]);
+}

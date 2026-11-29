@@ -1,6 +1,6 @@
 import { fightRules } from '@/content/fight';
 
-import { actionTime, combineHaste, fillPerTick } from './speed';
+import { actionTime, clockFillPerTick, combineHaste, emptyFx, fillPerTick, frozenAt, hasteAt, slowAt, withFreeze, withHaste, withSlow } from './speed';
 
 describe('the Speed curve', () => {
   it('matches the design doc’s table for heroes', () => {
@@ -47,5 +47,44 @@ describe('fillPerTick', () => {
     const fill = fillPerTick(6, 'hero');
     expect(fill).toBeCloseTo((fightRules.tickMs / 1000) / 4.0, 10);
     expect(40 * fill).toBeCloseTo(1, 5);
+  });
+});
+
+describe('clock gauge effects', () => {
+  const base = fillPerTick(6, 'hero'); // 0.025 per tick at 4 s actions
+
+  it('haste multiplies the fill for its duration, then wears off', () => {
+    const fx = withHaste(emptyFx(), 1.3, 80);
+    expect(hasteAt(fx, 79)).toBe(1.3);
+    expect(hasteAt(fx, 80)).toBeNull();
+    expect(clockFillPerTick(base, fx, 10)).toBeCloseTo(base * 1.3, 10);
+    expect(clockFillPerTick(base, fx, 80)).toBeCloseTo(base, 10);
+  });
+
+  it('slow divides the fill for its duration', () => {
+    const fx = withSlow(emptyFx(), 0.7, 80);
+    expect(slowAt(fx, 10)).toBe(0.7);
+    expect(clockFillPerTick(base, fx, 10)).toBeCloseTo(base * 0.7, 10);
+    expect(clockFillPerTick(base, fx, 81)).toBeCloseTo(base, 10);
+  });
+
+  it('freeze pauses the gauge entirely, and holds past an earlier freeze', () => {
+    const fx = withFreeze(withFreeze(emptyFx(), 10), 20);
+    expect(frozenAt(fx, 19)).toBe(true);
+    expect(frozenAt(fx, 20)).toBe(false);
+    expect(clockFillPerTick(base, fx, 15)).toBe(0);
+    expect(clockFillPerTick(base, fx, 25)).toBeCloseTo(base, 10);
+  });
+
+  it('clamps haste and slow stacked together to 0.5–1.6', () => {
+    const both = withSlow(withHaste(emptyFx(), 1.6, 100), 0.5, 100);
+    expect(clockFillPerTick(base, both, 10)).toBeCloseTo(base * 0.8, 10);
+    const extreme = withSlow(withHaste(emptyFx(), 3, 100), 0.1, 100);
+    expect(clockFillPerTick(base, extreme, 10)).toBeCloseTo(base * 0.5, 10);
+  });
+
+  it('extra haste (Fleet-footed) multiplies on top of timed effects', () => {
+    const fx = withHaste(emptyFx(), 1.3, 100);
+    expect(clockFillPerTick(base, fx, 10, 1.15)).toBeCloseTo(base * 1.495, 10);
   });
 });

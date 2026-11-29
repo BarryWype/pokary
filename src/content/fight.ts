@@ -45,6 +45,22 @@ export const fightRules = {
     windUpSeconds: 1.5,
     /** A knockback during a wind-up delays the blow by this many seconds. */
     windUpDelaySeconds: 0.5,
+    /** Haste: fill multiplier for this many seconds. */
+    haste: { mult: 1.3, seconds: 8 },
+    /** Slow / chill: fill multiplier for this many seconds. */
+    slow: { mult: 0.7, seconds: 8 },
+    /** Freeze: the gauge pauses this many seconds. */
+    freezeSeconds: 2,
+    /** Rouse: every ally's gauge gains this share at once. */
+    rousePct: 0.25,
+    /** Knockback: the target's gauge loses this share at once. */
+    knockbackPct: 0.3,
+    /** A water hit chills the target with this chance. */
+    chillChance: 0.25,
+    /** Quicksilver's haste for the rest of the fight. */
+    quicksilverHaste: 1.25,
+    /** While underwater (a water dungeon), the party's fill is multiplied by this. */
+    underwaterSlow: 0.8,
   },
   /** One round, in ms, for effects that count rounds (1 round = 4 s in clock mode). */
   roundMs: 4000,
