@@ -362,6 +362,6 @@ const styles = StyleSheet.create({
   actionText: { color: ui.onWood, fontSize: 14, flexShrink: 1 },
   queued: { color: ui.brassLight, fontSize: 13, textAlign: 'center' },
   tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  tutorialTitle: { fontSize: 24, color: ui.onWood, marginBottom: 8 },
-  tutorialText: { color: ui.onWood, fontSize: 16, marginBottom: 12 },
+  tutorialTitle: { fontSize: 24, marginBottom: 8 },
+  tutorialText: { fontSize: 16, marginBottom: 12 },
 });

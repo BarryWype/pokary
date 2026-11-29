@@ -17,7 +17,7 @@ import type { RunState } from '@/game/dungeon/types';
 import type { Profile } from '@/game/profile';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { ui } from '@/theme';
+import { colors, ui } from '@/theme';
 
 /** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
@@ -160,11 +160,11 @@ const styles = StyleSheet.create({
   here: { borderColor: ui.ember, borderWidth: 4 },
   door: { position: 'absolute', backgroundColor: ui.brassDim },
   locked: { backgroundColor: '#C9473A' },
-  sheetTitle: { fontSize: 22, color: ui.onWood },
+  sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroLines: { flex: 1, gap: 2 },
   heroName: { color: ui.onWood, fontSize: 16 },
   hint: { color: ui.onWoodMuted, fontSize: 14 },
-  muted: { color: ui.onWoodMuted },
+  muted: { color: colors.muted },
 });
