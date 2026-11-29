@@ -47,7 +47,8 @@
     "test:app": "jest --selectProjects app",
     "test:changed": "jest -o --selectProjects logic app",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "pace": "node scripts/pace/build.mjs && node node_modules/.cache/pace.cjs"
   },
   "private": true,
   "jest": {

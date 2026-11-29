@@ -87,12 +87,13 @@ function replay(party, room, seed, inputs: { round: number; actions: PlayerActio
 
 ### Player inputs
 
+- **A played special is an extra action.** Pressed by hand, it fires at the start of the round and the hero still attacks that round. On Auto, it fires on its trigger mid-round as in PQ, where a strike replaces the attack. The hits of a played special or consumable roll on the specials stream, so the enemies' rolls stay as they were.
 - **Special.** Each special's old trigger becomes `hint(state, hero)`, a pure check the UI reads to make the button glow. With Auto on, the special fires on the trigger as in PQ, mid-round included (damage and knock-out triggers). With Auto off, it only fires from a button press, at the start of the next round. Triggers with a chance (`heroTurn`) show as available on every round. Uses stay per fight or per run as in PQ.
 - **Special targets.** Each special effect gets `target: 'enemy' | 'ally' | 'fallenAlly' | null` in `content/specials.ts`. A pressed special with a target pauses the fight until the player picks one. Auto, or no pick needed, falls back to PQ's choice. For an enemy, that's the focused enemy when one is set.
 - **Consumable.** 1 charge by default and 2 for potions (`consumableCharges` in config). The Alchemist's second slot stays a healing potion. Effects run when played: heal, damage all enemies (firebomb), skip the enemies' next attack (smoke bomb), lift a stat for the rest of the fight (draughts), revive (needs a fallen ally), infuse the weapon for the rest of the fight (oils). With Auto on, the healing potion is drunk on PQ's "low HP" rule, which keeps the golden runs exact.
 - **Focus target.** Normal hero attacks go to the focused enemy while it stands. Otherwise they go to the first living enemy, as in PQ. The focus clears itself when the enemy falls.
 - **Formation.** Enemy targeting stays PQ's weighted draw, with each hero's weight = class `threat` × the row factor. Front is 1 and back is `backRowWeight` (0.35). Melee from the back deals `backRowMelee` (×0.6). Ranged and magic are unaffected. Family hooks that read PQ's "front hero" (`incoming.front`) read the front-row hero with the highest weight. A row swap mid-fight skips that hero's next attack. With everyone in the front row, targeting is exactly PQ's.
-- **Fight length.** Two config multipliers in `src/content/fight.ts`, `enemyHpScale` and `heroDamageScale`, both 1 in the golden test. They're tuned so tier 1 normal fights land on 4 to 8 rounds and bosses on 10 to 15. A measuring script prints the round distribution per room type. `maxRounds` drops to 25. A fight that reaches it counts as lost.
+- **Fight length.** Config multipliers in `src/content/fight.ts`: `enemyHpScale` 1.4, `enemyDamageScale` 0.3, and on top for bosses `bossHpScale` 1.3, `bossDamageScale` 0.55. `npm run pace` prints the round distribution and the HP cost per room type. At level 1: normal fights 4–9 rounds (median 6, about a third of the party's HP), the boss a median of 13. `maxRounds` drops to 25. A fight that reaches it is a timeout: the party falls back to the room it came from.
 
 ### Run state between rooms
 
@@ -219,7 +220,7 @@ Each commit has `npm test`, `npm run typecheck` and `npm run lint` passing. Noth
 | --- | --- | --- |
 | Round length | 1000 ms at 1x, 500 ms at 2x | `fight.ts` |
 | `maxRounds` | 25 | `fight.ts` |
-| `enemyHpScale`, `heroDamageScale` | Measured in step 3, for 4–8 rounds (normal) and 10–15 (boss) | `fight.ts` |
+| `enemyHpScale`, `enemyDamageScale`, `bossHpScale`, `bossDamageScale` | 1.4, 0.3, 1.3, 0.55 (measured with `npm run pace`) | `fight.ts` |
 | `backRowWeight` | 0.35 | `fight.ts` |
 | `backRowMelee` | ×0.6 | `fight.ts` |
 | Row swap cost | the hero's next attack | `fight.ts` |

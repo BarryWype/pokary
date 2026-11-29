@@ -1,0 +1,229 @@
+import { fightRules, type FightRules } from '@/content/fight';
+
+import {
+  createWorld,
+  emptyResult,
+  prepareSimulation,
+  type EncounterResult,
+  type FightEvent,
+  type FightRun,
+  type PartyMember,
+  type PlayerAction,
+  type Row,
+  type RunCarry,
+  type World,
+} from '../expeditions/simulate';
+import type { ActiveThreat, BossDef, DungeonDef, MobDef, MobGroup, SpecialDef, SpecialId, Tag } from '../types';
+
+// A room's fight, one round at a time, on PQ's simulator: the same seed and
+// the same input log always play the same fight.
+
+/** A hero as they walk into a room. */
+export type FightHero = {
+  /** Stats, gear, special and consumable; `member.hp` is the HP carried in from the run. */
+  member: PartyMember;
+  row: Row;
+  auto: boolean;
+  consumableCharges: number;
+  /** The Alchemist's second potion. */
+  potionLeft: boolean;
+};
+
+/** What a room puts up: its enemies, the threats it shows, and its tier. */
+export type RoomFight = {
+  name: string;
+  enemies: (MobDef | BossDef)[];
+  isBoss: boolean;
+  threats: ActiveThreat[];
+  tier: number;
+};
+
+export type InputLog = { round: number; actions: PlayerAction[] }[];
+
+export type FightState = {
+  world: World;
+  run: FightRun;
+  result: EncounterResult;
+  /** Rounds played so far. */
+  round: number;
+  done: boolean;
+  /** The player's actions, by the round they applied to. */
+  inputs: InputLog;
+  maxRounds: number;
+};
+
+export type FightOutcome = {
+  /** Won: every enemy fell. Lost: every hero fell. Timeout: the rounds ran out; the party falls back. */
+  result: 'won' | 'lost' | 'timeout';
+  rounds: number;
+  heroes: { heroId: string; hp: number; out: boolean; consumableCharges: number; potionLeft: boolean }[];
+  carry: RunCarry;
+  encounter: EncounterResult;
+  extraLootRolls: number;
+};
+
+export type FightView = {
+  round: number;
+  done: boolean;
+  focus: number | null;
+  heroes: {
+    heroId: string;
+    name: string;
+    classId: PartyMember['classId'];
+    hp: number;
+    maxHp: number;
+    out: boolean;
+    row: Row;
+    auto: boolean;
+    special: SpecialId | null;
+    /** The special can be played now. */
+    specialReady: boolean;
+    /** Its old trigger holds now: the button glows. */
+    specialHint: boolean;
+    consumable: string | null;
+    consumableCharges: number;
+  }[];
+  enemies: { id: string; name: string; hp: number; maxHp: number; tags: Tag[]; isBoss: boolean; staggered: boolean }[];
+};
+
+/** What a played special or consumable needs picked: an enemy, a fallen ally, or nothing. */
+export function specialTarget(def: SpecialDef): 'enemy' | 'fallenAlly' | null {
+  const e = def.effect;
+  if (e.kind === 'revive') return 'fallenAlly';
+  if (e.kind === 'multiHit' || e.kind === 'damageOverTime' || e.kind === 'ally') return 'enemy';
+  if (e.kind === 'strike' && e.target === 'any') return 'enemy';
+  if (e.kind === 'skipTurn' && e.target === 'one') return 'enemy';
+  return null;
+}
+
+const scaled = (def: MobDef | BossDef, isBoss: boolean, rules: FightRules) => ({
+  ...def,
+  hp: Math.round(def.hp * rules.enemyHpScale * (isBoss ? rules.bossHpScale : 1)),
+  damage: Math.round(def.damage * rules.enemyDamageScale * (isBoss ? rules.bossDamageScale : 1)),
+});
+
+const groupsOf = (enemies: (MobDef | BossDef)[]): MobGroup[] =>
+  enemies.reduce<MobGroup[]>((groups, def) => {
+    const group = groups.find((g) => g.mobId === def.id);
+    if (group) group.count++;
+    else groups.push({ mobId: def.id, count: 1 });
+    return groups;
+  }, []);
+
+/** Sets up a room's fight; it waits before round 1. */
+export function createFight(party: FightHero[], room: RoomFight, seed: string, carry?: RunCarry, rules: FightRules = fightRules): FightState {
+  const enemies = room.enemies.map((def) => scaled(def, room.isBoss, rules));
+  // The simulator reads a dungeon for its tier and its element (a Sorcerer attunes to it).
+  const dungeon: DungeonDef = {
+    id: 'room',
+    name: room.name,
+    emoji: '',
+    tier: room.tier,
+    encounterCount: [1, 1],
+    encounters: [],
+    boss: (enemies.find((def) => def.element) ?? enemies[0]) as BossDef,
+    gold: [0, 0],
+    xp: 0,
+  };
+  const prepared = prepareSimulation(
+    party.map((hero) => hero.member),
+    dungeon,
+    { rules, briefing: { threats: room.threats, restriction: null, opportunity: null } },
+  );
+  const world = createWorld(prepared, seed, carry);
+  world.heroes.forEach((hero, i) => {
+    hero.row = party[i].row;
+    hero.auto = party[i].auto;
+    hero.consumableCharges = hero.member.consumable ? party[i].consumableCharges : 0;
+    hero.potionLeft = !!hero.member.potion && party[i].potionLeft;
+  });
+  const result = emptyResult(room.isBoss ? 'boss' : 'fight', room.name, groupsOf(enemies));
+  const run = world.startRoom(enemies, room.isBoss, result);
+  const first = run.next([]);
+  return { world, run, result, round: 0, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
+}
+
+/** Plays one round, with the player's actions applied at its start. */
+export function step(state: FightState, actions: PlayerAction[] = []): { state: FightState; events: FightEvent[] } {
+  if (state.done) return { state, events: state.world.events.splice(0) };
+  if (actions.length > 0) state.inputs.push({ round: state.round + 1, actions });
+  const next = state.run.next(actions);
+  state.round++;
+  state.done = !!next.done;
+  return { state, events: state.world.events.splice(0) };
+}
+
+/** The fight as the screen shows it, between rounds. */
+export function view(state: FightState): FightView {
+  const live = state.world.live();
+  const enemies = live?.enemies ?? [];
+  const focused = live?.focused() ?? null;
+  return {
+    round: state.round,
+    done: state.done,
+    focus: focused ? enemies.indexOf(focused) : null,
+    heroes: state.world.heroes.map((hero) => ({
+      heroId: hero.member.heroId,
+      name: hero.member.name,
+      classId: hero.member.classId,
+      hp: Math.max(0, hero.hp),
+      maxHp: hero.member.maxHp,
+      out: hero.out,
+      row: hero.row,
+      auto: hero.auto,
+      special: hero.member.special ?? null,
+      specialReady: !state.done && !!live?.playable(hero),
+      specialHint: !state.done && !!live?.hint(hero),
+      consumable: hero.member.consumable?.id ?? null,
+      consumableCharges: hero.consumableCharges,
+    })),
+    enemies: enemies.map((enemy) => ({
+      id: enemy.def.id,
+      name: enemy.def.name,
+      hp: Math.max(0, enemy.hp),
+      maxHp: enemy.maxHp,
+      tags: enemy.def.tags,
+      isBoss: !!live?.isBoss || 'effect' in enemy.def,
+      staggered: enemy.staggered,
+    })),
+  };
+}
+
+/** How the fight ended, or null while it runs. */
+export function outcome(state: FightState): FightOutcome | null {
+  if (!state.done) return null;
+  const heroes = state.world.heroes;
+  const standing = heroes.some((h) => !h.out);
+  return {
+    result: state.result.cleared ? 'won' : standing ? 'timeout' : 'lost',
+    rounds: state.result.rounds,
+    heroes: heroes.map((h) => ({
+      heroId: h.member.heroId,
+      hp: Math.max(0, Math.round(h.hp)),
+      out: h.out,
+      consumableCharges: h.consumableCharges,
+      potionLeft: h.potionLeft,
+    })),
+    carry: state.world.carried(),
+    encounter: state.result,
+    extraLootRolls: state.world.extraLootRolls(),
+  };
+}
+
+/** The same fight again from its seed and input log, played up to `rounds` (to the end when left out). */
+export function replay(
+  party: FightHero[],
+  room: RoomFight,
+  seed: string,
+  inputs: InputLog,
+  carry?: RunCarry,
+  rules: FightRules = fightRules,
+  rounds = Infinity,
+): FightState {
+  const state = createFight(party, room, seed, carry, rules);
+  while (!state.done && state.round < rounds) {
+    step(state, inputs.find((input) => input.round === state.round + 1)?.actions ?? []);
+  }
+  state.world.events.length = 0;
+  return state;
+}
