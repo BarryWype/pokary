@@ -1,0 +1,108 @@
+import type { DungeonDef, EncounterDef, ObstacleKind } from '@/game/types';
+
+import { bossById } from './enemies';
+
+// PQ's dungeons, kept as enemy pools: a location draws its rooms' enemies
+// from them. A PQ run is a series of encounters drawn from the pool, then its
+// boss; `simulateRun` still plays that, as the regression harness for the fight.
+
+type Trap = Extract<EncounterDef, { type: 'trap' }>;
+
+/** The usual mix: three fights from the dungeon's enemies (weakest first), its trap, the shared events and any extras. */
+function encounterPool(
+  [weak, normal, tough]: string[],
+  trap: Omit<Trap, 'type' | 'weight'>,
+  extras: EncounterDef[] = [],
+): EncounterDef[] {
+  return [
+    { type: 'fight', weight: 3, mobs: [{ mobId: weak, count: 3 }] },
+    { type: 'fight', weight: 3, mobs: [{ mobId: weak, count: 1 }, { mobId: normal, count: 2 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: tough, count: 1 }, { mobId: normal, count: 1 }] },
+    { type: 'trap', weight: 2, ...trap },
+    { type: 'event', weight: 1, eventId: 'spring' },
+    { type: 'event', weight: 1, eventId: 'cache' },
+    { type: 'event', weight: 1, eventId: 'ambush' },
+    ...extras,
+  ];
+}
+
+/** A blocked way: a quiet step now, there for the look of the dungeon. */
+const obstacle = (kind: ObstacleKind, name: string, weight = 2): EncounterDef => ({
+  type: 'obstacle',
+  weight,
+  name,
+  kind,
+});
+
+// Tier 1: wood
+const ratCellar: DungeonDef = {
+  id: 'ratCellar',
+  name: 'Rat Cellar',
+  emoji: '🐀',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: encounterPool(['giantRat', 'cellarSpider', 'ratSwarm'], {
+    name: 'rusty snare',
+  }),
+  boss: bossById.ratKing,
+  gold: [5, 12],
+  xp: 30,
+};
+const goblinWarren: DungeonDef = {
+  id: 'goblinWarren',
+  name: 'Goblin Warren',
+  emoji: '👺',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: encounterPool(
+    ['goblinRunt', 'goblin', 'goblinSlinger'],
+    { name: 'spike pit' },
+    [obstacle('barricade', 'junk barricade', 3), obstacle('rubble', 'caved-in tunnel')],
+  ),
+  boss: bossById.goblinChief,
+  gold: [7, 16],
+  xp: 39,
+};
+
+export const dungeons: DungeonDef[] = [ratCellar, goblinWarren];
+export const dungeonById: Record<string, DungeonDef> = Object.fromEntries(dungeons.map((d) => [d.id, d]));
+
+export const expeditionRules = {
+  /** Defense divisor: damage taken = incoming × 100 / (100 + defenseFactor × defense). */
+  defenseFactor: 4,
+  /** Every hit varies by up to ±this share. */
+  damageVariance: 0.2,
+  /**
+   * Per-run luck: the party deals up to ±this share more or less damage and
+   * takes the inverse. Keeps odds gradual between weak and strong teams.
+   */
+  fortune: 0.25,
+  critMultiplier: 1.5,
+  /** Enemies' flat crit chance; heroes use their Crit stat instead. */
+  enemyCritChance: 0.1,
+  /** Enemy hits are avoided with chance min(Evasion, cap) %. */
+  evasionCap: 40,
+  /** An armoured threat's penalty on Magic hits: that share of the Power penalty. */
+  magicArmourShare: 0.5,
+  /** A hero faster than their target may strike twice: this chance per Speed point of the gap, capped. */
+  speed: { secondAttackPerPoint: 0.1, max: 0.5 },
+  /** Party Luck (sum of the heroes'): rewards per point of it. */
+  luck: { goldPerPoint: 0.05, rollPerPoint: 0.1 },
+  /** Potions are drunk when their hero falls below this share of max HP. */
+  potionThreshold: 0.35,
+  /** Enraged bosses hit this much harder below half HP. */
+  enrageMultiplier: 1.5,
+  /** A sweeping boss hits every hero for this share of its damage. */
+  sweepShare: 0.6,
+  /** Chance per run of a mishap that ends it early, whatever the team's strength. */
+  mishapChance: 0.03,
+  mishaps: ['cave-in', 'flash flood', 'lost trail', 'rockfall'],
+  /** A fight still going after this many rounds counts as lost. */
+  maxRounds: 40,
+  /**
+   * The run's tally as a report keeps it (see expeditions/tally.ts): the largest
+   * contributions only, ranked in HP, an enemy turn denied, a fight skipped and a
+   * knockout saved each worth this share of the party's mean max HP.
+   */
+  tally: { contributionsKept: 10, worth: { turn: 0.1, fight: 0.5, save: 0.5 } },
+};

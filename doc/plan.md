@@ -18,7 +18,7 @@ Same stack as PQ: Expo ~58.0.22, React Native 0.88.1, React 19.3, Expo Router (t
 | --- | --- | --- |
 | `game/generation/rng.ts` | As is | – |
 | `game/expeditions/simulate.ts` | `PartyMember`, `HeroState`, `EnemyState`, `prepareSimulation`, the fight closure (hits, crits, armour, elements, specials, family hooks, targeting, dots/hots/summons, potions), the threat penalties that act in a fight | Hunger and meals, elixirs-at-start, chapel blessing, boss weakness items, relics, trinket effects, traveller/locals/event/cache/obstacle steps, overnight and Sanctum options, `guaranteed`/`optIn`, the run-level step loop (replaced by rooms) |
-| `familyEffects.ts`, `tally.ts`, `log.ts` | All family hooks; tally (powers the run summary's "who did what"); log templates, English only | French templates, i18n imports |
+| `familyEffects.ts`, `tally.ts` | All family hooks; tally (powers the run summary's "who did what") | `log.ts` (PQ's written run report): the fight screen shows per-round events instead |
 | `content/heroes.ts`, `traits.ts`, `abilities.ts` | All classes (later phases need them), with `poolTier` replaced by a `baseClass` flag on the 6 base classes | `supplyLines` trades and PQ's rotation/tavern weighting |
 | `content/specials.ts`, `classSpecials.ts`, `game/team/specials.ts` | All of them, plus a `target` field on each effect (see §3) | – |
 | `content/families.ts`, `game/families/`, `content/threats.ts`, `game/threats/{answers,score,penalties,signatures}.ts` | Families, tag counting, threat scoring and penalties | Restrictions, opportunities, patrol and place tables, `suggest`, `coverage`, `readiness` |
@@ -28,7 +28,7 @@ Same stack as PQ: Expo ~58.0.22, React Native 0.88.1, React 19.3, Expo Router (t
 | `theme.ts`, `components/` | `Text`, `Button`, `IconLabel`, `HpBar`, `Panel`, `Sheet`, `Row`, `GemSocket`, `FamilyTag`, `ThreatChip`, `EnemyTags`, `SpecialLabel`, `GameIcon`, `Tip`, `AffixLines`, `GearDetails`, `ClassSummary`, `RecruitGrade` | Everything map, supply, forge, quest and patrol related |
 | `assets/` | `fonts/`, `licenses/`, the class, gear, consumable, family and enemy icons the copied content `require`s | Map sprites, pickups, foliage |
 
-`game/types.ts` (1,182 lines) is trimmed to the types the copied modules use. `content/lookup.ts` becomes a smaller lookup over the copied content. PQ's tests come along for every module copied, minus the cases for cut features. The tests that read `doc/design/*.csv` bring the CSVs they read.
+`game/types.ts` (1,182 lines) is trimmed to the types the copied modules use. `content/lookup.ts` becomes a smaller lookup over the copied content. PQ's `prepareParty` (which read the save) is replaced by `partyMember(roster, hero, hp)` in `game/team/team.ts`, checked against PQ's own output for a reference team. PQ's tests come along for every module copied, minus the cases for cut features. The tests that read `doc/design/*.csv` bring the CSVs they read.
 
 ## 3. The steppable fight
 
@@ -36,7 +36,7 @@ Same stack as PQ: Expo ~58.0.22, React Native 0.88.1, React 19.3, Expo Router (t
 
 The fight closure inside `runPrepared` holds all of its state in local variables. It becomes steppable in three commits, each with tests passing:
 
-1. **Port as is.** Copy the simulator with the cuts above and keep `simulateRun` working on fight, trap and boss steps. Record golden results from PQ: a script runs PQ's own `simulateRun` from PQ's folder (nothing in PQ changes) for about 20 seeds over Rat Cellar and Goblin Warren with 3 reference parties, keeping seeds whose runs use only those step kinds. The result goes to `src/game/fight/__fixtures__/pq-runs.json`. Test: the port gives the same outcome, rounds, HP and damage per hero.
+1. **Port as is.** Copy the simulator with the cuts above and keep `simulateRun` working on fight, trap and boss steps. Record golden results from PQ: a script runs PQ's own `simulateRun` from PQ's folder (nothing in PQ changes) for about 20 seeds over Rat Cellar and Goblin Warren with 3 reference parties, keeping seeds whose runs use only those step kinds. The result is in `src/game/expeditions/__fixtures__/pq-runs.json` (96 runs, tested by `pqRuns.test.ts`). Test: the port gives the same outcome, rounds, HP and damage per hero.
 2. **Split into rounds.** Turn the fight into a generator function that yields after every round and receives the next round's player actions. `simulateRun` drives it with every hero on Auto and no other input. The golden test is the regression test the brief asks for: Auto and no input give PQ's outcome.
 3. **Add player inputs and formation**, with the rules below. With every hero in the front row and every hero on Auto, the golden test still passes.
 
