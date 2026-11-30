@@ -6,7 +6,10 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import { gearRules, type Rarity } from '@/content/gear';
+import type { Element } from '@/game/elements';
 import { bronze, nav, ui } from '@/theme';
+
+import type { FxName } from './fx.generated';
 
 /** A hex colour `t` of the way from `a` to `b`. */
 function mix(a: string, b: string, t: number): string {
@@ -54,12 +57,32 @@ export type FxEntry = {
   options?: Record<string, unknown>;
   /** The frame a loop holds when motion is reduced; null shows nothing. Defaults to the middle frame. */
   still?: number | null;
+  /** Art pixels of room added round the effect's canvas, for one aimed off its usual side. */
+  margin?: number;
+  /** Other colour ramps of the effect (pixelfx options such as `smoke` or `petal`) in another palette than `palette`. */
+  ramps?: Record<string, FxPalette>;
+  /** Keep only part of a long one-shot: from `start` seconds in, for `seconds`. */
+  start?: number;
+  seconds?: number;
 };
 
 /** Every effect the game plays, baked at 12 fps. */
 export const fxEffects: FxEntry[] = [
+  // Fights. pixelfx's acted effects paint the stock dummy's body, so effect-only ones stand in for them,
+  // and sheets are shared where the look fits, to keep the fight's decoded sheets small.
   // Its sparks fly about three tokens wide at 2 pt per pixel: 1 keeps the burst around the token.
   { name: 'hit-spark', id: 'impacts/hit-spark', palette: 'brass', seed: 4, ptPerPx: 1 },
+  // The same spark, in old blood, flying back from a blow that came from the enemies' side.
+  { name: 'hero-hurt', id: 'impacts/hit-spark', palette: 'ember', seed: 5, ptPerPx: 1, options: { aim: Math.PI - 0.1 }, margin: 64 },
+  { name: 'fire-hit', id: 'impacts/blunt-hit', palette: 'ember', seed: 1, ptPerPx: 1 },
+  { name: 'heal', id: 'pickups/collect-burst', palette: 'bile', seed: 1, ptPerPx: 1 },
+  { name: 'dodge', id: 'impacts/parry', palette: 'ash', seed: 1, ptPerPx: 1, seconds: 0.6 },
+  { name: 'enemy-down', id: 'spawn/poof', palette: 'ash', seed: 1, ptPerPx: 1, seconds: 1.2 },
+  { name: 'boss-down', id: 'spawn/poof', palette: 'ember', seed: 2, ptPerPx: 1, seconds: 1.2 },
+  { name: 'hero-down', id: 'impacts/blunt-hit', palette: 'ash', seed: 2, ptPerPx: 1 },
+  { name: 'water-hit', id: 'water/splash', palette: 'frost', seed: 1, ptPerPx: 1, options: { stone: false }, start: 0.17, seconds: 0.9 },
+  { name: 'electric-hit', id: 'lightning/zap-hit', palette: 'brass', seed: 1, ptPerPx: 1 },
+  { name: 'grass-hit', id: 'nature/vine-whip', palette: 'bile', seed: 1, ptPerPx: 1, seconds: 0.9 },
 ];
 
 /** One baked effect, as the bake writes it into fx.generated.ts. Sizes and the pivot are in points. */
@@ -76,3 +99,24 @@ export type BakedFx = {
   still: number | null;
   sheets: { source: ImageSourcePropType; size: [number, number] }[];
 };
+
+/** What each fight event plays on its token (src/components/fx/fightFx.ts). */
+export const fightFx = {
+  hit: 'hit-spark',
+  hurt: 'hero-hurt',
+  heal: 'heal',
+  revive: 'heal',
+  dodge: 'dodge',
+  enemyDown: 'enemy-down',
+  bossDown: 'boss-down',
+  heroDown: 'hero-down',
+  /** A special's hits, by the hero's element; specials of heroes with no element use `hit`. */
+  element: { fire: 'fire-hit', water: 'water-hit', electric: 'electric-hit', stone: 'hero-down', grass: 'grass-hit' },
+  firebomb: 'fire-hit',
+  /** Grey dust on every enemy as the smoke bomb restarts their gauges. */
+  smokeBomb: 'hero-down',
+  /** A hero's token shakes when hurt or when a boss roars: px each way, and how long at 1x. */
+  shake: { px: 2, ms: 150 },
+} satisfies {
+  [k in 'hit' | 'hurt' | 'heal' | 'revive' | 'dodge' | 'enemyDown' | 'bossDown' | 'heroDown' | 'firebomb' | 'smokeBomb']: FxName;
+} & { element: Record<Element, FxName>; shake: { px: number; ms: number } };

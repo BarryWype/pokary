@@ -5,6 +5,7 @@ import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
+import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
 import { GlobalNav } from '@/components/village/GlobalNav';
 import { neighbours } from '@/game/dungeon/generate';
@@ -31,6 +32,11 @@ import Squad from '@/app/squad';
 const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), dismissAll: jest.fn(), push: jest.fn(), back: jest.fn() };
 let mockRouteParams: Record<string, string> = {};
 let mockPathname = '/';
+let mockReduceMotion = false;
+jest.mock('react-native-reanimated', () => {
+  const actual = jest.requireActual('react-native-reanimated');
+  return { __esModule: true, ...actual, default: actual.default, useReducedMotion: () => mockReduceMotion };
+});
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
@@ -451,6 +457,39 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 21, inputs: [{ tick: 21 }] });
     act(() => jest.advanceTimersByTime(fightRules.tickMs * (fightRules.maxSeconds * 10 + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
+  });
+
+  /** Plays a fight tick by tick, noting each effect that mounts and the token it mounts on. */
+  const effectsOfFight = (ticks: number) => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const seen = new Set<string>();
+    for (let i = 0; i < ticks; i++) {
+      act(() => jest.advanceTimersByTime(fightRules.tickMs));
+      for (const layer of tree.root.findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith('fx-') && typeof n.type === 'string'))
+        for (const fx of layer.findAllByType(PixelFx)) seen.add(`${layer.props.testID.slice(3)}:${fx.props.name}`);
+    }
+    return [...seen];
+  };
+
+  it('plays hits on the enemies struck and hurts on the heroes struck, over their tokens', () => {
+    const seen = effectsOfFight(120);
+    expect(seen.some((s) => /^e\d+:hit-spark$/.test(s))).toBe(true);
+    expect(seen.some((s) => /^h\d+:hero-hurt$/.test(s))).toBe(true);
+    // Hits only ever land on enemies, hurts on heroes.
+    expect(seen.filter((s) => s.endsWith(':hit-spark')).every((s) => s.startsWith('e'))).toBe(true);
+    expect(seen.filter((s) => s.endsWith(':hero-hurt')).every((s) => s.startsWith('h'))).toBe(true);
+  });
+
+  it('plays no effect when motion is reduced', () => {
+    mockReduceMotion = true;
+    try {
+      expect(effectsOfFight(120)).toEqual([]);
+    } finally {
+      mockReduceMotion = false;
+    }
   });
 
   it('drives the fight clock from the center controls: pause, play, double speed', () => {

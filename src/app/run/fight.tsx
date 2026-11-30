@@ -1,10 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { fxOfRound } from '@/components/fx/fightFx';
+import { useFxQueue } from '@/components/fx/useFxQueue';
 import { SettingsButton } from '@/components/SettingsButton';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
@@ -13,6 +15,7 @@ import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { ThreatSockets } from '@/components/ThreatSockets';
 import { fightRules } from '@/content/fight';
+import { fightFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
 import { specials } from '@/content/specials';
@@ -131,6 +134,8 @@ function HeroToken({
   reduceMotion,
   stepMs,
   flash,
+  fx,
+  shake,
   pickable,
   unpickable,
   onPick,
@@ -145,6 +150,10 @@ function HeroToken({
   /** A tick's length on screen, for the gauge's fill. */
   stepMs: number;
   flash?: Flash;
+  /** The effect playing on the token, if any. */
+  fx: ReactNode;
+  /** Bumped each time the token should shake (hurt, a roar). */
+  shake: number;
   pickable: boolean;
   /** Another hero is being picked: this one can't be. */
   unpickable: boolean;
@@ -185,7 +194,16 @@ function HeroToken({
     [target, row, heroId, reduceMotion, base, drag, onDragRow],
   );
 
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: base.value + drag.value }] }));
+  // A short jolt sideways when hit, at the fight's speed.
+  const jolt = useSharedValue(0);
+  useEffect(() => {
+    if (!shake || reduceMotion) return;
+    const { px, ms } = fightFx.shake;
+    const quarter = (ms / 4) * (stepMs / fightRules.tickMs);
+    jolt.set(withSequence(withTiming(px, { duration: quarter }), withTiming(-px, { duration: 2 * quarter }), withTiming(0, { duration: quarter })));
+  }, [shake, reduceMotion, stepMs, jolt]);
+
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: base.value + drag.value + jolt.value }] }));
   const heroClass = heroClasses[hero.classId];
   return (
     <Animated.View {...responder.panHandlers} style={[styles.heroToken, { width: size + 8 }, slide]}>
@@ -209,11 +227,28 @@ function HeroToken({
           <Gauge value={hero.gauge} tint={tintOf(hero)} stepMs={stepMs} reduceMotion={reduceMotion} />
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
-        {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
       </Pressable>
+      {/* Outside the pressable, so a fallen hero's dimming doesn't dim the effect of the fall; the number floats over it. */}
+      <FxLayer anchor={`h${index}`} size={size}>
+        {fx}
+      </FxLayer>
+      {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
     </Animated.View>
   );
 }
+
+/** Where a token's effects play: over the token, not dimmed with it, passing no touches. */
+function FxLayer({ anchor, size, children }: { anchor: string; size: number; children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <View pointerEvents="none" style={styles.fxLayer} testID={`fx-${anchor}`}>
+      <View style={{ width: size, height: size }}>{children}</View>
+    </View>
+  );
+}
+
+/** An effect's anchor on a token: centred, low on it (pixelfx effects stand on their floor line). */
+const fxAnchor = (size: number) => ({ left: size / 2, top: Math.round(size * 0.85) });
 
 type DeckProps = {
   hero: FightView['heroes'][number];
@@ -321,6 +356,10 @@ export default function Fight() {
   const [speed, setSpeed] = useState<(typeof fightSpeeds)[number]>(1);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [flashes, setFlashes] = useState<Record<string, Flash & { id: number }>>({});
+  const fx = useFxQueue();
+  const playFx = fx.play;
+  /** Per hero, how many times their token has shaken. */
+  const [shakes, setShakes] = useState<Record<number, number>>({});
   const flashId = useRef(0);
   const [lines, setLines] = useState<string[]>([]);
   /** The orders waiting for the next round, shown on their buttons. */
@@ -369,11 +408,20 @@ export default function Fight() {
       setFlashes((old) => ({ ...old, ...Object.fromEntries(Object.entries(risen).map(([key, f]) => [key, { ...f, id }])) }));
       setTimeout(() => setFlashes((old) => Object.fromEntries(Object.entries(old).filter(([, f]) => f.id !== id))), FLASH_MS / speed);
     }
+    // Effects from the events the round returned: cosmetic, nothing here touches the fight.
+    const round = fxOfRound(events, {
+      elementOf: (h) => setup?.party[h]?.member.weaponElement,
+      isBoss: (e) => fresh.enemies[e]?.isBoss ?? false,
+      enemyCount: fresh.enemies.length,
+      heroCount: fresh.heroes.length,
+    });
+    for (const [anchor, name] of round.plays) playFx(anchor, name);
+    if (round.shakes.length > 0) setShakes((old) => ({ ...old, ...Object.fromEntries(round.shakes.map((h) => [h, (old[h] ?? 0) + 1])) }));
     const said = linesOf(events, names, fresh.enemies.map((e) => e.name));
     if (said.length > 0) setLines((old) => [...old, ...said].slice(-2));
     setView(viewOf(state));
     if (state.done) setTimeout(() => finishFight(outcome(state)!), 900);
-  }, [recordFight, finishFight, speed]);
+  }, [recordFight, finishFight, speed, setup, playFx]);
 
   // Leaving the app saves where the fight got to, so it comes back paused there.
   useEffect(() => {
@@ -474,6 +522,8 @@ export default function Fight() {
                 reduceMotion={reduceMotion}
                 stepMs={stepMs}
                 flash={flashes[`h${i}`]}
+                fx={fx.fxAt(`h${i}`, { style: fxAnchor(compact ? TOKEN.short : TOKEN.tall), speed })}
+                shake={shakes[i] ?? 0}
                 pickable={picking?.side === 'hero' && hero.out}
                 unpickable={picking?.side === 'hero' && !hero.out}
                 onPick={() => pick('hero', i)}
@@ -488,64 +538,69 @@ export default function Fight() {
               const look = enemyLooks[enemy.tags[0]] ?? enemyLooks.default;
               const size = enemy.isBoss ? (compact ? ENEMY.shortBoss : ENEMY.boss) : crowd ? ENEMY.crowd : compact ? ENEMY.short : ENEMY.tall;
               return (
-                <Pressable
-                  key={i}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${enemy.name}${focus === i ? ', focused' : ''}`}
-                  disabled={down}
-                  testID={`enemy-${i}`}
-                  onPress={() => (picking?.side === 'enemy' ? pick('enemy', i) : queue({ kind: 'focus', enemy: focus === i ? null : i }))}
-                  style={[styles.enemy, down && styles.out]}
-                >
-                  <View
-                    style={[
-                      styles.enemyToken,
-                      { width: size, height: size, borderRadius: size / 2 },
-                      enemy.isBoss && styles.boss,
-                      focus === i && styles.focused,
-                      picking?.side === 'enemy' && !down && styles.pickable,
-                    ]}
+                <View key={i} style={styles.enemySlot}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${enemy.name}${focus === i ? ', focused' : ''}`}
+                    disabled={down}
+                    testID={`enemy-${i}`}
+                    onPress={() => (picking?.side === 'enemy' ? pick('enemy', i) : queue({ kind: 'focus', enemy: focus === i ? null : i }))}
+                    style={[styles.enemy, down && styles.out]}
                   >
-                    {enemy.windUp !== null && !down ? <WindUpRim size={size} reduceMotion={reduceMotion} /> : null}
-                    <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
-                    {focus === i ? (
-                      <View style={styles.focusBadge}>
-                        <GameIcon emoji="🎯" size={18} />
-                      </View>
-                    ) : null}
-                    {enemy.staggered ? (
-                      <View style={styles.badge}>
-                        <GameIcon emoji="💫" size={16} />
-                      </View>
-                    ) : null}
-                    {enemy.intent && !down ? (
-                      <View style={styles.intentBadge}>
-                        {enemy.intent === 'all' ? (
-                          <Text style={styles.intentAll}>all</Text>
-                        ) : (
-                          <GameIcon
-                            emoji={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].emoji}
-                            icon={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].icon}
-                            size={16}
-                          />
-                        )}
-                      </View>
-                    ) : null}
-                    {enemy.windUp !== null && !down ? (
-                      <View style={styles.windUpBadge}>
-                        <Text style={styles.windUpText}>{enemy.windUp.toFixed(1)}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <View style={styles.enemyInfo}>
-                    <Text style={styles.enemyName} numberOfLines={1}>
-                      {enemy.name}
-                    </Text>
-                    <HpBar hp={enemy.hp} maxHp={enemy.maxHp} height={5} />
-                    <Gauge value={enemy.gauge} tint={tintOf(enemy)} stepMs={stepMs} reduceMotion={reduceMotion} />
-                  </View>
+                    <View
+                      style={[
+                        styles.enemyToken,
+                        { width: size, height: size, borderRadius: size / 2 },
+                        enemy.isBoss && styles.boss,
+                        focus === i && styles.focused,
+                        picking?.side === 'enemy' && !down && styles.pickable,
+                      ]}
+                    >
+                      {enemy.windUp !== null && !down ? <WindUpRim size={size} reduceMotion={reduceMotion} /> : null}
+                      <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
+                      {focus === i ? (
+                        <View style={styles.focusBadge}>
+                          <GameIcon emoji="🎯" size={18} />
+                        </View>
+                      ) : null}
+                      {enemy.staggered ? (
+                        <View style={styles.badge}>
+                          <GameIcon emoji="💫" size={16} />
+                        </View>
+                      ) : null}
+                      {enemy.intent && !down ? (
+                        <View style={styles.intentBadge}>
+                          {enemy.intent === 'all' ? (
+                            <Text style={styles.intentAll}>all</Text>
+                          ) : (
+                            <GameIcon
+                              emoji={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].emoji}
+                              icon={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].icon}
+                              size={16}
+                            />
+                          )}
+                        </View>
+                      ) : null}
+                      {enemy.windUp !== null && !down ? (
+                        <View style={styles.windUpBadge}>
+                          <Text style={styles.windUpText}>{enemy.windUp.toFixed(1)}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={styles.enemyInfo}>
+                      <Text style={styles.enemyName} numberOfLines={1}>
+                        {enemy.name}
+                      </Text>
+                      <HpBar hp={enemy.hp} maxHp={enemy.maxHp} height={5} />
+                      <Gauge value={enemy.gauge} tint={tintOf(enemy)} stepMs={stepMs} reduceMotion={reduceMotion} />
+                    </View>
+                  </Pressable>
+                  {/* Outside the pressable, so a fallen enemy's dimming doesn't dim its fall. */}
+                  <FxLayer anchor={`e${i}`} size={size}>
+                    {fx.fxAt(`e${i}`, { style: fxAnchor(size), speed })}
+                  </FxLayer>
                   {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
-                </Pressable>
+                </View>
               );
             })}
           </View>
@@ -641,7 +696,9 @@ const styles = StyleSheet.create({
   tokenHp: { fontSize: 10, color: ui.textMuted },
   tokenName: { color: ui.text, fontSize: 12 },
   enemies: { width: 112, gap: 12, justifyContent: 'center', alignItems: 'center' },
+  enemySlot: { alignItems: 'center' },
   enemy: { alignItems: 'center', gap: 3 },
+  fxLayer: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
   enemyToken: { alignItems: 'center', justifyContent: 'center', backgroundColor: ui.outline, borderWidth: 2, borderColor: bronze.shadow },
   boss: { borderColor: bronze.body, borderWidth: 3 },
   enemyInfo: { width: 90, gap: 2, alignItems: 'center' },

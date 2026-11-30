@@ -35,6 +35,27 @@ function capBrightness(rgba, palette) {
   for (let i = 0; i < rgba.length; i += 4) if (luma(rgba[i], rgba[i + 1], rgba[i + 2]) > cap) rgba.set(top, i);
 }
 
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v);
+const isRamp = (v) => Array.isArray(v) && v.length > 0 && v.every(isHex);
+
+/**
+ * Every colour option of the effect in game colours, so no library colour ships: each ramp (palette, dust,
+ * smoke...) becomes the entry's palette, or the one `ramps` names for it (pixelfx resamples it to the
+ * ramp's length); each single colour becomes the palette colour nearest it in brightness.
+ */
+function gameColours(meta, e) {
+  const out = {};
+  for (const [k, def] of Object.entries(meta.options ?? {})) {
+    const palette = fxPalettes[e.ramps?.[k] ?? e.palette];
+    if (k === 'palette' || isRamp(def)) out[k] = palette;
+    else if (isHex(def)) {
+      const y = luma(...rgbOf(def.length === 4 ? `#${[...def.slice(1)].map((c) => c + c).join('')}` : def.slice(0, 7)));
+      out[k] = palette.reduce((a, b) => (Math.abs(luma(...rgbOf(b)) - y) < Math.abs(luma(...rgbOf(a)) - y) ? b : a));
+    }
+  }
+  return out;
+}
+
 /** The union bounding box of the non-transparent pixels over all frames. */
 function unionBox(frames, w, h) {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -75,9 +96,13 @@ for (const e of fxEffects) {
   names.add(e.name);
   const fx = await loadEffect(e.id);
   if (fx.meta.actor) throw new Error(`${e.id}: acted effects draw the stock dummy and are not baked`);
-  const palette = fxPalettes[e.palette];
-  const r = renderFrames(fx, { fps: FPS, seed: e.seed, bg: 'none', actor: false, options: { ...e.options, palette } });
-  const raw = r.frames.map((f) => {
+  // The brightness cap is the brightest colour of every palette the effect is drawn in.
+  const palette = [e.palette, ...Object.values(e.ramps ?? {})].flatMap((name) => fxPalettes[name]);
+  const r = renderFrames(fx, { fps: FPS, seed: e.seed, bg: 'none', actor: false, margin: e.margin ?? 0, options: { ...gameColours(fx.meta, e), ...e.options } });
+  // A time window: long effects keep only their impact (start and seconds, in seconds).
+  const first = Math.round((e.start ?? 0) * FPS);
+  const last = e.seconds === undefined ? r.frames.length : Math.min(r.frames.length, first + Math.round(e.seconds * FPS));
+  const raw = r.frames.slice(first, last).map((f) => {
     capBrightness(f.clear, palette);
     return f.clear;
   });
@@ -111,7 +136,7 @@ for (const e of fxEffects) {
   rows.push({
     name: e.name,
     frame: [box.w * k, box.h * k],
-    pivot: [(ox - box.x0) * k, (oy - box.y0) * k],
+    pivot: [(ox + (e.margin ?? 0) - box.x0) * k, (oy + (e.margin ?? 0) - box.y0) * k],
     frames: n,
     columns: cols,
     perSheet,
