@@ -61,12 +61,16 @@ export type FxEntry = {
   margin?: number;
   /** Other colour ramps of the effect (pixelfx options such as `smoke` or `petal`) in another palette than `palette`. */
   ramps?: Record<string, FxPalette>;
+  /** Snap every pixel to the palettes: for effects with colours no option reaches. */
+  quantize?: boolean;
+  /** Frames a second, 12 by default; slow decorations can use fewer to keep their sheets small. */
+  fps?: number;
   /** Keep only part of a long one-shot: from `start` seconds in, for `seconds`. */
   start?: number;
   seconds?: number;
 };
 
-/** Every effect the game plays, baked at 12 fps. */
+/** Every effect the game plays, baked at 12 fps unless it says otherwise. */
 export const fxEffects: FxEntry[] = [
   // Fights. pixelfx's acted effects paint the stock dummy's body, so effect-only ones stand in for them,
   // and sheets are shared where the look fits, to keep the fight's decoded sheets small.
@@ -83,6 +87,18 @@ export const fxEffects: FxEntry[] = [
   { name: 'water-hit', id: 'water/splash', palette: 'frost', seed: 1, ptPerPx: 1, options: { stone: false }, start: 0.17, seconds: 0.9 },
   { name: 'electric-hit', id: 'lightning/zap-hit', palette: 'brass', seed: 1, ptPerPx: 1 },
   { name: 'grass-hit', id: 'nature/vine-whip', palette: 'bile', seed: 1, ptPerPx: 1, seconds: 0.9 },
+
+  // Victory, loot and the run's summary.
+  { name: 'sunburst', id: 'holy/sunburst', palette: 'brass', seed: 1, ptPerPx: 1, fps: 6 },
+  { name: 'collect-burst', id: 'pickups/collect-burst', palette: 'brass', seed: 1, ptPerPx: 1 },
+  { name: 'coin-spin', id: 'pickups/coin-spin', palette: 'brass', seed: 1, ptPerPx: 1 },
+  { name: 'loot-beam-rare', id: 'pickups/loot-beam', palette: 'rare', seed: 1, ptPerPx: 1, fps: 8 },
+  { name: 'loot-beam-legendary', id: 'pickups/loot-beam', palette: 'legendary', seed: 1, ptPerPx: 1, fps: 8 },
+  // From the lid's kick: the rattle before it would hold the screen up. Its gems' colours are fixed, so it's snapped to the palettes.
+  { name: 'chest-open', id: 'pickups/chest-open', palette: 'brass', ramps: { wood: 'ember' }, seed: 1, ptPerPx: 1, start: 0.75, fps: 8, quantize: true },
+  { name: 'confetti', id: 'ui/confetti', palette: 'brass', seed: 1, ptPerPx: 1, fps: 8 },
+  // pixelfx's soul-rise is acted: falling feathers mourn the squad instead.
+  { name: 'wiped', id: 'holy/feather-burst', palette: 'ash', seed: 1, ptPerPx: 1, fps: 8 },
 ];
 
 /** One baked effect, as the bake writes it into fx.generated.ts. Sizes and the pivot are in points. */
@@ -91,6 +107,7 @@ export type BakedFx = {
   /** Where the effect's anchor (pixelfx `origin`) sits in a frame. */
   pivot: [number, number];
   frames: number;
+  fps: number;
   columns: number;
   /** Frames per sheet: frame i is in sheet floor(i / perSheet). */
   perSheet: number;
@@ -120,3 +137,16 @@ export const fightFx = {
 } satisfies {
   [k in 'hit' | 'hurt' | 'heal' | 'revive' | 'dodge' | 'enemyDown' | 'bossDown' | 'heroDown' | 'firebomb' | 'smokeBomb']: FxName;
 } & { element: Record<Element, FxName>; shake: { px: number; ms: number } };
+
+/** The victory and loot screen's effects, and the beat between finds showing. */
+export const roomFx = {
+  title: 'sunburst',
+  reveal: 'collect-burst',
+  revealMs: 250,
+  gold: 'coin-spin',
+  beam: { rare: 'loot-beam-rare', legendary: 'loot-beam-legendary' },
+  chest: 'chest-open',
+} satisfies { title: FxName; reveal: FxName; revealMs: number; gold: FxName; beam: Record<'rare' | 'legendary', FxName>; chest: FxName };
+
+/** The run summary's effects; banking's burst plays this many times faster, to stay under 0.6 s. */
+export const summaryFx = { won: 'confetti', wiped: 'wiped', bank: 'collect-burst', bankSpeed: 2.5 } satisfies Record<'won' | 'wiped' | 'bank', FxName> & { bankSpeed: number };

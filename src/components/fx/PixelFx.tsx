@@ -3,7 +3,7 @@ import { Image, Platform, StyleSheet, View, type ImageStyle, type StyleProp, typ
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { bakedFx, fxFps, type FxName } from '@/content/fx.generated';
+import { bakedFx, type FxName } from '@/content/fx.generated';
 import type { BakedFx } from '@/content/fx';
 
 type Props = {
@@ -63,7 +63,7 @@ export function PixelFx({ name, mode, speed = 1, onDone, style, paused = false }
       return;
     }
     if (paused) return;
-    const cycle = ((fx.frames / fxFps) * 1000) / speed;
+    const cycle = ((fx.frames / fx.fps) * 1000) / speed;
     if (loop) {
       progress.set(0);
       progress.set(withRepeat(withTiming(fx.frames, { duration: cycle, easing: Easing.linear }), -1, false));

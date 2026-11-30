@@ -2,7 +2,7 @@
 // (assets/fx/<name>/) and the table the app reads (src/content/fx.generated.ts).
 // Run with `npm run fx:bake` (through tsx, which loads the content's TypeScript).
 //
-// Each effect renders at 12 fps in its game palette, with no pixel brighter
+// Each effect renders at 12 fps (or its own `fps`) in its game palette, with no pixel brighter
 // than the palette's brightest colour, trimmed to the union of its frames. At
 // @1x an art pixel is `ptPerPx` px (2 by default, like the village art), so
 // @2x and @3x are 2 and 3 times that, nearest-neighbour. No sheet side goes
@@ -56,6 +56,20 @@ function gameColours(meta, e) {
   return out;
 }
 
+/** Snaps every pixel to the nearest palette colour, for effects with colours no option reaches (a chest's gems). */
+function quantize(rgba, palette) {
+  const colours = palette.map(rgbOf);
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] === 0) continue;
+    let best = colours[0], bestD = Infinity;
+    for (const c of colours) {
+      const d = (c[0] - rgba[i]) ** 2 + (c[1] - rgba[i + 1]) ** 2 + (c[2] - rgba[i + 2]) ** 2;
+      if (d < bestD) (best = c), (bestD = d);
+    }
+    rgba.set(best, i);
+  }
+}
+
 /** The union bounding box of the non-transparent pixels over all frames. */
 function unionBox(frames, w, h) {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -98,12 +112,14 @@ for (const e of fxEffects) {
   if (fx.meta.actor) throw new Error(`${e.id}: acted effects draw the stock dummy and are not baked`);
   // The brightness cap is the brightest colour of every palette the effect is drawn in.
   const palette = [e.palette, ...Object.values(e.ramps ?? {})].flatMap((name) => fxPalettes[name]);
-  const r = renderFrames(fx, { fps: FPS, seed: e.seed, bg: 'none', actor: false, margin: e.margin ?? 0, options: { ...gameColours(fx.meta, e), ...e.options } });
+  const fps = e.fps ?? FPS;
+  const r = renderFrames(fx, { fps, seed: e.seed, bg: 'none', actor: false, margin: e.margin ?? 0, options: { ...gameColours(fx.meta, e), ...e.options } });
   // A time window: long effects keep only their impact (start and seconds, in seconds).
-  const first = Math.round((e.start ?? 0) * FPS);
-  const last = e.seconds === undefined ? r.frames.length : Math.min(r.frames.length, first + Math.round(e.seconds * FPS));
+  const first = Math.round((e.start ?? 0) * fps);
+  const last = e.seconds === undefined ? r.frames.length : Math.min(r.frames.length, first + Math.round(e.seconds * fps));
   const raw = r.frames.slice(first, last).map((f) => {
     capBrightness(f.clear, palette);
+    if (e.quantize) quantize(f.clear, palette);
     return f.clear;
   });
   const box = unionBox(raw, r.w, r.h);
@@ -138,6 +154,7 @@ for (const e of fxEffects) {
     frame: [box.w * k, box.h * k],
     pivot: [(ox + (e.margin ?? 0) - box.x0) * k, (oy + (e.margin ?? 0) - box.y0) * k],
     frames: n,
+    fps,
     columns: cols,
     perSheet,
     loop: !!fx.meta.loop,
@@ -157,8 +174,6 @@ writeFileSync(
 
 import type { BakedFx } from './fx';
 
-export const fxFps = ${FPS};
-
 export const bakedFx = {
 ${rows
   .map(
@@ -166,6 +181,7 @@ ${rows
     frame: ${lit(r.frame)},
     pivot: ${lit(r.pivot)},
     frames: ${r.frames},
+    fps: ${r.fps},
     columns: ${r.columns},
     perSheet: ${r.perSheet},
     loop: ${r.loop},

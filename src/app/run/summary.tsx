@@ -1,11 +1,15 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
 import { IconLabel } from '@/components/IconLabel';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
+import { summaryFx } from '@/content/fx';
 import { runRules } from '@/content/locations';
 import { gearName, itemById } from '@/content/lookup';
 import { useRunRoute } from '@/hooks/useRunRoute';
@@ -22,13 +26,25 @@ export default function RunSummary() {
   const run = useRunRoute('summary');
   const bankRun = useGameStore((s) => s.bankRun);
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const [headlineFx, setHeadlineFx] = useState(true);
+  /** Banking plays a burst of brass on the button, then banks. */
+  const [banking, setBanking] = useState(false);
   if (!run || run.status === 'exploring') return null;
   const headline = headlines[run.status];
   const kept = run.status !== 'wiped';
   const cleared = run.visited.length - 1;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}>
-      <IconLabel emoji={headline.emoji} label={headline.text} size={30} labelStyle={styles.title} />
+      <View>
+        {/* Confetti for a won run, falling feathers for a lost squad. */}
+        {headlineFx && run.status !== 'left' ? (
+          <View pointerEvents="none" style={run.status === 'won' ? styles.underHeadline : styles.behindHeadline}>
+            <PixelFx name={summaryFx[run.status]} mode="once" style={styles.anchor} onDone={() => setHeadlineFx(false)} />
+          </View>
+        ) : null}
+        <IconLabel emoji={headline.emoji} label={headline.text} size={30} labelStyle={styles.title} />
+      </View>
       <Panel>
         <Text>{`Rooms cleared: ${cleared} of ${Object.keys(run.map.rooms).length - 1}. Keys: ${run.keys.length}. Torches left: ${run.torches}.`}</Text>
         <IconLabel emoji="🪙" label={`${run.loot.gold} gold`} labelStyle={!kept && styles.lost} />
@@ -46,10 +62,18 @@ export default function RunSummary() {
           </>
         ) : null}
       </Panel>
-      <Button
-        title={kept ? 'Bank the loot' : 'Back to the guild'}
-        onPress={bankRun}
-      />
+      <View>
+        <Button
+          title={kept ? 'Bank the loot' : 'Back to the guild'}
+          disabled={banking}
+          onPress={() => (kept && !reduceMotion ? setBanking(true) : bankRun())}
+        />
+        {banking ? (
+          <View pointerEvents="none" style={styles.onButton}>
+            <PixelFx name={summaryFx.bank} mode="once" speed={summaryFx.bankSpeed} style={styles.anchor} onDone={bankRun} />
+          </View>
+        ) : null}
+      </View>
     </ScrollView>
   );
 }
@@ -60,4 +84,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, color: ui.text, flexShrink: 1 },
   lost: { color: ui.danger, textDecorationLine: 'line-through' },
   muted: { color: ui.textMuted, fontSize: 15 },
+  anchor: { left: 0, top: 0 },
+  behindHeadline: { position: 'absolute', left: '50%', top: '50%' },
+  underHeadline: { position: 'absolute', left: '50%', top: '100%' },
+  onButton: { position: 'absolute', left: '50%', top: '75%' },
 });

@@ -692,6 +692,58 @@ describe('the screens', () => {
     expect(textOf(render(<RunSummary />))).toContain('12 gold');
   });
 
+  it('reveals each find with a burst on its socket, a coin spinning in a gold one, and a chest bursting open in a loot room', () => {
+    const run = fresh();
+    const lootRoom = Object.keys(run.map.rooms).find((id) => run.map.rooms[id].type === 'loot')!;
+    act(() => {
+      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId: lootRoom, finds: [{ kind: 'gold', amount: 12 }, { kind: 'xp', amount: 3 }] } } });
+    });
+    const tree = render(<RoomChoice />);
+    const playing = () => tree.root.findAllByType(PixelFx).map((n) => n.props.name);
+    expect(playing()).toEqual(expect.arrayContaining(['sunburst', 'coin-spin', 'chest-open']));
+    act(() => jest.advanceTimersByTime(300));
+    expect(playing().filter((name) => name === 'collect-burst')).toHaveLength(2);
+    // The one-shots go once played; the loops stay.
+    act(() => jest.advanceTimersByTime(6000));
+    expect(playing().sort()).toEqual(['coin-spin', 'sunburst']);
+  });
+
+  it('celebrates a won run, and banks the loot once a burst of brass has played on the button', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: { ...fresh(), status: 'won' } });
+    });
+    const tree = render(<RunSummary />);
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toContain('confetti');
+    act(() => tree.root.findAllByProps({ title: 'Bank the loot' })[0].props.onPress());
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toContain('collect-burst');
+    expect(useGameStore.getState().run).not.toBeNull();
+    act(() => jest.advanceTimersByTime(600));
+    expect(useGameStore.getState().run).toBeNull();
+  });
+
+  it('with motion reduced, plays no one-shot on the loot screens and banks at once', () => {
+    mockReduceMotion = true;
+    try {
+      const run = fresh();
+      const lootRoom = Object.keys(run.map.rooms).find((id) => run.map.rooms[id].type === 'loot')!;
+      act(() => {
+        useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId: lootRoom, finds: [{ kind: 'gold', amount: 12 }] } } });
+      });
+      const room = render(<RoomChoice />);
+      act(() => jest.advanceTimersByTime(300));
+      expect(room.root.findAllByType(PixelFx).map((n) => n.props.name).sort()).toEqual(['coin-spin', 'sunburst']);
+      act(() => room.unmount());
+      act(() => {
+        useGameStore.setState({ run: { ...run, status: 'won' } });
+      });
+      const summary = render(<RunSummary />);
+      act(() => summary.root.findAllByProps({ title: 'Bank the loot' })[0].props.onPress());
+      expect(useGameStore.getState().run).toBeNull();
+    } finally {
+      mockReduceMotion = false;
+    }
+  });
+
   it('shows a won fight’s finds, gear and all, then goes back to the map', () => {
     const run = inFight();
     const roomId = run.pending!.kind === 'fight' ? run.pending!.roomId : '';
