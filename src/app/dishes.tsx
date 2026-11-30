@@ -205,7 +205,9 @@ export default function Dishes() {
               <View key={h.id} style={styles.healedRow}>
                 <GameIcon emoji={heroClasses[h.classId].emoji} icon={heroClasses[h.classId].icon} size={28} />
                 <Text style={styles.healedName}>{h.name}</Text>
-                <HpBar hp={stats.hp} maxHp={stats.hp} />
+                <View style={styles.healedBar}>
+                  <HpBar hp={stats.hp} maxHp={stats.hp} height={14} />
+                </View>
               </View>
             );
           })}
@@ -284,5 +286,6 @@ const styles = StyleSheet.create({
   result: { gap: 10, padding: 14, marginTop: 8 },
   resultTitle: { fontSize: 20 },
   healedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  healedName: { flex: 1, fontSize: 17 },
+  healedName: { flexShrink: 1, fontSize: 17 },
+  healedBar: { flex: 1 },
 });
