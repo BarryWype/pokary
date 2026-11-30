@@ -90,6 +90,8 @@ export function heroStats(roster: Pick<Roster, 'gear'>, hero: HeroState): Stats 
   stats.hp *= 1 + (sums.thickSkull ?? 0) / 100;
   for (const effect of heroAbilities(hero)) {
     if (effect.kind === 'statMultiplier') stats[effect.stat] *= effect.multiplier;
+    else if (effect.kind === 'statAdd') stats[effect.stat] += effect.add;
+    else if (effect.kind === 'patient') stats.speed += effect.speedAdd;
   }
   for (const key of [...STAT_KEYS, 'luck'] as const) stats[key] = Math.round(stats[key]);
   return stats;

@@ -68,7 +68,8 @@ export const affixes: AffixDef[] = [
     source: { kind: 'part', partId: 'feather' },
     slot: 'weapon',
     effect: { kind: 'stat', stat: 'speed' },
-    range: { min: 1, max: 3 },
+    // Speed points are stronger on the clock, so the affix rolls lower.
+    range: { min: 1, max: 2 },
     unit: 'flat',
   },
   {

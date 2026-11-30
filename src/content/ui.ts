@@ -2,6 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 
 import type { RoomMark } from '@/game/dungeon/marks';
 import type { RoomType } from '@/game/dungeon/types';
+import type { Tag } from '@/game/types';
 
 /** The map's room icons and names (a room shows its look only once visited). */
 export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
@@ -48,3 +49,22 @@ export const slotNames = {
   potion: 'Second potion',
   trinket: 'Trinket',
 } as const;
+
+/** The fight screen's enemy tokens, by the enemy's main tag (its first); anything else gets `default`. */
+type EnemyLook = { emoji: string; icon?: ImageSourcePropType };
+export const enemyLooks: Partial<Record<Tag, EnemyLook>> & { default: EnemyLook } = {
+  undead: { emoji: '💀', icon: require('../../assets/icons/abilities-scaled/skull.png') },
+  beast: { emoji: '🐺', icon: require('../../assets/icons/abilities-scaled/claw-marks.png') },
+  bird: { emoji: '🦅' },
+  vermin: { emoji: '🐀' },
+  carapace: { emoji: '🦂' },
+  spirit: { emoji: '👻', icon: require('../../assets/icons/abilities-scaled/bat-moon.png') },
+  goblinoid: { emoji: '👺' },
+  humanoid: { emoji: '🗡️', icon: require('../../assets/icons/abilities-scaled/crossed-daggers.png') },
+  brute: { emoji: '👹' },
+  construct: { emoji: '🗿', icon: require('../../assets/icons/abilities-scaled/stone-tower.png') },
+  dragon: { emoji: '🐉' },
+  caster: { emoji: '🧙', icon: require('../../assets/icons/abilities-scaled/fire-vortex.png') },
+  elemental: { emoji: '🌪️', icon: require('../../assets/icons/abilities-scaled/water-vortex.png') },
+  default: { emoji: '👹' },
+};

@@ -190,7 +190,7 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
     torches: Math.max(0, run.torches - 1),
     darkness: run.torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
   };
-  if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [], round: 0 } };
+  if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [], tick: 0 } };
   next = { ...next, visited: [...next.visited, id], at: id };
   switch (room.type) {
     case 'trap':
@@ -211,8 +211,8 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
 }
 
 /** Keeps the running fight's input log and the round it reached, so a fight the app lost can be replayed to there. */
-export function recordInputs(run: RunState, inputs: InputLog, round: number): RunState {
-  return run.pending?.kind === 'fight' ? { ...run, pending: { ...run.pending, inputs, round } } : run;
+export function recordInputs(run: RunState, inputs: InputLog, tick: number): RunState {
+  return run.pending?.kind === 'fight' ? { ...run, pending: { ...run.pending, inputs, tick } } : run;
 }
 
 /**

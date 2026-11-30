@@ -1,8 +1,9 @@
 import { affixById, type AffixEffect } from '@/content/affixes';
 import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
-import { mobById, TIER_SCALE } from '@/content/enemies';
-import { formationRules } from '@/content/fight';
+import { bossClockRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
+import { fightRules, formationRules } from '@/content/fight';
+import { clockFillPerTick, emptyFx, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
 import { restrictionRules } from '@/content/threats';
@@ -12,7 +13,7 @@ import { specials } from '@/content/specials';
 import { traitById } from '@/content/traits';
 
 import { beaterOf, beats, incomingMultiplier, weaponMultiplier, type Element } from '../elements';
-import { createRng } from '../generation/rng';
+import { createRng, type Rng } from '../generation/rng';
 import { mobTags } from '../enemies/tags';
 import { familyCountsOf, familyLevels, type FamilyLevels, type HeroFamilyTag } from '../families/families';
 import { heroAnswers, type AnswersMember, type HeroAnswers } from '../threats/answers';
@@ -66,9 +67,15 @@ export type FightEvent =
   | { kind: 'heroDown'; hero: number }
   | { kind: 'revive'; hero: number }
   | { kind: 'special'; hero: number; specialId: SpecialId }
+  /** A special left to chance that didn't happen; its use is spent all the same. */
+  | { kind: 'specialFailed'; hero: number; specialId: SpecialId }
   | { kind: 'consumable'; hero: number; itemId: string }
   | { kind: 'row'; hero: number; row: Row }
-  | { kind: 'focus'; enemy: number | null };
+  | { kind: 'focus'; enemy: number | null }
+  /** A big hit telegraphs (clock mode): the enemy winds up before striking. */
+  | { kind: 'windUp'; enemy: number; name: string }
+  /** A boss roared (clock mode): every hero's gauge restarted from 0. */
+  | { kind: 'roar'; enemy: number };
 
 export type ExpeditionRules = typeof expeditionRules;
 
@@ -300,6 +307,10 @@ export type HeroState = {
   row: Row;
   /** Loses their next attack (a row swap). */
   skipNext: boolean;
+  /** The clock's action gauge, 0 to full (clock mode only; doc/design/per-character-clocks.md). */
+  gauge: number;
+  /** Timed gauge effects: haste, slow, freeze (clock mode only). */
+  fx: ClockFx;
   /** The hero's keywords after the restriction, whatever their source. */
   keywords: Set<Keyword>;
   /** The hero's strong keywords the restriction left standing (see gearKeywordsOf). */
@@ -308,7 +319,26 @@ export type HeroState = {
   weakened: number;
 };
 /** `armour` is the share of the enemy's armour still standing (a shred lowers it for the fight). */
-export type EnemyState = { def: MobDef | BossDef; hp: number; maxHp: number; staggered: boolean; armour: number };
+/** An enemy's committed target on the clock (clock mode): who it will strike, the row they were in and the taunt then — re-rolled when any of those change. */
+export type EnemyIntent = { heroId: string; row: Row; taunt: string | null } | 'all';
+
+export type EnemyState = {
+  def: MobDef | BossDef;
+  hp: number;
+  maxHp: number;
+  staggered: boolean;
+  armour: number;
+  /** The clock's action gauge (clock mode only). */
+  gauge: number;
+  /** The clock's committed intent, rolled when the gauge restarts (clock mode only). */
+  intent: EnemyIntent | null;
+  /** Seconds of wind-up left before a big hit lands, or null (clock mode only). */
+  windUp: number | null;
+  /** The wind-up attack's name, for the ticker (clock mode only). */
+  windUpName: string | null;
+  /** Timed gauge effects: haste, slow, freeze (clock mode only). */
+  fx: ClockFx;
+};
 
 /** A party member as `heroAnswers` sees them: their family tags. */
 export function answersMemberOf(member: PartyMember): AnswersMember {
@@ -444,6 +474,8 @@ export function prepareSimulation(
       potionLeft: !!member.potion,
       row: 'front',
       skipNext: false,
+      gauge: 0,
+      fx: emptyFx(),
       keywords,
       strong: new Set(member.gearKeywords.filter((k) => k.strong && keywords.has(k.keyword)).map((k) => k.keyword)),
       weakened,
@@ -522,7 +554,9 @@ const drain = (run: FightRun) => {
  * seed's first draw is the fortune; `playRun` then draws PQ's encounters and
  * fights them round by round, to the boss or the party's knock-out.
  */
-export function createWorld(prepared: PreparedSimulation, seed: string, carry?: RunCarry) {
+export function createWorld(prepared: PreparedSimulation, seed: string, carry?: RunCarry, options?: { clock?: boolean }) {
+  /** Clock mode (room fights only): ticks and per-actor gauges instead of shared rounds. `simulateRun` never sets it. */
+  const clockMode = !!options?.clock;
   const {
     rules,
     dungeon,
@@ -547,6 +581,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     hookOwners,
     penaltyThreat,
   } = prepared;
+  /** A water dungeon is underwater: on the clock the party's gauges fill slower all fight (doc section 2). */
+  /** Seconds on the clock as ticks. */
+  const ticksOf = (seconds: number) => Math.round((seconds * 1000) / fightRules.tickMs);
+  const underwater =
+    (activeBriefing.threats.find((t) => t.id === 'element' && t.element)?.element ?? dungeon.boss.element ?? undefined) === 'water';
   const rng = createRng(seed);
   // Specials draw from their own stream, so a special changes only what it does, not every later roll.
   const specialRng = createRng(`${seed}|specials`);
@@ -569,6 +608,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     focused: () => EnemyState | null;
     round: () => number;
     playable: (hero: HeroState) => boolean;
+    /** The special's uses left this fight (Infinity for one that never runs out). */
+    usesLeft: (hero: HeroState) => number;
   } | null = null;
   const heroIndex = (hero: HeroState) => heroes.indexOf(hero);
   /** The hero who stands in front: the front row's highest threat, or anyone's when the front row is empty. */
@@ -775,7 +816,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const enemies: EnemyState[] = enemyDefs.map((def) => {
       const maxHp = def.hp;
       // The dead walk here: undead are harder to put down.
-      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1 };
+      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null, fx: emptyFx() };
     });
     const isElite = (enemy: EnemyState) => isBoss || 'effect' in enemy.def || enemy.def.id.includes(':elite');
     /** Enemies whose fall the events already showed. */
@@ -1200,7 +1241,18 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           ).filter((foe): foe is EnemyState => !!foe && foe.hp > 0);
           if (foes.length === 0) return false;
           // The foes may shake it off: the use is spent either way.
-          if (specialRng.chance(sure(e.chance))) foes.forEach((foe) => (foe.staggered = true));
+          // On the clock this is an Interrupt: the foe's gauge restarts from 0.
+          if (specialRng.chance(sure(e.chance)))
+            foes.forEach((foe) => {
+              // An Interrupt: the gauge restarts, and a wind-up it was telegraphing is cancelled.
+              if (clockMode) {
+                foe.windUp = null;
+                foe.windUpName = null;
+                restartGauge(foe);
+                // Deep freeze is a frost special: the foes' gauges also pause.
+                if (def.id === 'deepFreeze') foe.fx = withFreeze(foe.fx, currentTick + ticksOf(fightRules.clock.freezeSeconds));
+              } else foe.staggered = true;
+            });
           else break;
           log(e.target === 'all' ? { count: foes.length } : {});
           break;
@@ -1247,7 +1299,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const victim = opts.victim;
           if (!victim) return false;
           // The prayer may go unanswered: the use is spent either way.
-          if (!specialRng.chance(sure(def.effect.chance))) break;
+          if (!specialRng.chance(sure(def.effect.chance))) {
+            events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            break;
+          }
           victim.hp = Math.max(1, Math.round(def.effect.pct * victim.member.maxHp));
           victim.out = false;
           events.push({ kind: 'revive', hero: heroIndex(victim) });
@@ -1257,6 +1312,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
         case 'partyDamage':
           ctx.party = { multiplier: def.effect.multiplier, rounds: def.effect.rounds };
+          // On the clock a rally also rouses: every ally's gauge leaps.
+          if (clockMode) for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + fightRules.clock.rousePct);
           log();
           break;
         case 'removeEnemy': {
@@ -1266,7 +1323,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const foe = e.tags ? foes.find((x) => enemyTags(x.def).some((tag) => e.tags!.includes(tag))) : foes.length > 0 ? strongest(foes) : undefined;
           if (!foe) return false;
           // The foe may refuse: the use is spent either way.
-          if (!specialRng.chance(sure(e.chance))) break;
+          if (!specialRng.chance(sure(e.chance))) {
+            events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            break;
+          }
           foe.hp = 0;
           if (tally) tallyHit(foe, id, 0, true);
           log();
@@ -1285,6 +1345,38 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           extraLootRolls += def.effect.rolls;
           log();
           break;
+        // Clock-mode gauge effects (doc section 2). In round mode they have no clock to act on.
+        case 'actNow':
+          if (clockMode) hero.gauge = Math.max(hero.gauge, 1);
+          log();
+          break;
+        case 'haste':
+          if (clockMode) hero.fx = withHaste(hero.fx, def.effect.mult, currentTick + ticksOf(def.effect.seconds));
+          log();
+          break;
+        case 'rouse':
+          if (clockMode) for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + def.effect.pct);
+          log();
+          break;
+        case 'knockback':
+        case 'freeze': {
+          const e = def.effect;
+          const foes = (
+            e.target === 'strongest'
+              ? [living().length > 0 ? strongest(living()) : undefined]
+              : e.target === 'one'
+                ? [opts.target ?? firstFoe()]
+                : e.target === 'boss'
+                  ? [bossOf()]
+                  : living()
+          ).filter((foe): foe is EnemyState => !!foe && foe.hp > 0);
+          if (foes.length === 0) return false;
+          if (!clockMode || !specialRng.chance(sure(e.chance))) break;
+          if (e.kind === 'knockback') for (const foe of foes) foe.gauge = Math.max(0, foe.gauge - e.pct);
+          else for (const foe of foes) foe.fx = withFreeze(foe.fx, currentTick + ticksOf(e.seconds));
+          log(e.target === 'all' ? { count: foes.length } : {});
+          break;
+        }
       }
       if (!ownUseLeft(hero, def)) {
         const left = bonusUses.get(id)! - 1;
@@ -1332,6 +1424,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             hitEnemy(foe, id, damage, foe !== target && volley ? volley : shares);
           }
           attacked.add(id);
+          if (clockMode) {
+            // A water hit may chill the target: its gauge fills slower for a while.
+            if (hero.member.weaponElement === 'water' && target.hp > 0 && rng.chance(fightRules.clock.chillChance))
+              target.fx = withSlow(target.fx, fightRules.clock.slow.mult, currentTick + ticksOf(fightRules.clock.slow.seconds));
+            // A strong Inspire rouses the party: every ally's gauge leaps.
+            if (has(hero, 'inspire', tags) && isStrong(hero, 'inspire', tags))
+              for (const ally of alive()) ally.gauge = Math.min(2, ally.gauge + fightRules.clock.rousePct);
+          }
           if (hooks.onHit.length > 0 || hooks.onKill.length > 0) {
             const hit = {
               ...family,
@@ -1436,12 +1536,17 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             !target.staggered &&
             rng.chance(isStrong(hero, 'stagger', tags) ? gearKeywordRules.strong.stagger.chance : gearKeywordRules.stagger.chance)
           ) {
-            target.staggered = true;
+            // On the clock the stagger is a knockback: the target's gauge loses half its fill, and a wind-up it is telegraphing is delayed.
+            if (clockMode) {
+              if (target.windUp !== null) target.windUp += fightRules.clock.windUpDelaySeconds;
+              target.gauge = Math.max(0, target.gauge - fightRules.clock.staggerKnockback);
+            } else target.staggered = true;
           }
           if (second) return;
           const living = enemies.filter((e) => e.hp > 0);
           const gap = living.length > 0 ? (roundSpeed.get(hero) ?? hero.member.speed) - Math.max(...living.map((e) => e.def.speed)) : 0;
-          if (gap > 0 && rng.chance(Math.min(rules.speed.secondAttackPerPoint * gap, rules.speed.max))) heroAttack(true);
+          // Clock mode has no second-attack chance: more Speed already means more actions.
+          if (!clockMode && gap > 0 && rng.chance(Math.min(rules.speed.secondAttackPerPoint * gap, rules.speed.max))) heroAttack(true);
         };
         heroAttack();
         if (hooks.afterAttack.length > 0 && !hero.out) {
@@ -1474,13 +1579,64 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       hurt(protector, moved, result);
       return amount - moved;
     };
-    const enemiesAttack = (round: number) => {
-      if (surprised && round === 1) {
-        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
-        tally?.credit('family', surprised.effect, null, 'turns', living().length);
-        return;
-      }
-      for (const enemy of enemies.filter((e) => e.hp > 0)) {
+    /** One enemy's attack: on its own gauge in clock mode, in the round's enemy phase otherwise. */
+    /** The heroes an enemy may strike: a sweep takes all, a taunt its hero, a distraction spares the weakest. */
+    const targetPool = (enemy: EnemyState) => {
+      const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
+      const sweeping = boss?.effect === 'sweep';
+      // Nobody is hurt between these reads, so one pass over the conscious heroes serves.
+      const living = alive();
+      // A taunt pulls every single-target attack onto its hero; a distraction leaves the weakest ally alone.
+      const taunting = ctx.taunt && living.find((h) => h.member.heroId === ctx.taunt!.heroId);
+      const spared = ctx.shield && living.length > 1 ? living.reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low)) : undefined;
+      const pool = spared ? living.filter((h) => h !== spared) : living;
+      const attackerTags = enemyTags(enemy.def);
+      // A Dragon's gaze makes its wearer a less likely target.
+      const threatOf = (h: HeroState) =>
+        h.member.threat *
+        (h.row === 'back' ? formationRules.backRowWeight : 1) *
+        (1 - affixTotal(h.member, 'targetWeight') / 100) *
+        (has(h, 'guard', attackerTags)
+          ? isStrong(h, 'guard', attackerTags)
+            ? gearKeywordRules.strong.guard.targetWeight
+            : gearKeywordRules.guard.targetWeight
+          : 1);
+      return { sweeping, pool, taunting, threatOf };
+    };
+    /** Rolls the enemy's next target from the combat stream, with today's weights. */
+    const rollTargets = (enemy: EnemyState, dice: Rng = rng): HeroState[] => {
+      const { sweeping, pool, taunting, threatOf } = targetPool(enemy);
+      // Zero-threat heroes can still be the only target left; then anyone will do.
+      return sweeping ? pool : taunting ? [taunting] : pool.length ? [dice.weighted(pool, pool.some((h) => threatOf(h) > 0) ? threatOf : () => 1)] : [];
+    };
+    // Clock mode: an enemy commits its intent when its gauge restarts, from its own intent stream, so an
+    // intent rolled by a player's interrupt never moves the combat rolls.
+    const intentRngs = new Map<EnemyState, Rng>();
+    const intentRngOf = (enemy: EnemyState) =>
+      intentRngs.get(enemy) ?? intentRngs.set(enemy, createRng(`${seed}|intent|${enemies.indexOf(enemy)}`)).get(enemy)!;
+    const rollIntent = (enemy: EnemyState): EnemyIntent => {
+      if (targetPool(enemy).sweeping) return 'all';
+      const hero = rollTargets(enemy, intentRngOf(enemy))[0];
+      return hero ? { heroId: hero.member.heroId, row: hero.row, taunt: ctx.taunt?.heroId ?? null } : 'all';
+    };
+    /** The committed intent as targets, re-rolled when its hero fell, changed rows, or a taunt started since. */
+    const resolveIntent = (enemy: EnemyState): HeroState[] | null => {
+      const intent = enemy.intent;
+      if (!intent) return null;
+      const { pool } = targetPool(enemy);
+      if (intent === 'all') return pool;
+      const hero = alive().find((h) => h.member.heroId === intent.heroId);
+      // Re-rolled when the target fell, changed rows, a taunt started, or they are no longer in the pool (a distraction spares them).
+      if (!hero || !pool.includes(hero) || hero.row !== intent.row || (ctx.taunt?.heroId ?? null) !== intent.taunt) return null;
+      return [hero];
+    };
+    /** The gauge restarts: intent is committed afresh (clock mode). */
+    const restartGauge = (enemy: EnemyState) => {
+      enemy.gauge = 0;
+      if (clockMode) enemy.intent = enemy.hp > 0 ? rollIntent(enemy) : null;
+    };
+
+    const enemyAttack = (enemy: EnemyState, round: number, committed: HeroState[] | null = null) => {
         // A staggered enemy loses this attack.
         if (enemy.staggered) {
           enemy.staggered = false;
@@ -1489,7 +1645,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             tally!.credit('family', by, null, 'turns', 1);
             staggeredBy!.delete(enemy);
           }
-          continue;
+          return;
         }
         const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
         const enraged = boss?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2;
@@ -1500,31 +1656,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           (enraged ? rules.enrageMultiplier : 1) *
           (beast ? beastDamage : 1);
         const sweeping = boss?.effect === 'sweep';
-        // Nobody is hurt between these reads, so one pass over the conscious heroes serves.
-        const living = alive();
-        // A taunt pulls every single-target attack onto its hero; a distraction leaves the weakest ally alone.
-        const taunting = ctx.taunt && living.find((h) => h.member.heroId === ctx.taunt!.heroId);
-        const spared = ctx.shield && living.length > 1 ? living.reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low)) : undefined;
-        const pool = spared ? living.filter((h) => h !== spared) : living;
-        // A Dragon's gaze makes its wearer a less likely target.
-        const threatOf = (h: HeroState) =>
-          h.member.threat *
-          (h.row === 'back' ? formationRules.backRowWeight : 1) *
-          (1 - affixTotal(h.member, 'targetWeight') / 100) *
-          (has(h, 'guard', attackerTags)
-            ? isStrong(h, 'guard', attackerTags)
-              ? gearKeywordRules.strong.guard.targetWeight
-              : gearKeywordRules.guard.targetWeight
-            : 1);
-        // Zero-threat heroes can still be the only target left; then anyone will do.
-        const targets =
-          sweeping
-            ? pool
-            : taunting
-              ? [taunting]
-              : pool.length
-                ? [rng.weighted(pool, pool.some((h) => threatOf(h) > 0) ? threatOf : () => 1)]
-                : [];
+        // A committed clock-mode intent wins; otherwise the target is rolled now, as in round mode.
+        const targets = committed ?? rollTargets(enemy);
         for (const hero of targets) {
           events.push({ kind: 'attack', enemy: enemies.indexOf(enemy), hero: heroIndex(hero) });
           // A Vanished hero slips out of the way of every attack.
@@ -1606,6 +1739,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           }
           // A taunting hero braces for the hits they draw.
           if (ctx.taunt?.heroId === hero.member.heroId) taken *= ctx.taunt.damageTaken;
+          // A water hit may chill the hero: their gauge fills slower for a while.
+          if (clockMode && element === 'water' && rng.chance(fightRules.clock.chillChance))
+            hero.fx = withSlow(hero.fx, fightRules.clock.slow.mult, currentTick + ticksOf(fightRules.clock.slow.seconds));
           // A Mana shield or Ward swallows the whole hit.
           const absorbed = ctx.absorbs.get(hero.member.heroId);
           if (absorbed !== undefined) {
@@ -1692,7 +1828,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             if (--counter.hits <= 0) ctx.counters.delete(hero.member.heroId);
           }
         }
+    };
+    const enemiesAttack = (round: number) => {
+      if (surprised && round === 1) {
+        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
+        tally?.credit('family', surprised.effect, null, 'turns', living().length);
+        return;
       }
+      for (const enemy of enemies.filter((e) => e.hp > 0)) enemyAttack(enemy, round);
       // The attack phase counts a taunt's, a distraction's and a Vanish's rounds down.
       if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
       if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
@@ -1702,6 +1845,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const maxRounds = rules.maxRounds;
     /** The round now playing; the Opener's crit lift reads it. */
     let currentRound = 0;
+    /** The tick now playing on the clock (clock mode). */
+    let currentTick = 0;
     /**
      * Plays the hero's consumable now — their slot's, or the Alchemist's second
      * potion when the slot is empty; a revival draught needs a fallen ally, the
@@ -1729,7 +1874,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           hitEnemy(enemy, id, Math.round(elixir.damage * TIER_SCALE[dungeon.tier - 1] * weaponMultiplier('fire', enemyElement(enemy.def))), bomb);
         }
       } else if (elixir?.kind === 'smokeBomb') {
-        for (const enemy of living()) enemy.staggered = true;
+        // On the clock every enemy's gauge restarts from 0 (an Interrupt), cancelling any wind-up.
+        for (const enemy of living()) {
+          if (clockMode) {
+            enemy.windUp = null;
+            enemy.windUpName = null;
+            restartGauge(enemy);
+          } else enemy.staggered = true;
+        }
       } else if (elixir?.kind === 'revive') {
         const chosen = target?.side === 'hero' ? heroes[target.index] : undefined;
         const victim = chosen?.out ? chosen : heroes.find((h) => h.out);
@@ -1740,7 +1892,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       } else if (elixir?.kind === 'stat') {
         hero.member = { ...hero.member, [elixir.stat]: Math.round(hero.member[elixir.stat] * elixir.multiplier) };
       } else if (elixir?.kind === 'speed') {
-        hero.member = { ...hero.member, speed: hero.member.speed + elixir.add };
+        // On the clock, Quicksilver is haste for the rest of the fight.
+        if (clockMode) hero.fx = withHaste(hero.fx, fightRules.clock.quicksilverHaste, Number.MAX_SAFE_INTEGER);
+        else hero.member = { ...hero.member, speed: hero.member.speed + elixir.add };
       } else if (elixir?.kind === 'crit') {
         hero.member = { ...hero.member, crit: hero.member.crit + elixir.add };
       } else if (elixir?.kind === 'oil') {
@@ -1784,7 +1938,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         if (action.kind === 'row') {
           if (hero.row === action.row) continue;
           hero.row = action.row;
-          hero.skipNext = !hero.out;
+          // Clock mode: a row swap resets the mover's gauge; a downed hero moves free.
+          if (clockMode) {
+            if (!hero.out) hero.gauge = 0;
+          } else {
+            hero.skipNext = !hero.out;
+          }
           events.push({ kind: 'row', hero: heroIndex(hero), row: action.row });
         } else {
           acting = true;
@@ -1804,7 +1963,13 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
       }
     };
-    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable };
+    const usesLeft = (hero: HeroState) => {
+      const def = specialOf(hero);
+      if (!def) return 0;
+      if (def.uses === 'betweenFights') return Infinity;
+      return (ownUseLeft(hero, def) ? 1 : 0) + (bonusUses.get(hero.member.heroId) ?? 0);
+    };
+    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft };
     // Raised enemies join with the family effects that scale summons; their damage multiplies their own.
     const raisedAllies = allies.map((ally) => {
       const hero = heroes.find((h) => h.member.heroId === ally.heroId)!;
@@ -1830,6 +1995,169 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       /** A family's own summon fights wholly for it. */
       const ownShare = (): { shares?: Share[] } => (tally && hookOwner ? { shares: [{ kind: 'family', id: hookOwner, heroId: null, frac: 1 }] } : {});
       runHooks('fightReady', ready);
+    }
+    /**
+     * Clock mode: the fight advances one tick at a time. Every standing actor
+     * fills its own gauge by its Speed's action time and acts when full; the
+     * overflow is kept and breaks ties (then heroes before enemies, then index).
+     */
+    let roared = false;
+    const clockFight = function* (): FightRun {
+      const tickMs = fightRules.tickMs;
+      const maxTicks = (fightRules.maxSeconds * 1000) / tickMs;
+      const roundTicks = Math.round(fightRules.roundMs / tickMs);
+      try {
+        for (let tick = 1; tick <= maxTicks; tick++) {
+          announceDowns();
+          applyActions(yield);
+          result.rounds = Math.ceil((tick * tickMs) / fightRules.roundMs);
+          currentRound = result.rounds;
+          currentTick = tick;
+          // Lasting effects land every round (4 s), as in round mode.
+          if (tick % roundTicks === 0) {
+            for (const dot of ctx.dots) {
+              if (dot.enemy.hp <= 0) continue;
+              hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares);
+              dot.rounds--;
+            }
+            ctx.dots = ctx.dots.filter((dot) => dot.rounds > 0 && dot.enemy.hp > 0);
+            if (ctx.hot) {
+              alive().forEach((h) => {
+                const healed = heal(h, ctx.hot!.pct, result);
+                tally?.healBy(ctx.hot!.heroId, healed);
+              });
+              ctx.hot.rounds--;
+              if (ctx.hot.rounds <= 0) ctx.hot = null;
+            }
+            if (ctx.party && --ctx.party.rounds < 0) ctx.party = null;
+            // Taunt, distraction, Vanish and summons count down in seconds like the rest (1 round = 4 s).
+            if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
+            if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
+            ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left > 1).map(([id, left]) => [id, left - 1]));
+            ctx.summons = ctx.summons
+              .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
+              .filter((summon) => summon.rounds === null || summon.rounds > 0);
+          }
+          // A winding-up enemy telegraphs instead of filling; the blow lands when the wind-up ends. Freeze holds it.
+          for (const enemy of enemies) {
+            if (enemy.hp <= 0 || enemy.windUp === null) continue;
+            if (frozenAt(enemy.fx, tick)) continue;
+            enemy.windUp -= tickMs / 1000;
+            if (enemy.windUp > 1e-9) continue;
+            enemy.windUp = null;
+            enemyAttack(enemy, currentRound, resolveIntent(enemy));
+            restartGauge(enemy);
+            if (enemies.every((e) => e.hp <= 0)) {
+              result.cleared = true;
+              return;
+            }
+            if (alive().length === 0) return;
+          }
+          // A roaring boss, the first time it drops below its threshold: every hero's gauge restarts.
+          const roarer = bossOf();
+          if (roarer && !roared && roarer.hp > 0 && bossClockRules.roar.bosses.includes(roarer.def.id) && roarer.hp < roarer.maxHp * bossClockRules.roar.atHpShare) {
+            roared = true;
+            for (const hero of alive()) hero.gauge = 0;
+            events.push({ kind: 'roar', enemy: enemies.indexOf(roarer) });
+          }
+          for (const hero of alive()) {
+            // Fleet-footed: haste while in the back row.
+            const rowHaste = hero.member.abilities.find((a) => a.kind === 'backRowHaste');
+            const extra = rowHaste && hero.row === 'back' ? rowHaste.multiplier : 1;
+            hero.gauge = Math.min(2, hero.gauge + clockFillPerTick(hero.member.speed, 'hero', hero.fx, tick, extra));
+          }
+          for (const enemy of enemies) {
+            if (enemy.hp <= 0 || enemy.windUp !== null) continue;
+            // An enraged boss (below half HP) hastes.
+            const bossDef = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
+            if (bossDef?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2 && !enemy.fx.haste)
+              enemy.fx = withHaste(enemy.fx, bossClockRules.enrageHaste, Number.MAX_SAFE_INTEGER);
+            enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy', enemy.fx, tick));
+          }
+          const full = [
+            ...alive().map((h) => ({ side: 'hero' as const, actor: h as HeroState | EnemyState, i: heroes.indexOf(h), over: h.gauge - 1 })),
+            ...enemies.filter((e) => e.hp > 0).map((e) => ({ side: 'enemy' as const, actor: e as HeroState | EnemyState, i: enemies.indexOf(e), over: e.gauge - 1 })),
+          ]
+            .filter((a) => a.over >= 0)
+            .sort((a, b) => b.over - a.over || (a.side === b.side ? a.i - b.i : a.side === 'hero' ? -1 : 1));
+          for (const actor of full) {
+            if (actor.side === 'hero') {
+              const hero = actor.actor as HeroState;
+              if (hero.out || hero.gauge < 1) continue;
+              hero.gauge -= 1;
+              heroesAttack([hero]);
+              // Summons and raised allies strike on their owner's action.
+              for (const ally of [...raisedAllies, ...ctx.summons]) {
+                if (ally.heroId !== hero.member.heroId) continue;
+                const target = enemies.find((e) => e.hp > 0);
+                if (!target) break;
+                if ('tag' in ally) hitEnemy(target, ally.heroId, ally.def.damage * ally.damage, ally.shares, false);
+                else hitEnemy(target, ally.heroId, ally.damage, ally.shares, false);
+              }
+            } else {
+              const enemy = actor.actor as EnemyState;
+              if (enemy.hp <= 0 || enemy.gauge < 1 || enemy.windUp !== null) continue;
+              if (isBigHit(enemy.def, isBoss)) {
+                // A big hit telegraphs: the gauge empties and the blow lands on the committed target after the wind-up.
+                enemy.windUp = fightRules.clock.windUpSeconds;
+                enemy.windUpName = windUpNameOf(enemy.def, isBoss);
+                events.push({ kind: 'windUp', enemy: enemies.indexOf(enemy), name: enemy.windUpName });
+                enemy.gauge = 0;
+              } else {
+                enemyAttack(enemy, currentRound, resolveIntent(enemy));
+                restartGauge(enemy);
+              }
+            }
+            if (enemies.every((e) => e.hp <= 0)) {
+              result.cleared = true;
+              return;
+            }
+            if (alive().length === 0) return;
+          }
+        }
+      } finally {
+        announceDowns();
+        fightShields = null;
+      }
+    };
+
+    // On the clock the fight opens on the gauges: everyone at 0, then the
+    // first-strike effects fill theirs. An ambush fills the enemies' (Darkness
+    // missed); a turned ambush (Watch 2) fills the party's halfway instead.
+    if (clockMode) {
+      const start = fightRules.clock.headStart;
+      const firstStruck = new Set(alive().filter((h) => has(h, 'reach', anyTags)));
+      for (const hero of alive()) {
+        let gauge = 0;
+        if (firstStruck.has(hero)) gauge = isStrong(hero, 'reach', anyTags) ? start.strongReach : start.firstStrike;
+        // Volley 1 lets the first ranged hero loose first; Watch 3 the first hero left.
+        if (gauge < 1 && (families.volley ?? 0) >= 1 && hero.member.ranged) gauge = start.firstStrike;
+        else if (gauge < 1 && (families.watch ?? 0) >= 3) gauge = start.firstStrike;
+        // Watch 1 and Far sight are partial head starts.
+        if ((families.watch ?? 0) >= 1) gauge = Math.max(gauge, start.watch);
+        if (affixTotal(hero.member, 'firstRoundSpeed') > 0) gauge = Math.max(gauge, start.farSight);
+        hero.gauge = ambush ? 0 : surprised ? start.turnedAmbush : gauge;
+        // Patient: the first hit of the fight is stronger.
+        const patient = hero.member.abilities.find((a) => a.kind === 'patient');
+        if (patient) nextAttackMultiplier.set(hero.member.heroId, patient.damageMultiplier);
+      }
+      for (const enemy of enemies) if (enemy.hp > 0) enemy.gauge = ambush ? start.ambush : 0;
+      // Timed gauge effects start fresh each fight; underwater slows the party all fight long.
+      for (const hero of alive()) {
+        hero.fx = emptyFx();
+        if (underwater) hero.fx = withSlow(hero.fx, fightRules.clock.underwaterSlow, Number.MAX_SAFE_INTEGER);
+      }
+      // A boss's allies catch its speed aura all fight.
+      if (isBoss) for (const enemy of enemies) if (enemy.hp > 0 && enemy !== bossOf()) enemy.fx = withHaste(enemy.fx, bossClockRules.auraHaste, Number.MAX_SAFE_INTEGER);
+      // On the clock every enemy commits its intent as its gauge starts.
+      for (const enemy of enemies) if (enemy.hp > 0) enemy.intent = rollIntent(enemy);
+      // A turned ambush: the enemies start at 0, and the effect is logged as in round mode.
+      if (surprised) {
+        result.effects.push({ heroId: surprised.heroId, key: 'family', familyEffect: surprised.effect });
+        tally?.credit('family', surprised.effect, null, 'turns', alive().length);
+      }
+      yield* clockFight();
+      return;
     }
     try {
       for (let round = 1; round <= maxRounds; round++) {

@@ -145,6 +145,17 @@ describe('the screens', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: heroId } });
   });
 
+  it('shows the hero’s action time on the sheet', () => {
+    const heroes = profile.roster.heroes;
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    mockRouteParams = { id: heroes[1].id };
+    const tree = render(<HeroSheet />);
+    expect(textOf(tree)).toMatch(/Acts every \d+\.\d s/);
+    act(() => tree.unmount());
+  });
+
   it('steps to the next mercenary sheet, with no arrow on the last one', () => {
     const heroes = profile.roster.heroes;
     act(() => {
@@ -162,16 +173,22 @@ describe('the screens', () => {
     expect(last.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })).toHaveLength(0);
   });
 
-  it('plays a fight round by round, saving its rounds, to its end on the run', () => {
+  it('plays a fight tick by tick, saving only when an order is given, to its end on the run', () => {
     act(() => {
       useGameStore.setState({ profile, run: inFight() });
     });
     const tree = render(<Fight />);
-    expect(textOf(tree)).toContain('round 0');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
-    const pending = useGameStore.getState().run!.pending;
-    expect(pending).toMatchObject({ kind: 'fight', round: 2 });
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * (fightRules.maxRounds + 2)));
+    expect(textOf(tree)).toContain('0:00');
+    const before = useGameStore.getState().run;
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 20));
+    // Ticks alone don't write the save.
+    expect(useGameStore.getState().run).toBe(before);
+    expect(textOf(tree)).toContain('0:02');
+    // An order does, with the tick it applied at.
+    act(() => tree.root.findAll((n) => n.props.testID === 'enemy-0')[0].props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.tickMs));
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 21, inputs: [{ tick: 21 }] });
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * (fightRules.maxSeconds * 10 + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
   });
 
@@ -182,16 +199,62 @@ describe('the screens', () => {
     const tree = render(<Fight />);
     const clock = (label: string) => tree.root.findAllByProps({ accessibilityLabel: label })[0];
     act(() => clock('Pause').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
-    expect(textOf(tree)).toContain('round 0');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 30));
+    expect(textOf(tree)).toContain('0:00');
     act(() => clock('Double speed').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 1');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:01');
     act(() => clock('Play').props.onPress());
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 1');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs / 2));
-    expect(textOf(tree)).toContain('round 2');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:01');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 5));
+    expect(textOf(tree)).toContain('0:02');
+  });
+
+  it('shows a tapped focus and a lane swap at once, before the next tick plays them', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Pause' })[0].props.onPress());
+    const enemy = () => tree.root.find((n) => typeof n.type === 'string' && n.props.testID === 'enemy-0');
+    act(() => tree.root.findAll((n) => n.props.testID === 'enemy-0')[0].props.onPress());
+    expect(enemy().props.accessibilityLabel).toContain('focused');
+    // Slide a back-row hero to the front: the front-liners step back, every mover marked.
+    const tokens = () => tree.root.findAll((n) => typeof n.props.onDragRow === 'function');
+    const back = tokens().find((t) => t.props.hero.row === 'back')!;
+    const front = tokens().filter((t) => t.props.hero.row === 'front').map((t) => t.props.hero.heroId);
+    act(() => back.props.onDragRow(back.props.hero.heroId, 'front'));
+    for (const t of tokens()) {
+      const id = t.props.hero.heroId;
+      if (id === back.props.hero.heroId) expect(t.props).toMatchObject({ moving: true, hero: { row: 'front' } });
+      else if (front.includes(id)) expect(t.props).toMatchObject({ moving: true, hero: { row: 'back' } });
+      else expect(t.props.moving).toBe(false);
+    }
+  });
+
+  it('greys a spent special and says why when it is tapped', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const counted = () =>
+      tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && Number.isFinite(n.props.hero.specialUses) && n.props.hero.specialUses > 0);
+    const column = counted()[0];
+    expect(column).toBeDefined();
+    const heroId = column.props.hero.heroId;
+    act(() => column.props.onSpecial(heroId));
+    // A special that asks for a target waits on a tap; take the first enemy.
+    const enemy = tree.root.findAll((n) => n.props.testID === 'enemy-0')[0];
+    if (textOf(tree).includes('Tap an enemy')) act(() => enemy.props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.roundMs));
+    const spent = tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && n.props.hero.heroId === heroId)[0];
+    expect(spent.props.hero).toMatchObject({ specialReady: false, specialUses: 0 });
+    // Counts show only from two uses up.
+    expect(textOf(tree)).not.toMatch(/"[01]×"/);
+    const button = spent.findAll((n) => n.props.accessibilityState?.disabled === true && typeof n.props.onPress === 'function')[0];
+    act(() => button.props.onPress());
+    expect(textOf(tree)).toContain('no uses left');
   });
 
   it('shows the first-fight tutorial once: the fight waits for it, and dismissing marks it seen', () => {
@@ -200,24 +263,24 @@ describe('the screens', () => {
     });
     const tree = render(<Fight />);
     expect(textOf(tree)).toContain('Nothing acts on its own');
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 2));
-    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', round: 0 });
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 20));
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 0 });
     const gotIt = tree.root.findAllByProps({ title: 'Got it' })[0];
     act(() => gotIt.props.onPress());
     expect(useGameStore.getState().profile!.seenTutorial).toBe(true);
     expect(textOf(tree)).not.toContain('Nothing acts on its own');
   });
 
-  it('comes back to a lost fight paused at the round it reached', () => {
+  it('comes back to a lost fight paused at the tick it reached', () => {
     const run = inFight();
     act(() => {
-      useGameStore.setState({ profile, run: { ...run, pending: { ...run.pending!, kind: 'fight', inputs: [], round: 3 } as typeof run.pending } });
+      useGameStore.setState({ profile, run: { ...run, pending: { ...run.pending!, kind: 'fight', inputs: [], tick: 30 } as typeof run.pending } });
     });
     const tree = render(<Fight />);
-    expect(textOf(tree)).toContain('round 3');
+    expect(textOf(tree)).toContain('0:03');
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Play' }).length).toBeGreaterThan(0);
-    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
-    expect(textOf(tree)).toContain('round 3');
+    act(() => jest.advanceTimersByTime(fightRules.tickMs * 30));
+    expect(textOf(tree)).toContain('0:03');
   });
 
   it('shows a hero’s sheet — stats, passive and active, equipment — and equips a stash piece', () => {

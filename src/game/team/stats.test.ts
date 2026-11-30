@@ -82,6 +82,23 @@ describe('baseHeroStats', () => {
 
 const heroAt = (level: number) => ({ ...newHero('h1', 'H', 'warrior', 'resilient'), level });
 
+describe('clock traits', () => {
+  const bare = (traitId: string) => heroStats({ gear: [] }, newHero('h1', 'H', 'warrior', traitId));
+
+  it('Swift adds +2 Speed', () => {
+    expect(bare('swift').speed - bare('none').speed).toBe(2);
+  });
+
+  it('Patient takes −1 Speed', () => {
+    expect(bare('patient').speed - bare('none').speed).toBe(-1);
+  });
+
+  it('Fleet-footed adds no Speed (its haste is row-based, read by the clock)', () => {
+    expect(bare('fleetFooted').speed).toBe(bare('none').speed);
+  });
+});
+
+
 describe('addXp at the cap', () => {
   it('gives nothing at 15 and never goes past it', () => {
     const maxed = addXp(heroAt(15), 1000);

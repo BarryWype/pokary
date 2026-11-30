@@ -62,7 +62,7 @@ export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumab
 
 /** A choice the run waits on: a room's fight, or a loot room's finds to look over. */
 export type Pending =
-  | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; round: number }
+  | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; tick: number }
   | { kind: 'loot'; roomId: string; finds: Reward[] };
 
 export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'consumable'; itemId: string };

@@ -303,6 +303,12 @@ export type Ability =
   | { kind: 'hungerResist'; multiplier: number }
   /** This hero counts as having the keyword (traits). */
   | { kind: 'keyword'; keyword: Keyword }
+  /** Flat stat add (traits): Swift's +Speed, Patient's −Speed. */
+  | { kind: 'statAdd'; stat: keyof Stats; add: number }
+  /** Fill multiplier while in the back row (clock mode; Fleet-footed). */
+  | { kind: 'backRowHaste'; multiplier: number }
+  /** −Speed, and the first hit of each fight deals ×`damageMultiplier` (clock mode; Patient). */
+  | { kind: 'patient'; speedAdd: number; damageMultiplier: number }
   // Class signatures (see threats/signatures.ts and expeditions/simulate.ts).
   /** The party's penalties from this threat are multiplied by this. */
   | { kind: 'penaltyReduce'; threat: ThreatId; multiplier: number }
@@ -374,7 +380,9 @@ export type SpecialId =
   | 'summon'
   | 'parley'
   | 'feast'
-  | 'turret';
+  | 'turret'
+  | 'adrenaline'
+  | 'tremor';
 
 /** What a special does when it fires; every number lives in the data, none in engine code. */
 export type SpecialEffect =
@@ -422,7 +430,17 @@ export type SpecialEffect =
   /** A temporary ally dealing `share` of the hero's hit each round, for `rounds` (null: the whole fight). */
   | { kind: 'ally'; share: number; rounds: number | null }
   /** `rolls` extra loot rolls from the boss's row. */
-  | { kind: 'extraLoot'; rolls: number };
+  | { kind: 'extraLoot'; rolls: number }
+  /** The hero's gauge fills at once (clock mode: act now), once per fight. */
+  | { kind: 'actNow' }
+  /** The hero's fill is multiplied by `mult` for `seconds` (clock mode: haste). */
+  | { kind: 'haste'; mult: number; seconds: number }
+  /** Every ally's gauge gains `pct` at once (clock mode: rouse). */
+  | { kind: 'rouse'; pct: number }
+  /** `target` loses `pct` of its gauge at once (clock mode: knockback), with a `chance` to land. */
+  | { kind: 'knockback'; target: 'strongest' | 'one' | 'all' | 'boss'; pct: number; chance: number }
+  /** `target`'s gauge pauses for `seconds` (clock mode: freeze), with a `chance` to land. */
+  | { kind: 'freeze'; target: 'strongest' | 'one' | 'all' | 'boss'; seconds: number; chance: number };
 
 /**
  * When a special fires on its own. Nothing in an effect may depend on the

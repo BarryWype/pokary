@@ -4,7 +4,7 @@ import type { Profile } from './profile';
 import type { Recruit } from './roster/recruit';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -18,6 +18,28 @@ type SaveV1 = {
   }) | null;
   run: unknown;
 };
+
+/** The saved state as version 2 wrote it: a pending fight stored its inputs by `round`. */
+type SaveV2 = Omit<Save, 'run'> & {
+  run: (Omit<NonNullable<Save['run']>, 'pending'> & {
+    pending:
+      | { kind: 'loot'; roomId: string; finds: unknown[] }
+      | { kind: 'fight'; roomId: string; from: string; inputs: unknown; round: number }
+      | null;
+  }) | null;
+};
+
+/**
+ * v2 → v3: room fights run on per-character clocks, so a pending fight stores
+ * `tick` instead of `round`. A fight in progress restarts from tick 0 with the
+ * same seed and no inputs (allowed before the first public build).
+ */
+export function migrateV2toV3(save: SaveV2): Save {
+  const { run } = save;
+  if (!run || run.pending?.kind !== 'fight') return save as Save;
+  const { round: _round, ...pending } = run.pending;
+  return { ...save, run: { ...run, pending: { ...pending, inputs: [], tick: 0 } } } as Save;
+}
 
 /**
  * v1 → v2: the dungeon's rooms and the squad's slots changed shape (blind
@@ -42,11 +64,11 @@ export function migrateV1toV2(save: SaveV1): Save {
 }
 
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2];
+const steps = [migrateV1toV2, migrateV2toV3];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {
   let save = persisted as Save;
-  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1);
+  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2);
   return save;
 }
