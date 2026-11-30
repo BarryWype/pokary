@@ -10,7 +10,7 @@ import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
-import { mapArt, roomMarks } from '@/content/ui';
+import { mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
 import { roomMark } from '@/game/dungeon/marks';
@@ -139,8 +139,10 @@ function Legend({ onClose }: { onClose: () => void }) {
             <Text style={styles.sheetTitle}>Reading the map</Text>
             <ScrollView style={styles.legendList} contentContainerStyle={styles.legendEntries}>
               {line(null, '?', 'An unexplored room: only its way in is known. Tap it to go in, or to see how to open its door.')}
-              {line(roomMarks.fight.icon, null, 'A cleared room shows what it was. Walk back through it freely.')}
-              {line(roomMarks.keyRoom.icon, null, 'A key holder guards a key; the boss door needs them all.')}
+              {/* Every mark a cleared room can show, straight from the content, so the legend can't drift from the map. */}
+              {(Object.keys(roomMarks) as (keyof typeof roomMarks)[]).map((mark) =>
+                line(roomMarks[mark].icon, null, `${roomMarks[mark].name}: ${roomMarkHints[mark]}`),
+              )}
               {line(mapArt.padlock, null, 'A locked door: Cunning or a lockpick opens a side door.')}
               {line(mapArt.torch, null, `Each new room burns a torch. With none left, the Darkness threat rises by ${runRules.darknessPerRoom} for every new room.`)}
             </ScrollView>

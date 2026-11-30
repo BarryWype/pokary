@@ -4,6 +4,7 @@ import { fightRules } from '@/content/fight';
 import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
+import { roomMarks } from '@/content/ui';
 import { GameIcon } from '@/components/GameIcon';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
@@ -322,6 +323,8 @@ describe('the screens', () => {
     });
     const tree = render(<RunMap />);
     expect(textOf(tree)).toContain('Reading the map');
+    // Every mark a cleared room can show on the map is in the legend.
+    for (const mark of Object.values(roomMarks)) expect(textOf(tree)).toContain(mark.name);
     // The legend sits over the whole screen, not inside the map panel that could clip it.
     const viewport = tree.root.find((n) => n.props.testID === 'map-viewport');
     expect(viewport.findAll((n) => n.props.testID === 'map-legend')).toHaveLength(0);

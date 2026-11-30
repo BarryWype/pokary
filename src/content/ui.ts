@@ -26,6 +26,18 @@ export const roomMarks: Record<RoomMark, { icon: ImageSourcePropType; name: stri
   keyRoom: { icon: require('../../assets/images/map/key.png'), name: 'A key holder' },
 };
 
+/** What each cleared-room mark means, for the map's legend (content strings). */
+export const roomMarkHints: Record<RoomMark, string> = {
+  start: 'The way in: where the run begins, and where a wipe sends you back.',
+  fight: 'A fight room. Cleared rooms can be walked back through freely.',
+  loot: 'A loot room: what you found is banked when the run ends.',
+  trap: 'A trap room: answer the Traps threat, or take the hit.',
+  nothing: 'An empty room.',
+  boss: 'The boss room: its door needs every key.',
+  gate: 'The gatekeeper: a fight guarding a wing of the dungeon.',
+  keyRoom: 'A key holder guards a key; the boss door needs them all.',
+};
+
 /** The map's other pixel art. */
 export const mapArt = {
   stone: require('../../assets/images/map/stone.png'),
