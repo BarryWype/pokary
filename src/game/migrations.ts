@@ -5,7 +5,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -78,12 +78,25 @@ export function migrateV3toV4(save: SaveV3): Save {
   return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
 }
 
+/** The saved state as version 4 wrote it: the profile had `innTier` but no `tavern` (v4 builds predate the tavern's new faces). */
+type SaveV4 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'tavern'> & { tavern?: Profile['tavern'] }) | null };
+
+/**
+ * v4 → v5: the tavern's new faces are saved on the profile, so it carries
+ * `tavern`. Version 4 saves from before that change start with nobody
+ * looking for work until their next run.
+ */
+export function migrateV4toV5(save: SaveV4): Save {
+  if (!save.profile) return save as Save;
+  return { ...save, profile: { ...save.profile, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {
   let save = persisted as Save;
-  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3);
+  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3 & SaveV4);
   return save;
 }

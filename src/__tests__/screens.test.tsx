@@ -5,6 +5,7 @@ import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
 import { neighbours } from '@/game/dungeon/generate';
 import { enterRoom, startRun } from '@/game/dungeon/run';
+import { migrateSave } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 
@@ -108,6 +109,24 @@ describe('the screens', () => {
     });
     act(() => tree2.root.findAllByProps({ accessibilityLabel: 'Empty site' })[0].props.onPress());
     expect(textOf(tree2)).toContain('Could become');
+  });
+
+  it('opens the tavern for a version 4 save (no tavern field) after migration — no crash', () => {
+    // A v4 save as the guild-village build wrote it: innTier present, no tavern.
+    const { tavern: _tavern, ...v4profile } = profile;
+    const migrated = migrateSave({ offer: null, profile: v4profile, run: null }, 4);
+    expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
+    act(() => {
+      useGameStore.setState({ profile: migrated.profile, run: null });
+    });
+    const tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Looking for work');
   });
 
   it('sends a run in progress back to the map when the app opens', () => {

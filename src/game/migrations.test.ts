@@ -1,4 +1,4 @@
-import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, migrateV3toV4, type Save } from './migrations';
+import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, type Save } from './migrations';
 import type { Profile } from './profile';
 
 /** A version 1 profile, as the app wrote it before lockpicks, the tutorial flag and the auto removal. */
@@ -50,6 +50,17 @@ describe('the save migrations', () => {
     expect(migrateSave(v3 as never, 3).profile!.tavern).toEqual({ offer: [], hired: [] });
     // A null profile passes through.
     expect(migrateV3toV4({ offer: null, profile: null, run: null }).profile).toBeNull();
+  });
+
+  it('v4 → v5 gives the profile an empty tavern (v4 saves predate the tavern’s new faces)', () => {
+    // A version 4 save as the guild-village build wrote it: innTier present, no tavern.
+    const v4 = { offer: null, profile: { ...profileV1, lockpicks: 0, seenTutorial: true, innTier: 1 }, run: null };
+    const migrated = migrateV4toV5(v4 as never);
+    expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
+    expect(migrated.profile!.innTier).toBe(1);
+    expect(migrateSave(v4 as never, 4).profile!.tavern).toEqual({ offer: [], hired: [] });
+    expect(migrateSave(v4 as never, 4).profile!.innTier).toBe(1);
+    expect(migrateV4toV5({ offer: null, profile: null, run: null }).profile).toBeNull();
   });
 
   it('migrateSave applies the steps from the save’s version and passes the current one through', () => {
