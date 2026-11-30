@@ -5,6 +5,8 @@ import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
+import { BottomNav } from '@/components/village/BottomNav';
+import { GlobalNav } from '@/components/village/GlobalNav';
 import { neighbours } from '@/game/dungeon/generate';
 import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
 import { enterRoom, startRun } from '@/game/dungeon/run';
@@ -28,10 +30,12 @@ import Squad from '@/app/squad';
 
 const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), dismissAll: jest.fn(), push: jest.fn(), back: jest.fn() };
 let mockRouteParams: Record<string, string> = {};
+let mockPathname = '/';
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
+  usePathname: () => mockPathname,
   usePreventRemove: () => {},
   useFocusEffect: (cb: () => void | (() => void)) => jest.requireActual('react').useEffect(cb, []),
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
@@ -261,6 +265,23 @@ describe('the screens', () => {
     expect(textOf(render(<Location />))).toContain('The Gnawing Caves');
     act(() => screen!.unmount());
     expect(textOf(render(<Squad />))).toContain('Front row');
+  });
+
+  it('lights Dungeons in the bottom nav while the squad is picked, and on the way there', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const lit = (pathname: string) => {
+      mockPathname = pathname;
+      const tree = render(<GlobalNav />);
+      const active = tree.root.findByType(BottomNav).props.active;
+      act(() => tree.unmount());
+      return active;
+    };
+    expect(lit('/location')).toBe('setOut');
+    expect(lit('/squad')).toBe('setOut');
+    expect(lit('/inventory')).toBe('inventory');
+    mockPathname = '/';
   });
 
   it('shows the squad bonuses over the hero list, and empties them with the squad', () => {

@@ -17,7 +17,8 @@ export function GlobalNav() {
   const router = useRouter();
   const squadCount = useGameStore((s) => s.profile?.squad.length ?? 0);
   if (pathname === '/' || pathname === '/menu' || pathname.startsWith('/run')) return null;
-  const active: Entry | null = pathname === '/inventory' ? 'inventory' : pathname === '/location' ? 'setOut' : pathname === '/squad' ? 'roster' : null;
+  // The squad is picked on the way into a dungeon (Set out → Choose the squad), so it lights Dungeons.
+  const active: Entry | null = pathname === '/inventory' ? 'inventory' : pathname === '/location' || pathname === '/squad' ? 'setOut' : null;
   return (
     <BottomNav
       active={active}
