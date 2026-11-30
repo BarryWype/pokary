@@ -1,7 +1,7 @@
 import { heroClasses } from '@/content/heroes';
 import { runRules } from '@/content/locations';
 import { itemById } from '@/content/lookup';
-import { baseClasses, squadSize } from '@/content/roster';
+import { baseClasses, rosterCapByInnTier, squadSize } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
 
 import type { SquadSlot } from './dungeon/run';
@@ -153,10 +153,17 @@ export function freeRecruitOffer(profile: Profile, squad: string[]): Recruit[] {
   return lacking.slice(0, 3).map((classId, i) => recruit(`h${n + i + 1}`, classId, `${profile.seed}|tavern`));
 }
 
+/** How many heroes the guild can house: the inn's renovations make room. */
+export const rosterCap = (profile: Pick<Profile, 'innTier'>) => rosterCapByInnTier[Math.min(profile.innTier, rosterCapByInnTier.length - 1)];
+
+/** Whether the roster has no room left: a full guild can't hire, but keeps whoever it has, even over the cap. */
+export const rosterFull = (profile: Profile) => profile.roster.heroes.length >= rosterCap(profile);
+
+/** Hires one of the free recruits; refused while the roster is full, and the offer waits for room. */
 export function claimRecruit(profile: Profile, index: number): Profile {
   const offer = profile.freeRecruit;
   const pick = offer && !offer.claimed ? offer.offer[index] : undefined;
-  if (!pick) return profile;
+  if (!pick || rosterFull(profile)) return profile;
   return {
     ...profile,
     roster: { heroes: [...profile.roster.heroes, pick.hero], gear: [...profile.roster.gear, ...pick.gear] },

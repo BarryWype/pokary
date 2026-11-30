@@ -7,7 +7,11 @@ export const baseClasses: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cle
 export const squadSize = 3;
 
 /** The hall's roster panel shows "n / max" against this (hiring is not capped by it yet). */
-export const rosterMax = 6;
+/**
+ * How many heroes the guild can house, by the inn's renovation tier (0 is the
+ * run-down inn). Placeholder numbers, to tune.
+ */
+export const rosterCapByInnTier = [6, 8, 10] as const;
 
 /** The recruit roll (see taverns/roll.ts). */
 export const recruitRules = {

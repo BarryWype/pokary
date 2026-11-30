@@ -12,9 +12,9 @@ import { ShopPanel } from '@/components/village/ShopPanel';
 import { SitePanel } from '@/components/village/SitePanel';
 import { TavernPanel } from '@/components/village/TavernPanel';
 import { VillageFrieze } from '@/components/village/VillageFrieze';
-import { rosterMax, squadSize } from '@/content/roster';
+import { squadSize } from '@/content/roster';
 import { villageNames, type VillageBuilding } from '@/content/village';
-import { isInjured } from '@/game/profile';
+import { isInjured, rosterCap } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
@@ -111,7 +111,7 @@ function RosterPanel({ profile, onHero, onSquad }: { profile: NonNullable<Return
     <>
       <View style={styles.header}>
         <Text style={styles.heading}>Roster</Text>
-        <Text style={styles.muted}>{`${profile.roster.heroes.length} / ${rosterMax}`}</Text>
+        <Text style={styles.muted}>{`${profile.roster.heroes.length} / ${rosterCap(profile)}`}</Text>
         <Button small title="Squad" onPress={onSquad} />
       </View>
       {profile.roster.heroes.map((hero) => (

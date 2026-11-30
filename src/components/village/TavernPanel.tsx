@@ -7,10 +7,10 @@ import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { heroClasses } from '@/content/heroes';
-import { rosterMax } from '@/content/roster';
+import { rosterCapByInnTier } from '@/content/roster';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames } from '@/content/village';
-import { claimRecruit } from '@/game/profile';
+import { claimRecruit, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
@@ -31,6 +31,7 @@ export function TavernPanel({ onClose }: Props) {
   if (!profile) return null;
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
   const claimed = !!profile.freeRecruit?.claimed;
+  const full = rosterFull(profile);
   const next = innRenovations.find((r) => r.toTier === profile.innTier + 1);
 
   const renovate = () => {
@@ -51,7 +52,7 @@ export function TavernPanel({ onClose }: Props) {
           <View style={styles.renoRow}>
             <ItemSlot state="ready" icon={renovationIcon} size={44} accessibilityLabel={next.title} />
             <View style={styles.renoLines}>
-              <Text style={styles.renoTitle}>{next.title}</Text>
+              <Text style={styles.renoTitle}>{`${next.title} · Room for ${rosterCapByInnTier[next.toTier]} heroes`}</Text>
               <Text style={styles.muted}>{next.description}</Text>
             </View>
             <Button
@@ -74,23 +75,24 @@ export function TavernPanel({ onClose }: Props) {
           <View style={styles.chip}>
             <Text style={styles.chipText}>One free recruit after your last run: pick one</Text>
           </View>
+          {full ? <Text style={styles.full}>{`The roster is full (${profile.roster.heroes.length} / ${rosterCap(profile)}). ${next ? 'Renovate the inn to make room.' : 'Make room to hire.'}`}</Text> : null}
           {offer.map(({ hero, gear }, i) => (
-            <RecruitRow key={hero.id} recruit={{ hero, gear }} dimmed={claimed} onHire={() => updateProfile((p) => claimRecruit(p, i))} />
+            <RecruitRow key={hero.id} recruit={{ hero, gear }} dimmed={claimed} full={full} onHire={() => updateProfile((p) => claimRecruit(p, i))} />
           ))}
         </>
       ) : (
         <Text style={styles.muted}>No one’s looking for work. New faces after your next run.</Text>
       )}
       <View style={styles.footer}>
-        <Text style={styles.footerText}>{`Roster ${profile.roster.heroes.length} / ${rosterMax}`}</Text>
+        <Text style={styles.footerText}>{`Roster ${profile.roster.heroes.length} / ${rosterCap(profile)}`}</Text>
         <Text style={styles.footerText}>New faces after your next run</Text>
       </View>
     </>
   );
 }
 
-/** A free recruit: portrait, name, trait, and the Hire / Free button. After a claim the rest show "Moved on", dimmed. */
-function RecruitRow({ recruit, dimmed, onHire }: { recruit: Recruit; dimmed: boolean; onHire: () => void }) {
+/** A free recruit: portrait, name, trait, and the Hire / Free button. After a claim the rest show "Moved on", dimmed; a full roster can't hire. */
+function RecruitRow({ recruit, dimmed, full, onHire }: { recruit: Recruit; dimmed: boolean; full: boolean; onHire: () => void }) {
   const { hero } = recruit;
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
@@ -108,7 +110,7 @@ function RecruitRow({ recruit, dimmed, onHire }: { recruit: Recruit; dimmed: boo
         </View>
         <Text style={styles.muted}>{trait.description}</Text>
       </View>
-      <Button small title={dimmed ? 'Moved on' : 'Hire · free'} disabled={dimmed} onPress={onHire} accessibilityLabel={dimmed ? `${hero.name} moved on` : `Hire ${hero.name} for free`} />
+      <Button small title={dimmed ? 'Moved on' : 'Hire · free'} disabled={dimmed || full} onPress={onHire} accessibilityLabel={dimmed ? `${hero.name} moved on` : `Hire ${hero.name} for free`} />
     </View>
   );
 }
@@ -133,4 +135,5 @@ const styles = StyleSheet.create({
   muted: { color: ui.textMuted, fontSize: 13 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   footerText: { fontSize: 12, color: ui.textMuted },
+  full: { color: ui.danger, fontSize: 13, marginBottom: 6 },
 });

@@ -1,9 +1,12 @@
 import { runRules } from '@/content/locations';
+import { rosterCapByInnTier } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
-import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, newProfile, setSquad, startingOffer } from './profile';
+import { migrateSave } from './migrations';
+import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, newProfile, rosterCap, rosterFull, setSquad, startingOffer } from './profile';
+import { renovateInn } from './village/renovate';
 
 const offer = startingOffer('profile');
 const picked = [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id];
@@ -50,6 +53,39 @@ describe('the guild', () => {
     expect(claimed.roster.heroes).toHaveLength(4);
     expect(claimRecruit(claimed, 1).roster.heroes).toHaveLength(4);
     expect(bankRun(claimed, finished('left')).freeRecruit!.claimed).toBe(true);
+  });
+
+  it('houses more heroes with each renovation of the inn', () => {
+    expect([0, 1, 2].map((innTier) => rosterCap({ innTier: innTier as 0 | 1 | 2 }))).toEqual([...rosterCapByInnTier]);
+    expect(rosterCapByInnTier[0]).toBeLessThan(rosterCapByInnTier[1]);
+    expect(rosterCapByInnTier[1]).toBeLessThan(rosterCapByInnTier[2]);
+  });
+
+  it('caps the roster: a full guild can’t hire, the free recruit waits, and renovating makes room', () => {
+    const p = bankRun(profile(), finished('left'));
+    const cap = rosterCap(p);
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
+    const full = { ...p, gold: 1000, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
+    expect(rosterFull(full)).toBe(true);
+    expect(claimRecruit(full, 0)).toBe(full);
+    expect(full.freeRecruit).toMatchObject({ claimed: false });
+    // Renovating the inn makes room: the same offer is still there to take.
+    const renovated = renovateInn(full);
+    expect(rosterCap(renovated)).toBeGreaterThan(cap);
+    const hired = claimRecruit(renovated, 0);
+    expect(hired.roster.heroes).toHaveLength(cap + 1);
+    expect(hired.freeRecruit).toMatchObject({ claimed: true });
+    // A new guild starts well under the cap.
+    expect(profile().roster.heroes.length).toBeLessThanOrEqual(rosterCap(profile()));
+  });
+
+  it('keeps every hero of a save already over the cap; it just can’t hire', () => {
+    const p = bankRun(profile(), finished('left'));
+    const extra = Array.from({ length: rosterCap(p) }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
+    const crowded = { ...p, roster: { ...p.roster, heroes: [...p.roster.heroes, ...extra] } };
+    const loaded = migrateSave({ offer: null, profile: crowded, run: null } as never, 3).profile!;
+    expect(loaded.roster.heroes).toHaveLength(crowded.roster.heroes.length);
+    expect(claimRecruit(loaded, 0)).toBe(loaded);
   });
 
   it('equips a stash piece to a hero’s slot, and only one that fits and is free', () => {
