@@ -161,8 +161,10 @@ describe('the screens', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/inventory');
     act(() => entry('Set out').props.onPress());
     expect(mockRouter.navigate).toHaveBeenCalledWith('/location');
-    // Settings waits for the main menu route; Set out waits for a squad.
-    expect(entry('Settings').props.disabled).toBe(true);
+    // Settings opens the main menu (/menu, from main-menu); Set out waits for a squad.
+    expect(entry('Settings').props.disabled).toBe(false);
+    act(() => entry('Settings').props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/menu', params: { from: 'game' } });
     act(() => tree.unmount());
     act(() => {
       useGameStore.setState({ profile: { ...profile, squad: [] } });
