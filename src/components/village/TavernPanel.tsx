@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -6,12 +7,14 @@ import { GameIcon } from '@/components/GameIcon';
 import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
+import { dishesText } from '@/content/dishes';
 import { heroClasses } from '@/content/heroes';
 import { rosterCapByInnTier } from '@/content/roster';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames } from '@/content/village';
 import { claimRecruit, hireRecruit, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
+import { canWashUp } from '@/game/taverns/dishes';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, sheet, ui } from '@/theme';
 
@@ -25,6 +28,7 @@ type Props = {
  * (once, after the first run) and the new faces looking for work, hired for gold.
  */
 export function TavernPanel({ onClose }: Props) {
+  const router = useRouter();
   const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const renovateInn = useGameStore((s) => s.renovateInn);
@@ -47,6 +51,18 @@ export function TavernPanel({ onClose }: Props) {
         <Text style={styles.heading}>{villageNames.inn}</Text>
         <Button small title="✕" accessibilityLabel="Close the tavern" onPress={onClose} />
       </View>
+      {canWashUp(profile) ? (
+        <Panel>
+          <View style={styles.renoRow}>
+            <ItemSlot state="ready" icon={require('../../../assets/icons/alchemy/bowl-grey-ash.png')} size={44} accessibilityLabel={dishesText.washOfferTitle} />
+            <View style={styles.renoLines}>
+              <Text style={styles.renoTitle}>{dishesText.washOfferTitle}</Text>
+              <Text style={styles.muted}>{dishesText.washOfferLine}</Text>
+            </View>
+            <Button small accessibilityLabel="Wash up" title={dishesText.washButton} onPress={() => router.push('/dishes')} />
+          </View>
+        </Panel>
+      ) : null}
       {next ? (
         <Panel>
           <View style={styles.renoRow}>
