@@ -177,7 +177,7 @@ export default function RunMap() {
   const contentW = (bounds.maxX - bounds.minX + 1) * cell + 2 * margin;
   const contentH = (bounds.maxY - bounds.minY + 1) * cell + 2 * margin;
   // No taller than what is known: a short map leaves no dead space under it.
-  const viewportH = Math.min(Math.floor(height * 0.5), contentH);
+  const viewportH = Math.min(Math.floor(height * 0.55), contentH);
   const innerW = Math.max(contentW, viewportW);
   const innerH = Math.max(contentH, viewportH);
   // Map cells to pixels; a known area narrower or shorter than the panel sits in its middle.
@@ -305,11 +305,6 @@ export default function RunMap() {
                               <Image source={mark.icon} style={[{ width: tile * 0.55, height: tile * 0.55 }, !here && styles.cleared]} />
                             </View>
                           </BronzeFrame>
-                          {here && leader ? (
-                            <View style={styles.marker}>
-                              <GameIcon emoji={heroClasses[leader.classId].emoji} icon={heroClasses[leader.classId].icon} size={Math.round(tile * 0.36)} />
-                            </View>
-                          ) : null}
                         </View>
                       );
                     }
@@ -353,45 +348,48 @@ export default function RunMap() {
 
         {selected && known[selected] === 'frontier' ? <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} /> : null}
 
-        <View style={styles.party}>
-          {party.map(({ h, m }) => (
-            <PartyCell
-              key={h.heroId}
-              member={m}
-              runHero={h}
-              cellWidth={cellWidth}
-              onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
-              onMove={(dir) => reorder(h.heroId, dir)}
-            />
-          ))}
-        </View>
-
-        {leaving ? (
-          <BronzeFrame size="small" frameKey="map|leave-confirm">
-            <View style={styles.card}>
-              <Text style={styles.confirmText}>Leave the dungeon now and bank what you carry?</Text>
-              <View style={styles.row}>
-                <Button title="Leave" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
-                <Button title="Stay" onPress={() => setLeaving(false)} />
-              </View>
-            </View>
-          </BronzeFrame>
-        ) : (
-          <BronzeFrame size="small" frameKey="map|leave">
-            <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => setLeaving(true)} />
-          </BronzeFrame>
-        )}
-
-        {lowTorches ? (
-          <View style={styles.warning}>
-            <Image source={mapArt.torch} style={styles.warningIcon} />
-            <Text style={styles.warningText}>
-              {run.torches === 0
-                ? `No torch left: the Darkness threat rises by ${runRules.darknessPerRoom} for each new room${run.darkness > 0 ? ` (now +${run.darkness})` : ''}.`
-                : `${run.torches} torch${run.torches === 1 ? '' : 'es'} left. After that, the Darkness rises with each new room.`}
-            </Text>
+        {/* The party and the way out sit in the middle of the space under the map. */}
+        <View style={styles.below}>
+          <View style={styles.party}>
+            {party.map(({ h, m }) => (
+              <PartyCell
+                key={h.heroId}
+                member={m}
+                runHero={h}
+                cellWidth={cellWidth}
+                onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
+                onMove={(dir) => reorder(h.heroId, dir)}
+              />
+            ))}
           </View>
-        ) : null}
+
+          {leaving ? (
+            <BronzeFrame size="small" frameKey="map|leave-confirm">
+              <View style={styles.card}>
+                <Text style={styles.confirmText}>Leave the dungeon now and bank what you carry?</Text>
+                <View style={styles.row}>
+                  <Button title="Leave" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
+                  <Button title="Stay" onPress={() => setLeaving(false)} />
+                </View>
+              </View>
+            </BronzeFrame>
+          ) : (
+            <BronzeFrame size="small" frameKey="map|leave">
+              <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => setLeaving(true)} />
+            </BronzeFrame>
+          )}
+
+          {lowTorches ? (
+            <View style={styles.warning}>
+              <Image source={mapArt.torch} style={styles.warningIcon} />
+              <Text style={styles.warningText}>
+                {run.torches === 0
+                  ? `No torch left: the Darkness threat rises by ${runRules.darknessPerRoom} for each new room${run.darkness > 0 ? ` (now +${run.darkness})` : ''}.`
+                  : `${run.torches} torch${run.torches === 1 ? '' : 'es'} left. After that, the Darkness rises with each new room.`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
       {legend ? <Legend onClose={closeLegend} /> : null}
     </View>
@@ -400,7 +398,8 @@ export default function RunMap() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ui.background },
-  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  page: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  below: { flex: 1, justifyContent: 'center', gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titleBlock: { flex: 1 },
   title: { fontSize: 28, color: ui.text },
@@ -431,7 +430,6 @@ const styles = StyleSheet.create({
   tile: { alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
   cleared: { opacity: 0.75 },
   here: { backgroundColor: ui.surfaceSelected, boxShadow: '0 0 16px rgba(181,143,90,0.45)' },
-  marker: { position: 'absolute', top: -8, right: -8, backgroundColor: ui.outline, borderWidth: 1, borderColor: bronze.body, padding: 1 },
   unknownTile: { backgroundColor: 'rgba(7,5,5,0.55)', borderWidth: 2, borderStyle: 'dashed', borderColor: bronze.shadow },
   open: { borderColor: bronze.highlight },
   pressed: { backgroundColor: ui.surfaceSelected },
