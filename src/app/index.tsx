@@ -36,7 +36,9 @@ function NewGame() {
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.title}>Pocket Mercenaries</Text>
         <Text style={styles.lead}>Hire a squad of three, then take them into the dark.</Text>
-        <Button title="New game" onPress={beginOffer} />
+        <BronzeFrame size="small" frameKey="new-game">
+          <Button title="New game" onPress={beginOffer} />
+        </BronzeFrame>
       </View>
     );
   }
@@ -47,9 +49,13 @@ function NewGame() {
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={styles.lead}>{`Six mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
       {offer.map(({ hero }) => (
-        <HeroCard key={hero.id} hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
+        <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
+          <HeroCard hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
+        </BronzeFrame>
       ))}
-      <Button title={`Hire these ${squadSize}`} disabled={picked.length !== squadSize} onPress={() => startGame(picked)} />
+      <BronzeFrame size="small" frameKey="hire" style={styles.pickFrame}>
+        <Button title={`Hire these ${squadSize}`} disabled={picked.length !== squadSize} onPress={() => startGame(picked)} />
+      </BronzeFrame>
     </ScrollView>
   );
 }
@@ -216,6 +222,7 @@ export default function Home() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ui.background },
   page: { padding: 16, gap: 10 },
+  pickFrame: { marginBottom: 10 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   title: { fontSize: 36 },
   lead: { fontSize: 18, textAlign: 'center' },
