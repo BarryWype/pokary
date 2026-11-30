@@ -88,8 +88,12 @@ function Hall() {
       </View>
       <VillageFrieze tier={profile.innTier} open={open} onSelect={(b) => setOpen(open === b ? null : b)} />
       <View style={styles.rail}>
-        <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} style={styles.setOut} />
-        <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} style={styles.inventory} />
+        <BronzeFrame size="small" frameKey="hall|set-out" style={styles.setOut}>
+          <Button title="Set out" color={ui.surfaceSelected} disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
+        </BronzeFrame>
+        <BronzeFrame size="small" frameKey="hall|inventory" style={styles.inventory}>
+          <Button title="Inventory" onPress={() => router.push('/inventory')} />
+        </BronzeFrame>
       </View>
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
