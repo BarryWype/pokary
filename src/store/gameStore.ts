@@ -12,6 +12,12 @@ import type { Recruit } from '@/game/roster/recruit';
 export { SAVE_VERSION };
 
 type GameState = {
+  /** The player has passed the main menu this session (not saved: every launch opens on the menu). */
+  entered: boolean;
+  /** Leaves the main menu for the game. */
+  enter: () => void;
+  /** Erases the guild and the run, and draws a new player's offer. */
+  newGame: () => void;
   /** A new player's offer, until they pick their squad. */
   offer: Recruit[] | null;
   profile: guild.Profile | null;
@@ -43,6 +49,9 @@ export const useGameStore = create<GameState>()(
         if (run && profile) set({ run: change(run, profile) });
       };
       return {
+        entered: false,
+        enter: () => set({ entered: true }),
+        newGame: () => set({ profile: null, run: null, offer: guild.startingOffer(newSeed()), entered: true }),
         offer: null,
         profile: null,
         run: null,

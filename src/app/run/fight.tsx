@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { SettingsButton } from '@/components/SettingsButton';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
@@ -453,6 +454,10 @@ export default function Fight() {
       <View style={styles.bar}>
         <IconLabel emoji={roomLooks[room.type].emoji} label={`${roomLooks[room.type].name} · ${Math.floor(view.seconds / 60)}:${String(Math.floor(view.seconds % 60)).padStart(2, '0')}`} labelStyle={styles.barText} />
         <IconLabel emoji="🕯️" label={String(run.torches)} labelStyle={styles.barText} />
+        <View style={styles.barEnd}>
+          {/* The fight waits while the menu is open. */}
+          <SettingsButton onOpen={() => setPaused(true)} />
+        </View>
       </View>
       {sockets.length > 0 ? <ThreatSockets sockets={sockets} /> : null}
 
@@ -624,6 +629,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ui.background, paddingHorizontal: SIDE, gap: 6 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   barText: { color: ui.text, fontSize: 15 },
+  barEnd: { flex: 1, alignItems: 'flex-end' },
   fieldFrame: { flexShrink: 1, marginTop: 4 },
   field: { flexShrink: 1, flexDirection: 'row', backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline, padding: 8 },
   heroes: { flex: 1, justifyContent: 'center' },

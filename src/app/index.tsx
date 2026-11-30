@@ -81,6 +81,9 @@ function Hall() {
 export default function Home() {
   const profile = useGameStore((s) => s.profile);
   const running = useGameStore((s) => !!s.run);
+  const entered = useGameStore((s) => s.entered);
+  // Every launch opens on the main menu; Continue comes back here.
+  if (!entered) return <Redirect href="/menu" />;
   // A run in progress (the app was closed mid-run) picks up on the map; the map sends a fight on to its screen.
   if (profile && running) return <Redirect href="/run/map" />;
   return profile ? <Hall /> : <NewGame />;

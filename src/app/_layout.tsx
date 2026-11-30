@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore } from 'react';
 
+import { SettingsButton } from '@/components/SettingsButton';
 import { useGameStore } from '@/store/gameStore';
 
 import { fonts, ui } from '@/theme';
@@ -15,6 +16,8 @@ const screenOptions = {
   headerBackTitleStyle: { fontFamily: fonts.body },
   headerTransparent: false,
   contentStyle: { backgroundColor: ui.background },
+  /** The cog to the main menu, on every screen with a header. */
+  headerRight: () => <SettingsButton />,
 };
 
 const onHydrated = (done: () => void) => useGameStore.persist.onFinishHydration(done);
@@ -37,6 +40,7 @@ export default function RootLayout() {
     <>
       <StatusBar style="light" />
       <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="menu" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="index" options={{ title: 'The Guild Hall' }} />
         <Stack.Screen name="location" options={{ title: 'Set out' }} />
         <Stack.Screen name="squad" options={{ title: 'The Squad' }} />

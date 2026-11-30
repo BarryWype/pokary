@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, ImageBackground, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { SettingsButton } from '@/components/SettingsButton';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
@@ -224,6 +225,7 @@ export default function RunMap() {
             </Text>
             <Text style={styles.subtitle}>{`Tier ${location.tier} dungeon`}</Text>
           </View>
+          <SettingsButton />
           <BronzeFrame size="small" frameKey="map|help">
             <Pressable accessibilityRole="button" accessibilityLabel="Map legend" onPress={() => setLegend(true)} style={styles.helpBtn}>
               <Text style={styles.helpText}>?</Text>
@@ -247,7 +249,7 @@ export default function RunMap() {
 
         <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
           <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport" {...panResponder.panHandlers}>
-            <ImageBackground source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+            <Image source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
             <View style={{ width: mapW, height: mapH, transform: [{ translateX: offsetX - pan.x }, { translateY: -pan.y }] }}>
               {run.map.doors.map((door) => {
                 if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;

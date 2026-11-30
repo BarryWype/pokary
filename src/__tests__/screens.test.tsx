@@ -12,6 +12,7 @@ import Home from '@/app/index';
 import HeroSheet from '@/app/hero';
 import Inventory from '@/app/inventory';
 import Location from '@/app/location';
+import Menu from '@/app/menu';
 import Fight from '@/app/run/fight';
 import RunMap from '@/app/run/map';
 import RoomChoice from '@/app/run/room';
@@ -19,7 +20,7 @@ import RunSummary from '@/app/run/summary';
 import Shop from '@/app/shop';
 import Squad from '@/app/squad';
 
-const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), push: jest.fn(), back: jest.fn() };
+const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), dismissAll: jest.fn(), push: jest.fn(), back: jest.fn() };
 let mockRouteParams: Record<string, string> = {};
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({
@@ -60,9 +61,73 @@ afterEach(() => {
 });
 
 describe('the screens', () => {
+  it('opens every launch on the main menu', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null, offer: null, entered: false });
+    });
+    expect(textOf(render(<Home />))).toContain('/menu');
+  });
+
+  it('offers Continue on the menu only with a save, and asks before a new game erases it', () => {
+    act(() => {
+      useGameStore.setState({ profile: null, run: null, offer: null, entered: false });
+    });
+    const empty = render(<Menu />);
+    expect(empty.root.findAllByProps({ title: 'Continue' })).toHaveLength(0);
+    // No save: a new game starts at once.
+    act(() => empty.root.findAllByProps({ title: 'New game' })[0].props.onPress());
+    expect(useGameStore.getState()).toMatchObject({ entered: true });
+    expect(useGameStore.getState().offer).not.toBeNull();
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
+    act(() => empty.unmount());
+
+    act(() => {
+      useGameStore.setState({ profile, run: fresh(), offer: null, entered: false });
+    });
+    const menu = render(<Menu />);
+    expect(menu.root.findAllByProps({ title: 'Continue' }).length).toBeGreaterThan(0);
+    expect(textOf(menu)).toContain('Show the map legend again');
+    // A save: a new game asks first; keeping it changes nothing.
+    act(() => menu.root.findAllByProps({ title: 'New game' })[0].props.onPress());
+    expect(textOf(menu)).toContain('will be erased');
+    act(() => menu.root.findAllByProps({ title: 'Keep my game' })[0].props.onPress());
+    expect(useGameStore.getState().profile).toBe(profile);
+    act(() => menu.root.findAllByProps({ title: 'New game' })[0].props.onPress());
+    act(() => menu.root.findAllByProps({ title: 'Erase and start over' })[0].props.onPress());
+    expect(useGameStore.getState()).toMatchObject({ profile: null, run: null, entered: true });
+    act(() => {
+      useGameStore.setState({ profile, run: null, offer: null });
+    });
+    act(() => menu.root.findAllByProps({ title: 'Continue' })[0].props.onPress());
+    expect(useGameStore.getState().entered).toBe(true);
+  });
+
+  it('shows Resume on the menu opened from the game, which closes it', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: fresh(), offer: null, entered: true });
+    });
+    mockRouteParams = { from: 'game' };
+    const menu = render(<Menu />);
+    expect(menu.root.findAllByProps({ title: 'Continue' })).toHaveLength(0);
+    act(() => menu.root.findAllByProps({ title: 'Resume' })[0].props.onPress());
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('pauses a fight while its cog opens the menu', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight(), entered: true });
+    });
+    const tree = render(<Fight />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Settings' })[0].props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/menu', params: { from: 'game' } });
+    const shown = textOf(tree);
+    act(() => jest.advanceTimersByTime(fightRules.roundMs * 3));
+    expect(textOf(tree)).toBe(shown);
+  });
+
   it('offers six heroes to a new player, then shows the hall', () => {
     act(() => {
-      useGameStore.setState({ profile: null, run: null, offer });
+      useGameStore.setState({ profile: null, run: null, offer, entered: true });
     });
     expect(textOf(render(<Home />))).toContain('Six mercenaries ask for work');
     act(() => screen!.unmount());
@@ -74,7 +139,7 @@ describe('the screens', () => {
 
   it('sends a run in progress back to the map when the app opens', () => {
     act(() => {
-      useGameStore.setState({ profile, run: fresh() });
+      useGameStore.setState({ profile, run: fresh(), entered: true });
     });
     expect(textOf(render(<Home />))).toContain('/run/map');
   });
