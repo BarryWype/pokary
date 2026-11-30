@@ -1,6 +1,8 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { fightRules } from '@/content/fight';
+import { familyById } from '@/content/families';
+import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
 import { neighbours } from '@/game/dungeon/generate';
@@ -256,6 +258,21 @@ describe('the screens', () => {
     expect(textOf(render(<Location />))).toContain('The Gnawing Caves');
     act(() => screen!.unmount());
     expect(textOf(render(<Squad />))).toContain('Front row');
+  });
+
+  it('shows the squad bonuses over the hero list, and empties them with the squad', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Squad />);
+    const strip = tree.root.findByProps({ testID: 'squad-bonuses' });
+    // Every picked hero's class tag shows up among the squad's families.
+    const carried = profile.squad.map((s) => familyById[heroClasses[profile.roster.heroes.find((h) => h.id === s.heroId)!.classId].familyTag].name);
+    for (const name of carried) expect(strip.findAll((node) => node.props.accessibilityLabel?.startsWith(`${name}:`)).length).toBeGreaterThan(0);
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, squad: [] } });
+    });
+    expect(textOf(tree)).toContain('Pick heroes to see the families they carry.');
   });
 
   it('draws the map, and sends a fight in progress to the fight screen', () => {

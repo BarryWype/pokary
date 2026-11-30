@@ -6,7 +6,7 @@ import { itemById } from '@/content/lookup';
 import type { GearDef, GearInstance, HeroClassId, HeroState } from '@/game/types';
 
 
-import { activeFamilies, bestPartyCounts, familyLevel, gearFamilyTags, heroFamilyTags, partyFamilies } from './families';
+import { activeFamilies, bestPartyCounts, familyLevel, familyProgress, gearFamilyTags, heroFamilyTags, partyFamilies } from './families';
 
 const piece = (uid: string, itemId: string, extra: Partial<GearInstance> = {}): GearInstance => ({
   uid,
@@ -116,5 +116,21 @@ describe('bestPartyCounts', () => {
     expect(bestPartyCounts(save, 3)).toEqual({ faith: 3, bulwark: 3 });
     expect(bestPartyCounts(save, 2)).toEqual({ faith: 2, bulwark: 2 });
     expect(bestPartyCounts({ ...save, heroes: [] }, 3)).toEqual({});
+  });
+});
+
+describe('familyProgress', () => {
+  test('lists every family carried, with its level and the tags missing for the next one', () => {
+    expect(familyProgress({ wild: 1, faith: 3, bulwark: 6, watch: 4 })).toEqual([
+      { family: 'bulwark', count: 6, level: 3, toNext: 0 },
+      { family: 'watch', count: 4, level: 2, toNext: 2 },
+      { family: 'faith', count: 3, level: 1, toNext: 1 },
+      { family: 'wild', count: 1, level: 0, toNext: 1 },
+    ]);
+  });
+
+  test('ties keep the families order, and an empty party carries nothing', () => {
+    expect(familyProgress({ wild: 2, faith: 2 }).map((entry) => entry.family)).toEqual(['faith', 'wild']);
+    expect(familyProgress({})).toEqual([]);
   });
 });

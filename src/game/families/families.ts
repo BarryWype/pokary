@@ -100,6 +100,21 @@ export function activeFamilies(counts: FamilyCounts): { family: FamilyId; count:
     .sort((a, b) => b.count - a.count || order.get(a.family)! - order.get(b.family)!);
 }
 
+/** A family the party carries: its tags, the level they reach (0 to 3) and the tags still missing for the next level (0 at level 3). */
+export type FamilyProgress = { family: FamilyId; count: number; level: number; toNext: number };
+
+/** Every family the party carries, most tags first, then in `families` order. */
+export function familyProgress(counts: FamilyCounts): FamilyProgress[] {
+  const order = new Map(families.map((family, i) => [family.id, i]));
+  return (Object.entries(counts) as [FamilyId, number][])
+    .map(([family, count]) => {
+      const level = familyLevel(count);
+      const next = familyRules.levels[level];
+      return { family, count, level, toNext: next === undefined ? 0 : next - count };
+    })
+    .sort((a, b) => b.count - a.count || order.get(a.family)! - order.get(b.family)!);
+}
+
 /** Per family, the most tags any party of `size` heroes from the roster carries, as they are equipped now. */
 export function bestPartyCounts(save: Pick<Roster, 'heroes' | 'gear'>, size: number): FamilyCounts {
   const perHero = save.heroes.map((hero) => heroFamilyTags(save, hero));

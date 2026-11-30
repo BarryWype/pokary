@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { HeroCard } from '@/components/HeroCard';
 import { IconLabel } from '@/components/IconLabel';
+import { SquadBonuses } from '@/components/SquadBonuses';
 import { Text } from '@/components/Text';
 import { itemById } from '@/content/lookup';
 import { squadSize } from '@/content/roster';
@@ -25,47 +26,52 @@ export default function Squad() {
   const startRun = useGameStore((s) => s.startRun);
   const inSquad = (id: string) => profile.squad.find((s) => s.heroId === id);
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.muted}>{`Up to ${squadSize} heroes. The front row takes most hits and strikes in melee at full strength; the back row is hit less, and its melee is weaker.`}</Text>
-      {profile.roster.heroes.map((hero) => {
-        const slot = inSquad(hero.id);
-        const injured = isInjured(profile, hero.id);
-        const own = hero.equipment.consumable;
-        const choices = choicesFor(profile.consumables, own);
-        const next = choices[(choices.indexOf(own) + 1) % choices.length];
-        return (
-          <HeroCard key={hero.id} hero={hero} roster={profile.roster} selected={!!slot} onPress={injured ? undefined : () => updateProfile((p) => setSquad(p, hero.id, !slot))}>
-            {injured ? <IconLabel emoji="🩹" label="Injured" labelStyle={styles.bad} /> : null}
-            {slot ? (
-              <View style={styles.controls}>
-                <Button small title={slot.row === 'front' ? 'Front row' : 'Back row'} onPress={() => updateProfile((p) => setSlot(p, hero.id, { row: slot.row === 'front' ? 'back' : 'front' }))} />
-                <Button small title="Sheet" onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })} />
-                <Button
-                  small
-                  emoji={own ? itemById[own].emoji : '🫙'}
-                  icon={own ? itemById[own].icon : undefined}
-                  title={own ? itemById[own].name : 'No consumable'}
-                  disabled={choices.length < 2}
-                  onPress={() => updateProfile((p) => equipConsumable(p, hero.id, next))}
-                />
-              </View>
-            ) : null}
-          </HeroCard>
-        );
-      })}
-      <Button
-        title="Enter"
-        disabled={profile.squad.length === 0}
-        onPress={() => {
-          startRun(location ?? 'cave');
-          router.replace('/run/map');
-        }}
-      />
-    </ScrollView>
+    <View style={styles.screen}>
+      {/* Pinned over the list, so the bonuses stay in view while heroes are picked. */}
+      <SquadBonuses roster={profile.roster} heroIds={profile.squad.map((s) => s.heroId)} />
+      <ScrollView contentContainerStyle={styles.page}>
+        <Text style={styles.muted}>{`Up to ${squadSize} heroes. The front row takes most hits and strikes in melee at full strength; the back row is hit less, and its melee is weaker.`}</Text>
+        {profile.roster.heroes.map((hero) => {
+          const slot = inSquad(hero.id);
+          const injured = isInjured(profile, hero.id);
+          const own = hero.equipment.consumable;
+          const choices = choicesFor(profile.consumables, own);
+          const next = choices[(choices.indexOf(own) + 1) % choices.length];
+          return (
+            <HeroCard key={hero.id} hero={hero} roster={profile.roster} selected={!!slot} onPress={injured ? undefined : () => updateProfile((p) => setSquad(p, hero.id, !slot))}>
+              {injured ? <IconLabel emoji="🩹" label="Injured" labelStyle={styles.bad} /> : null}
+              {slot ? (
+                <View style={styles.controls}>
+                  <Button small title={slot.row === 'front' ? 'Front row' : 'Back row'} onPress={() => updateProfile((p) => setSlot(p, hero.id, { row: slot.row === 'front' ? 'back' : 'front' }))} />
+                  <Button small title="Sheet" onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })} />
+                  <Button
+                    small
+                    emoji={own ? itemById[own].emoji : '🫙'}
+                    icon={own ? itemById[own].icon : undefined}
+                    title={own ? itemById[own].name : 'No consumable'}
+                    disabled={choices.length < 2}
+                    onPress={() => updateProfile((p) => equipConsumable(p, hero.id, next))}
+                  />
+                </View>
+              ) : null}
+            </HeroCard>
+          );
+        })}
+        <Button
+          title="Enter"
+          disabled={profile.squad.length === 0}
+          onPress={() => {
+            startRun(location ?? 'cave');
+            router.replace('/run/map');
+          }}
+        />
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   page: { padding: 16, gap: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   muted: { color: ui.textMuted },
