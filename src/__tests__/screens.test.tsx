@@ -11,7 +11,7 @@ import { BottomNav } from '@/components/village/BottomNav';
 import { GlobalNav } from '@/components/village/GlobalNav';
 import { neighbours } from '@/game/dungeon/generate';
 import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
-import { enterRoom, startRun } from '@/game/dungeon/run';
+import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
 import { migrateSave } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import type { GearDef } from '@/game/types';
@@ -361,20 +361,20 @@ describe('the screens', () => {
     // Scroll the map away from the party: the rooms stay drawn, and each one you can walk into still opens.
     const vertical = scrollers.find((n) => !n.props.horizontal)!;
     act(() => vertical.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 2000 } } }));
-    const rooms = tree.root.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === 'Unexplored room');
+    const rooms = tree.root.findAll((n) => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel).startsWith('Unexplored room'));
     expect(rooms.length).toBeGreaterThan(0);
-    let enter: ReturnType<typeof tree.root.findAllByProps>[number] | undefined;
-    for (const room of rooms) {
-      act(() => room.props.onPress());
-      expect(textOf(tree)).toContain('An unexplored room');
-      enter ??= tree.root.findAllByProps({ title: 'Enter' })[0];
-    }
     // The recentre button is there to bring the party back into view.
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Back to the party' }).length).toBeGreaterThan(0);
-    // Going in from there plays the room: its fight waits, or the party stands in it.
+    // First tap on an enterable room selects it (highlighted, no card); the second tap walks in.
+    const run0 = useGameStore.getState().run!;
+    const known = knowledge(run0);
+    const enterable = Object.values(run0.map.rooms).find((r) => known[r.id] === 'frontier' && canEnter(run0, r.id))!;
+    const tile = () => tree.root.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === `Unexplored room ${enterable.id}`)[0];
+    act(() => tile().props.onPress());
+    expect(tree.root.findAll((n) => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel).startsWith('Unexplored room') && n.props.accessibilityState?.selected)).toHaveLength(1);
+    expect(textOf(tree)).not.toContain('A locked door');
     const before = useGameStore.getState().run!;
-    expect(enter).toBeDefined();
-    act(() => enter!.props.onPress());
+    act(() => tile().props.onPress());
     const after = useGameStore.getState().run!;
     expect(after.pending !== null || after.at !== before.at).toBe(true);
   });

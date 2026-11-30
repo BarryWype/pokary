@@ -31,25 +31,17 @@ const LEGEND_SHARE = 0.88;
 const LEGEND_MAX = 360;
 
 /** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
+/** The card under the map for a selected room that can't be walked into: its locked door's ways open. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
-  const enterRoom = useGameStore((s) => s.enterRoom);
   const openDoor = useGameStore((s) => s.openDoor);
   const door = rules.lockedDoor(run, id);
   const ways = door ? rules.openings(run, profile.roster, door, profile.lockpicks) : null;
   return (
     <BronzeFrame size="small" frameKey="map|sheet">
       <View style={styles.card}>
-        <Text style={styles.sheetTitle}>An unexplored room</Text>
+        <Text style={styles.sheetTitle}>A locked door</Text>
         <View style={styles.row}>
-          {rules.canEnter(run, id) ? (
-            <Button
-              title="Enter"
-              onPress={() => {
-                onClose();
-                enterRoom(id);
-              }}
-            />
-          ) : door && ways ? (
+          {door && ways ? (
             door.lock === 'boss' ? (
               <Text style={styles.muted}>{`The boss door needs ${runRules.keysForBoss} keys.`}</Text>
             ) : (
@@ -160,6 +152,7 @@ export default function RunMap() {
   const profile = useGameStore((s) => s.profile);
   const updateRun = useGameStore((s) => s.updateRun);
   const updateProfile = useGameStore((s) => s.updateProfile);
+  const enterRoom = useGameStore((s) => s.enterRoom);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
@@ -316,9 +309,14 @@ export default function RunMap() {
                       <Pressable
                         key={room.id}
                         accessibilityRole="button"
-                        accessibilityLabel="Unexplored room"
-                        onPress={() => setSelected(room.id)}
-                        style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, (pressed || selected === room.id) && styles.pressed]}
+                        accessibilityLabel={`Unexplored room ${room.id}`}
+                        accessibilityState={{ selected: selected === room.id }}
+                        onPress={() => {
+                          // First tap selects the room; a second tap on it walks in.
+                          if (selected === room.id && rules.canEnter(run, room.id)) enterRoom(room.id);
+                          else setSelected(room.id);
+                        }}
+                        style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, selected === room.id && styles.selectedTile, pressed && styles.pressed]}
                       >
                         <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
                         {door ? (
@@ -348,7 +346,7 @@ export default function RunMap() {
           </View>
         </BronzeFrame>
 
-        {selected && known[selected] === 'frontier' ? <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} /> : null}
+        {selected && known[selected] === 'frontier' && !rules.canEnter(run, selected) ? <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} /> : null}
 
         {/* The party and the way out sit in the middle of the space under the map. */}
         <View style={styles.below}>
@@ -434,6 +432,7 @@ const styles = StyleSheet.create({
   here: { backgroundColor: ui.surfaceSelected, boxShadow: '0 0 16px rgba(181,143,90,0.45)' },
   unknownTile: { backgroundColor: 'rgba(7,5,5,0.55)', borderWidth: 2, borderStyle: 'dashed', borderColor: bronze.shadow },
   open: { borderColor: bronze.highlight },
+  selectedTile: { borderStyle: 'solid', borderWidth: 3, borderColor: ui.blood, backgroundColor: ui.surfaceSelected },
   pressed: { backgroundColor: ui.surfaceSelected },
   unknown: { color: ui.textMuted },
   unknownOpen: { color: bronze.highlight },
