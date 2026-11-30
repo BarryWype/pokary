@@ -405,7 +405,8 @@ describe('the screens', () => {
     const tree = render(<HeroSheet />);
     const totals = Object.entries(heroFamilyTags(profile.roster, hero)) as [FamilyId, number][];
     expect(totals.length).toBeGreaterThan(0);
-    for (const [family, count] of totals) expect(tree.root.findAllByProps({ accessibilityLabel: `${familyById[family].name}: ${count}` }).length).toBeGreaterThan(0);
+    const card = tree.root.findByProps({ testID: 'hero-families' });
+    for (const [family, count] of totals) expect(card.findAll((node) => node.props.accessibilityLabel?.startsWith(`${familyById[family].name}: ${count} tags`)).length).toBeGreaterThan(0);
     const text = textOf(tree);
     expect(text).toContain('Family tags');
     expect(text).toContain(familyById[heroClasses[hero.classId].familyTag].name);

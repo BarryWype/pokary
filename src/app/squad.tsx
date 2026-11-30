@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { HeroCard } from '@/components/HeroCard';
 import { IconLabel } from '@/components/IconLabel';
-import { SquadBonuses } from '@/components/SquadBonuses';
+import { FamilyBonuses } from '@/components/FamilyBonuses';
 import { Text } from '@/components/Text';
 import { itemById } from '@/content/lookup';
 import { squadSize } from '@/content/roster';
@@ -28,7 +28,16 @@ export default function Squad() {
   return (
     <View style={styles.screen}>
       {/* Pinned over the list, so the bonuses stay in view while heroes are picked. */}
-      <SquadBonuses roster={profile.roster} heroIds={profile.squad.map((s) => s.heroId)} />
+      <FamilyBonuses
+        roster={profile.roster}
+        heroIds={profile.squad.map((s) => s.heroId)}
+        title="Squad bonuses"
+        who="The squad"
+        frameKey="squad-bonuses"
+        edges={{ top: true, bottom: true, left: false, right: false }}
+        emptyText="Pick heroes to see the families they carry."
+        testID="squad-bonuses"
+      />
       <ScrollView contentContainerStyle={styles.page}>
         <Text style={styles.muted}>{`Up to ${squadSize} heroes. The front row takes most hits and strikes in melee at full strength; the back row is hit less, and its melee is weaker.`}</Text>
         {profile.roster.heroes.map((hero) => {

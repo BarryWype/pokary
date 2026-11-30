@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { familyById, familyRules } from '@/content/families';
@@ -25,28 +25,44 @@ function Pips({ level }: { level: number }) {
   );
 }
 
-/** What a tapped family means for this squad. */
-function explain({ family, count, level, toNext }: FamilyProgress): string {
+/** What a tapped family means for the heroes counted. */
+function explain({ family, count, level, toNext }: FamilyProgress, who: string): string {
   const def = familyById[family];
   const role = def.kind === 'threat' ? `Answers the ${threatDefs.find((t) => t.id === def.answers)?.name ?? def.answers} threat.` : 'A playstyle family.';
   const reached = level === 0 ? 'no level yet' : `level ${level} of ${levelCount}`;
   const next = toNext > 0 ? ` ${toNext} more for level ${level + 1}.` : '';
-  return `${role} Levels come at ${familyRules.levels.join(', ')} tags. The squad carries ${count}: ${reached}.${next}`;
+  return `${role} Levels come at ${familyRules.levels.join(', ')} tags. ${who} carries ${count}: ${reached}.${next}`;
 }
 
+type Props = {
+  roster: Pick<Roster, 'heroes' | 'gear'>;
+  /** The heroes whose tags are summed: the squad, or one hero. */
+  heroIds: string[];
+  title: string;
+  /** Who carries the tags, in the tap explanation: "The squad", "This hero". */
+  who: string;
+  frameKey: string;
+  /** Full-width strips drop the side edges. */
+  edges?: Partial<Record<'top' | 'right' | 'bottom' | 'left', boolean>>;
+  emptyText?: string;
+  testID?: string;
+  /** Shown under the chips. */
+  children?: ReactNode;
+};
+
 /**
- * The squad's family tags, summed over the picked heroes and their gear: per
- * family the count, the level it reaches and the tags missing for the next.
- * Tap a family for what it answers.
+ * Family tags summed over some heroes and their gear: per family the count,
+ * the level it reaches and the tags missing for the next. Tap a family for
+ * what it answers.
  */
-export function SquadBonuses({ roster, heroIds }: { roster: Pick<Roster, 'heroes' | 'gear'>; heroIds: string[] }) {
+export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, emptyText, testID, children }: Props) {
   const [open, setOpen] = useState<FamilyProgress | null>(null);
   const entries = familyProgress(partyFamilies(roster, heroIds));
   return (
-    <BronzeFrame size="large" frameKey="squad-bonuses" edges={{ top: true, bottom: true, left: false, right: false }}>
-      <View style={styles.panel} testID="squad-bonuses">
-        <Text style={styles.caption}>Squad bonuses</Text>
-        {entries.length === 0 ? <Text style={styles.muted}>Pick heroes to see the families they carry.</Text> : null}
+    <BronzeFrame size="large" frameKey={frameKey} edges={edges}>
+      <View style={styles.panel} testID={testID}>
+        <Text style={styles.caption}>{title}</Text>
+        {entries.length === 0 && emptyText ? <Text style={styles.muted}>{emptyText}</Text> : null}
         <View style={styles.chips}>
           {entries.map((entry) => {
             const def = familyById[entry.family];
@@ -66,6 +82,7 @@ export function SquadBonuses({ roster, heroIds }: { roster: Pick<Roster, 'heroes
             );
           })}
         </View>
+        {children}
       </View>
       <Dialog
         visible={open !== null}
@@ -73,9 +90,9 @@ export function SquadBonuses({ roster, heroIds }: { roster: Pick<Roster, 'heroes
         title={open ? familyById[open.family].name : ''}
         emoji={open ? familyById[open.family].emoji : undefined}
         icon={open ? familyById[open.family].icon : undefined}
-        frameKey={open ? `squad-bonus|${open.family}` : 'squad-bonus|none'}
+        frameKey={open ? `${frameKey}|${open.family}` : `${frameKey}|none`}
       >
-        {open ? <Text style={styles.body}>{explain(open)}</Text> : null}
+        {open ? <Text style={styles.body}>{explain(open, who)}</Text> : null}
       </Dialog>
     </BronzeFrame>
   );

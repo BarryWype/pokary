@@ -17,12 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { FamilyBonuses } from '@/components/FamilyBonuses';
 import { GameIcon } from '@/components/GameIcon';
 import { IconLabel } from '@/components/IconLabel';
 import { InventoryGrid } from '@/components/InventoryGrid';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
-import { familyById, type FamilyId } from '@/content/families';
+import { familyById } from '@/content/families';
 import { gearRules, rarityNames } from '@/content/gear';
 import { heroClasses, xpToNextLevel } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
@@ -30,7 +31,7 @@ import { specials } from '@/content/specials';
 import { traitById } from '@/content/traits';
 import { slotNames } from '@/content/ui';
 import { equipFromBag, heroBag, slotFit, unequip, type BagEntry, type SheetSlot } from '@/game/equipment/bag';
-import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
+import { gearFamilyTags } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import type { Profile } from '@/game/profile';
@@ -96,7 +97,7 @@ function lookOf(profile: Profile, entry: BagEntry): Look | null {
   };
 }
 
-/** The hero's family tags: the totals, then where they come from (the class, then each worn piece). */
+/** The hero's family tags, in the squad bonuses' card, with where they come from: the class, then each worn piece. */
 function FamilyTags({ profile, hero }: { profile: Profile; hero: HeroState }) {
   const heroClass = heroClasses[hero.classId];
   const sources = [
@@ -109,20 +110,8 @@ function FamilyTags({ profile, hero }: { profile: Profile; hero: HeroState }) {
       return tags.length > 0 ? [{ key: piece.uid, emoji: item.emoji, icon: item.icon, name: gearName(piece), tags }] : [];
     }),
   ];
-  const totals = Object.entries(heroFamilyTags(profile.roster, hero)) as [FamilyId, number][];
   return (
-    <Panel>
-      <View style={styles.titleRow}>
-        <Text style={styles.heading}>Family tags</Text>
-        <View style={styles.tagTotals}>
-          {totals.map(([family, count]) => (
-            <View key={family} style={styles.tagTotal} accessibilityLabel={`${familyById[family].name}: ${count}`}>
-              <GameIcon emoji={familyById[family].emoji} icon={familyById[family].icon} size={22} />
-              <Text style={styles.tagCount}>{String(count)}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
+    <FamilyBonuses roster={profile.roster} heroIds={[hero.id]} title="Family tags" who="This hero" frameKey={`${hero.id}|families`} testID="hero-families">
       {sources.map((source) => (
         <View key={source.key} style={styles.tagSource}>
           <GameIcon emoji={source.emoji} icon={source.icon} size={22} />
@@ -143,7 +132,7 @@ function FamilyTags({ profile, hero }: { profile: Profile; hero: HeroState }) {
           </View>
         </View>
       ))}
-    </Panel>
+    </FamilyBonuses>
   );
 }
 
@@ -509,7 +498,9 @@ export default function HeroSheet() {
             </Pressable>
           </BronzeFrame>
 
-          <FamilyTags profile={profile} hero={hero} />
+          <View style={styles.families}>
+            <FamilyTags profile={profile} hero={hero} />
+          </View>
 
           <Panel>
             <Text style={styles.heading}>Abilities</Text>
@@ -580,9 +571,7 @@ const styles = StyleSheet.create({
   statLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   stat: { flexDirection: 'row', gap: 3 },
   statText: { fontSize: 13 },
-  tagTotals: { flexDirection: 'row', gap: 8 },
-  tagTotal: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  tagCount: { fontSize: 16 },
+  families: { marginBottom: 10 },
   tagSource: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tagSourceName: { flex: 1, fontSize: 15, color: ui.textMuted },
   tagList: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 },
