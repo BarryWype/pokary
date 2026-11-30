@@ -3,8 +3,10 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore } from 'react';
+import { View } from 'react-native';
 
 import { SettingsButton } from '@/components/SettingsButton';
+import { GlobalNav } from '@/components/village/GlobalNav';
 import { useGameStore } from '@/store/gameStore';
 
 import { fonts, ui } from '@/theme';
@@ -39,19 +41,23 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="light" />
-      <Stack screenOptions={screenOptions}>
-        <Stack.Screen name="menu" options={{ headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="location" options={{ title: 'Set out' }} />
-        <Stack.Screen name="squad" options={{ title: 'The Squad' }} />
-        <Stack.Screen name="hero" options={{ title: 'Mercenary', headerShown: false }} />
-        <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
-        <Stack.Screen name="shop" options={{ title: 'The Store' }} />
-        <Stack.Screen name="run/map" options={inRun} />
-        <Stack.Screen name="run/fight" options={inRun} />
-        <Stack.Screen name="run/room" options={inRun} />
-        <Stack.Screen name="run/summary" options={inRun} />
-      </Stack>
+      <View style={{ flex: 1 }}>
+        <Stack screenOptions={screenOptions}>
+          <Stack.Screen name="menu" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="location" options={{ title: 'Set out' }} />
+          <Stack.Screen name="squad" options={{ title: 'The Squad' }} />
+          <Stack.Screen name="hero" options={{ title: 'Mercenary', headerShown: false }} />
+          <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
+          <Stack.Screen name="shop" options={{ title: 'The Store' }} />
+          <Stack.Screen name="run/map" options={inRun} />
+          <Stack.Screen name="run/fight" options={inRun} />
+          <Stack.Screen name="run/room" options={inRun} />
+          <Stack.Screen name="run/summary" options={inRun} />
+        </Stack>
+        {/* The bottom nav bar rides under every screen but the menu and the run's. */}
+        <GlobalNav />
+      </View>
     </>
   );
 }

@@ -21,6 +21,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 3,
+    passive: "A solid front line: enemies favour attacking them.",
     abilities: [],
   },
   ranger: {
@@ -36,6 +37,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "Trap damage ×0.5 for the party; +50% damage against beasts.",
     abilities: [
       { kind: 'trapReduce', multiplier: 0.5 },
       { kind: 'damageVsTag', tag: 'beast', multiplier: 1.5 },
@@ -56,6 +58,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     keywords: ['cleave'],
     resists: ['fire'],
     threat: 1,
+    passive: "Fire cleaves to nearby enemies; resists fire.",
     abilities: [],
   },
   frostMage: {
@@ -73,6 +76,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     keywords: [],
     resists: ['water'],
     threat: 1,
+    passive: "Ice armour: high resistance; resists water.",
     abilities: [],
   },
   thief: {
@@ -88,6 +92,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "+20% critical hits; hidden caches pay ×2 and are always opened; concealed crits ×1.5.",
     abilities: [
       { kind: 'critBonus', chance: 0.2 },
       { kind: 'cacheBonus', multiplier: 2 },
@@ -109,6 +114,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: ['cleave'],
     threat: 2,
+    passive: "Cleaves through enemies; +40% damage below 50% HP.",
     abilities: [{ kind: 'rage', belowPct: 0.5, multiplier: 1.4 }],
   },
   cleric: {
@@ -124,6 +130,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1.5,
+    passive: "Heals the whole party for 6% of their health after each fight.",
     abilities: [{ kind: 'partyHeal', pct: 0.06 }],
   },
   paladin: {
@@ -139,6 +146,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: ['guard'],
     threat: 2.5,
+    passive: "Guard draws enemy blows; takes 50% of the hits aimed at the most hurt ally.",
     abilities: [{ kind: 'protect', share: 0.5 }],
   },
   druid: {
@@ -155,6 +163,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "Calms beasts: +1 Wild against Beasts, and the first beast fight of a run has one foe fewer.",
     abilities: [{ kind: 'familyVsThreat', family: 'wild', add: 1 }, { kind: 'calmBeast' }],
   },
   troubadour: {
@@ -170,6 +179,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: ['inspire'],
     threat: 0.8,
+    passive: "Inspire: +15% damage for the whole party.",
     abilities: [{ kind: 'partyDamageBuff', multiplier: 1.15 }],
   },
   sorcerer: {
@@ -185,6 +195,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "Attunes to the element that beats the dungeon; ×1.8 elemental advantage with an infused weapon.",
     abilities: [{ kind: 'elementalAdvantage', multiplier: 1.8 }, { kind: 'attunement' }],
   },
   scholar: {
@@ -200,6 +211,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "Reads old inscriptions alone, and learns ×2 from them.",
     abilities: [{ kind: 'opportunityBoost', opportunity: 'oldInscriptions', multiplier: 2 }, { kind: 'answersOpportunity', opportunities: ['oldInscriptions'] }],
   },
   exorcist: {
@@ -215,6 +227,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1.5,
+    passive: "+1 Faith against Holy threats.",
     abilities: [{ kind: 'familyVsThreat', family: 'faith', add: 1 }],
   },
   duelist: {
@@ -230,6 +243,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: ['pierce'],
     threat: 1.5,
+    passive: "Pierce; crits deal ×2.25 against a lone enemy.",
     abilities: [{ kind: 'singleEnemyCrit', multiplier: 2.25 }],
   },
   smuggler: {
@@ -246,6 +260,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "+10% gold from expeditions.",
     abilities: [{ kind: 'goldMultiplier', multiplier: 1.1 }],
   },
   diplomat: {
@@ -262,6 +277,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 0.8,
+    passive: "Parley talks the first fight of a run out of a fight; claims bounties, prisoners and refugees; bounty pays ×5/3.",
     abilities: [{ kind: 'opportunityBoost', opportunity: 'bounty', multiplier: 5 / 3 }, { kind: 'answersOpportunity', opportunities: ['bounty', 'prisoners', 'refugees'] }, { kind: 'parley' }],
   },
   necromancer: {
@@ -277,6 +293,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "The first undead fight’s fallen rise for the party next fight; +1 Faith against Holy.",
     abilities: [
       { kind: 'raiseAllies', threat: 'holy', tag: 'undead', max: 3, damage: 1 },
       { kind: 'familyVsThreat', family: 'faith', add: 1 },
@@ -295,6 +312,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 2,
+    passive: "The first beast fight’s fallen fight for the party next fight; +1 Wild against Beasts.",
     abilities: [
       { kind: 'raiseAllies', threat: 'beasts', tag: 'beast', max: 3, damage: 1 },
       { kind: 'familyVsThreat', family: 'wild', add: 1 },
@@ -313,6 +331,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 2,
+    passive: "+1 Cunning against Traps; trap damage ×0.5 for the party.",
     abilities: [{ kind: 'familyVsThreat', family: 'cunning', add: 1 }, { kind: 'trapReduce', multiplier: 0.5 }],
   },
   alchemist: {
@@ -328,6 +347,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "A second consumable slot, for a healing potion.",
     abilities: [{ kind: 'potionSlot' }],
   },
   porter: {
@@ -344,6 +364,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 2,
+    passive: "Needs one fewer supply point.",
     abilities: [{ kind: 'supplyNeed', add: -1 }],
   },
   scout: {
@@ -359,6 +380,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "Lowers the party’s worst threat.",
     abilities: [{ kind: 'lowerThreat' }],
   },
   curseBreaker: {
@@ -374,6 +396,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'magic',
     keywords: [],
     threat: 1,
+    passive: "Cancels the room’s restriction; +1 Warding against Element.",
     abilities: [{ kind: 'cancelRestriction' }, { kind: 'familyVsThreat', family: 'warding', add: 1 }],
   },
   cook: {
@@ -390,6 +413,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "Meals count ×2; cancels Spoiled stores; heals the party 3% after fights.",
     abilities: [
       { kind: 'mealBoost', multiplier: 2 },
       { kind: 'cancelRestriction', restriction: 'spoiledStores' },
@@ -409,6 +433,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1.5,
+    passive: "Fists and knuckles pierce; ignores Sacred ground; +1 Breaker against Armoured.",
     abilities: [{ kind: 'fistsPierce' }, { kind: 'ignoresRestrictions', restrictions: ['sacredGround'] }, { kind: 'familyVsThreat', family: 'breaker', add: 1 }],
   },
   gambler: {
@@ -424,6 +449,7 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: [],
     threat: 1,
+    passive: "+10% critical hits.",
     abilities: [{ kind: 'critBonus', chance: 0.1 }],
   },
 };

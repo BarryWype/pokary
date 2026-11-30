@@ -1,7 +1,7 @@
 import type { HeroClassId } from '@/game/types';
 
 /** The classes a new player picks from, one hero of each (later: each evolves into one of three). */
-export const baseClasses: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cleric', 'thief', 'scholar'];
+export const baseClasses: HeroClassId[] = ['warrior', 'barbarian', 'ranger', 'thief', 'fireMage', 'scholar', 'cleric', 'druid'];
 
 /** A new player's squad, picked from the offer of one hero per base class. */
 export const squadSize = 3;

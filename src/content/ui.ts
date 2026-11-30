@@ -2,7 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 
 import type { RoomMark } from '@/game/dungeon/marks';
 import type { RoomType } from '@/game/dungeon/types';
-import type { Tag } from '@/game/types';
+import type { StatKey, Tag } from '@/game/types';
 
 /** The map's room icons and names (a room shows its look only once visited). */
 export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
@@ -38,6 +38,18 @@ export const mapArt = {
 
 /** Fight screen speeds. */
 export const fightSpeeds = [1, 2] as const;
+
+/** A stat's pixel icon (PQ's system symbols): shown beside the stat's value on hero cards. */
+export const statIcons: Record<StatKey, ImageSourcePropType> = {
+  hp: require('../../assets/icons/rpg/amulet-ruby-heart.png'),
+  power: require('../../assets/icons/rpg/dual-steel-swords.png'),
+  magic: require('../../assets/icons/rpg/gem-purple.png'),
+  armour: require('../../assets/icons/rpg/shield-iron-heater.png'),
+  resistance: require('../../assets/icons/magic/charm-shield.png'),
+  evasion: require('../../assets/icons/magic/part-blue-feather.png'),
+  speed: require('../../assets/icons/rpg/boots-leather.png'),
+  crit: require('../../assets/icons/rpg/dagger-stiletto.png'),
+};
 
 /** The hero sheet's slot names. */
 export const slotNames = {

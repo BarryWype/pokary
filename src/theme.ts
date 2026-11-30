@@ -74,7 +74,6 @@ export const bronze = {
 /** The hall's worn bronze nav bar: ink on the metal, its lit entry, the gold tick over it. */
 export const nav = {
   ink: '#2A1F12',
-  inkOn: '#F0D8A8',
   tick: '#FFD27A',
   /** The Set out slot, pressed into the bar: recessed fill, dark top/left bevel, light bottom/right. */
   plate: 'rgba(7,5,5,0.55)',

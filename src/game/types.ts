@@ -519,6 +519,8 @@ export type HeroClassDef = {
   /** Relative chance of being the one enemies attack; tanks have more. */
   threat: number;
   abilities: Ability[];
+  /** What the class does on its own, in plain words, shown on the hero card. */
+  passive: string;
 };
 
 export type HeroState = {

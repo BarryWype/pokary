@@ -75,6 +75,7 @@ describe('baseHeroStats', () => {
       keywords: [],
       threat: 1,
       abilities: [],
+      passive: 'A fake class for the growth tests.',
     };
     expect(classBaseStats(def, 3, undefined).resistance).toBeCloseTo(1 + 0.5 * 2);
   });

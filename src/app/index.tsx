@@ -1,4 +1,4 @@
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
@@ -12,6 +12,9 @@ import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
 import { Text } from '@/components/Text';
 import { BottomNav } from '@/components/village/BottomNav';
+import { SETTINGS_READY } from '@/components/village/GlobalNav';
+import { InventoryPanel } from '@/components/village/InventoryPanel';
+import { SetOutPanel } from '@/components/village/SetOutPanel';
 import { ShopPanel } from '@/components/village/ShopPanel';
 import { SitePanel } from '@/components/village/SitePanel';
 import { TavernPanel } from '@/components/village/TavernPanel';
@@ -47,7 +50,7 @@ function NewGame() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < squadSize ? [...p, id] : p));
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.lead}>{`Six mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
+      <Text style={styles.lead}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
       {offer.map(({ hero }) => (
         <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
           <HeroCard hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
@@ -60,17 +63,20 @@ function NewGame() {
   );
 }
 
-type HallPanel = 'overview' | 'roster' | 'tavern' | 'shop' | 'site';
-const panelOf = (open: VillageBuilding | null, roster: boolean): HallPanel =>
-  open === 'inn' ? 'tavern' : open === 'shop' ? 'shop' : open ? 'site' : roster ? 'roster' : 'overview';
+type HallPanel = 'overview' | 'roster' | 'tavern' | 'shop' | 'site' | 'inventory' | 'setOut';
 
-/** The main menu route (`/menu`, from the main-menu branch) is merged: Settings opens it. */
-const SETTINGS_READY = true;
+/** The panel a frieze building opens. */
+const panelOfBuilding = (building: VillageBuilding): HallPanel => (building === 'inn' ? 'tavern' : building === 'shop' ? 'shop' : 'site');
+
+/** The nav entries that open a hall panel (the global nav lands here with ?panel=). */
+const navPanels = ['roster', 'inventory', 'setOut'] as const;
+type NavPanel = (typeof navPanels)[number];
 
 /**
  * Between runs: the village frieze up top (tap the inn, the shop or a rubble
- * site to open its panel), the guild overview or a building's or the roster's
- * panel below, and the bottom nav bar.
+ * site to open its panel), and below it the guild overview or one panel —
+ * a building's, the roster's, the inventory's or where to set out — swapped
+ * in place, with the bottom nav bar always there.
  */
 function Hall() {
   const router = useRouter();
@@ -78,30 +84,41 @@ function Hall() {
   // No nav header on this route: keep the top bar clear of the status bar.
   const insets = useSafeAreaInsets();
   const profile = useGameStore((s) => s.profile)!;
+  const params = useLocalSearchParams<{ panel?: string }>();
   const [open, setOpen] = useState<VillageBuilding | null>(null);
-  const [roster, setRoster] = useState(false);
-  const panel = panelOf(open, roster);
+  const [nav, setNav] = useState<NavPanel | null>(null);
+  // The global nav lands here with ?panel=roster|inventory|setOut.
+  const paramPanel = (navPanels as readonly string[]).includes(params.panel ?? '') ? (params.panel as NavPanel) : null;
+  const shown: HallPanel = paramPanel ?? (open ? panelOfBuilding(open) : nav ?? 'overview');
   const hero = (id: string) => router.push({ pathname: '/hero', params: { id } });
   /** Back to the guild overview, the default panel. */
   const home = useCallback(() => {
     setOpen(null);
-    setRoster(false);
-  }, []);
+    setNav(null);
+    if (params.panel) router.setParams({ panel: undefined });
+  }, [params.panel, router]);
 
   // Re-entering the hall from another route lands on the overview; Android back closes a panel first.
   useFocusEffect(home);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (open || roster) {
+        if (shown !== 'overview') {
           home();
           return true;
         }
         return false;
       });
       return () => sub.remove();
-    }, [open, roster, home]),
+    }, [shown, home]),
   );
+
+  /** A nav entry toggles its panel: a second tap goes back to the overview. */
+  const toggleNav = (entry: NavPanel) => {
+    setOpen(null);
+    setNav(shown === entry ? null : entry);
+    if (paramPanel) router.setParams({ panel: undefined });
+  };
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -116,33 +133,31 @@ function Hall() {
         tier={profile.innTier}
         open={open}
         onSelect={(b) => {
-          setRoster(false);
+          setNav(null);
           setOpen(open === b ? null : b);
         }}
       />
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
-          <Animated.View key={panel} entering={reduceMotion ? undefined : FadeIn.duration(150)}>
-            {panel === 'overview' ? <GuildOverview profile={profile} onHero={hero} /> : null}
-            {panel === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
-            {panel === 'tavern' ? <TavernPanel onClose={home} /> : null}
-            {panel === 'shop' ? <ShopPanel onClose={home} /> : null}
-            {panel === 'site' ? <SitePanel onClose={home} /> : null}
+          <Animated.View key={shown} entering={reduceMotion ? undefined : FadeIn.duration(150)}>
+            {shown === 'overview' ? <GuildOverview profile={profile} onHero={hero} /> : null}
+            {shown === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
+            {shown === 'tavern' ? <TavernPanel onClose={home} /> : null}
+            {shown === 'shop' ? <ShopPanel onClose={home} /> : null}
+            {shown === 'site' ? <SitePanel onClose={home} /> : null}
+            {shown === 'inventory' ? <InventoryPanel /> : null}
+            {shown === 'setOut' ? <SetOutPanel /> : null}
           </Animated.View>
         </ScrollView>
       </BronzeFrame>
       <BottomNav
-        active={panel === 'roster' ? 'roster' : null}
+        active={shown === 'roster' ? 'roster' : shown === 'inventory' ? 'inventory' : shown === 'setOut' ? 'setOut' : null}
         canSetOut={profile.squad.length > 0}
         settingsReady={SETTINGS_READY}
         onPress={(entry) => {
-          if (entry === 'inventory') router.push('/inventory');
-          else if (entry === 'setOut') router.navigate('/location');
-          else if (entry === 'roster') {
-            // Roster toggles: a second tap goes back to the overview.
-            setOpen(null);
-            setRoster(panel !== 'roster');
-          }
+          if (entry === 'inventory') toggleNav('inventory');
+          else if (entry === 'setOut') toggleNav('setOut');
+          else if (entry === 'roster') toggleNav('roster');
           else if (entry === 'settings') router.push({ pathname: '/menu', params: { from: 'game' } });
         }}
       />
@@ -232,7 +247,7 @@ const styles = StyleSheet.create({
   guildLine: { fontSize: 12, color: ui.textMuted },
   lower: { flex: 1, marginHorizontal: 12, marginTop: 10, marginBottom: 10 },
   lowerScroll: { flex: 1 },
-  lowerContent: { padding: 10, gap: 8 },
+  lowerContent: { padding: 10, gap: 8, flexGrow: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   heading: { fontSize: 22, flex: 1 },
   muted: { color: ui.textMuted, fontSize: 14 },

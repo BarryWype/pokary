@@ -49,15 +49,22 @@ function Cell({ size, emoji, icon, count, rarity, accessibilityLabel, onPress, s
   );
 }
 
-/** The inventory grid: six columns across `width`, padded with empty cells to whole rows (three rows at least). */
-export function InventoryGrid({ items, width }: { items: GridItem[]; width: number }) {
-  // Six columns stretched across the width, the gaps a fixed share of a cell.
-  const cell = Math.floor(width / (COLUMNS + (COLUMNS - 1) * GAP_SHARE));
+/**
+ * The inventory grid: six columns across `width`, padded with empty cells to
+ * whole rows (three rows at least). With `height`, the cells also shrink so
+ * that exactly three rows fit the height: the grid is always 6 × 3, scaled
+ * to the area it is given, centred when the height limits the cell size.
+ */
+export function InventoryGrid({ items, width, height }: { items: GridItem[]; width: number; height?: number }) {
+  // Six columns stretched across the width, the gaps a fixed share of a cell; the height caps the cell so three rows fit.
+  const byWidth = width / (COLUMNS + (COLUMNS - 1) * GAP_SHARE);
+  const byHeight = height ? height / (ROWS + (ROWS - 1) * GAP_SHARE) : Number.POSITIVE_INFINITY;
+  const cell = Math.floor(Math.min(byWidth, byHeight));
   const gap = Math.floor((width - COLUMNS * cell) / (COLUMNS - 1));
   const total = Math.max(ROWS, Math.ceil(items.length / COLUMNS)) * COLUMNS;
   const empty = Array.from({ length: total - items.length }, (_, i) => `empty-${items.length + i}`);
   return (
-    <View style={[styles.grid, { gap }]}>
+    <View style={[styles.grid, { gap, alignSelf: 'center' }]}>
       {items.map(({ key, ...item }) => (
         <Cell key={key} size={cell} {...item} />
       ))}
