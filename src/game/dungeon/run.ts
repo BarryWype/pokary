@@ -11,7 +11,7 @@ import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
 import { doorId, generateMap, neighbours } from './generate';
-import { bossLoot, fightLoot, lootRoom } from './loot';
+import { bossLoot, fightLoot, lootRoom, takeFinds } from './loot';
 import type { Door, Room, RunHero, RunState } from './types';
 
 // The run through a location's map, room by room. Pure: every function takes
@@ -197,13 +197,7 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
       return sprung(next, roster, room);
     case 'loot': {
       const finds = lootRoom(room, location.tier);
-      const loot = { ...next.loot };
-      for (const find of finds) {
-        if (find.kind === 'gear') loot.gear = [...loot.gear, find.piece];
-        else if (find.kind === 'gold') loot.gold += find.amount;
-        else loot.consumables = { ...loot.consumables, [find.itemId]: (loot.consumables[find.itemId] ?? 0) + 1 };
-      }
-      return { ...next, loot, pending: { kind: 'loot', roomId: id, finds } };
+      return { ...next, loot: takeFinds(next.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
     }
     default:
       return next;
@@ -216,8 +210,9 @@ export function recordInputs(run: RunState, inputs: InputLog, tick: number): Run
 }
 
 /**
- * The fight's outcome on the run. Won: the room is cleared, its loot taken,
- * its key or its rewards waiting. Lost: a wipe. Timeout: the party falls back.
+ * The fight's outcome on the run. Won: the room is cleared, its key and loot
+ * taken, its finds waiting to be looked over (the boss ends the run instead).
+ * Lost: a wipe. Timeout: the party falls back.
  */
 export function resolveFight(run: RunState, result: FightOutcome): RunState {
   if (run.pending?.kind !== 'fight') return run;
@@ -232,16 +227,16 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   };
   if (result.result === 'lost') return { ...next, status: 'wiped' };
   if (result.result === 'timeout') return { ...next, at: from };
-  const { gold, xp } = fightLoot(room);
+  const finds = fightLoot(room, tier);
   const won: RunState = {
     ...next,
     visited: [...next.visited, roomId],
     at: roomId,
     keys: room.keyFor ? [...next.keys, room.keyFor] : next.keys,
-    loot: { ...next.loot, gold: next.loot.gold + gold, xp: next.loot.xp + xp },
+    loot: takeFinds(next.loot, finds),
   };
   if (room.type === 'boss') return { ...won, status: 'won', loot: { ...won.loot, gear: [...won.loot.gear, ...bossLoot(room, tier).gear] } };
-  return won;
+  return { ...won, pending: { kind: 'loot', roomId, finds } };
 }
 
 /** Plays the room's fight to its end with no player input (every hero as the squad set them). */
@@ -252,7 +247,7 @@ export function autoFight(run: RunState, roster: Roster, id: string): FightOutco
   return outcome(state)!;
 }
 
-/** Done with a loot room's finds: back to the map. */
+/** Done with a loot room's or a won fight's finds: back to the map. */
 export const closeRoom = (run: RunState): RunState => (run.pending?.kind === 'loot' ? { ...run, pending: null } : run);
 
 /** Leaves the location from a cleared room, keeping the loot. */

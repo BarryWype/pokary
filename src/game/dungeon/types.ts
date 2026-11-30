@@ -60,12 +60,12 @@ export type RunHero = {
 
 export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number> };
 
-/** A choice the run waits on: a room's fight, or a loot room's finds to look over. */
+/** A choice the run waits on: a room's fight, or the finds of a loot room or a won fight to look over. */
 export type Pending =
   | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; tick: number }
   | { kind: 'loot'; roomId: string; finds: Reward[] };
 
-export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'consumable'; itemId: string };
+export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string };
 
 export type RunState = {
   version: 1;

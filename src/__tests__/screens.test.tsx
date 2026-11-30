@@ -631,6 +631,20 @@ describe('the screens', () => {
     expect(textOf(render(<RunSummary />))).toContain('12 gold');
   });
 
+  it('shows a won fight’s finds, gear and all, then goes back to the map', () => {
+    const run = inFight();
+    const roomId = run.pending!.kind === 'fight' ? run.pending!.roomId : '';
+    const piece = profile.roster.gear[0];
+    const finds = [{ kind: 'gold', amount: 7 }, { kind: 'xp', amount: 12 }, { kind: 'gear', piece }, { kind: 'consumable', itemId: 'firebomb' }] as const;
+    act(() => {
+      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId, finds: [...finds] } } });
+    });
+    const tree = render(<RoomChoice />);
+    for (const text of ['Victory', '7 gold', '12 XP', gearName(piece), 'Firebomb']) expect(textOf(tree)).toContain(text);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Back to the map' })[0].props.onPress());
+    expect(useGameStore.getState().run!.pending).toBeNull();
+  });
+
   it('offers washing up at the tavern only while a hero is injured', () => {
     const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
     act(() => {

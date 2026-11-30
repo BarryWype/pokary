@@ -6,7 +6,6 @@ import { heroOffer } from '../roster/recruit';
 import type { Roster } from '../types';
 import { neighbours } from './generate';
 import {
-  autoFight,
   canEnter,
   closeRoom,
   enterRoom,
@@ -127,20 +126,20 @@ describe('walking in', () => {
     expect(closeRoom(entered).pending).toBeNull();
   });
 
-  it('waits on a fight room’s fight, then clears it and pays gold and XP', () => {
+  it('waits on a fight room’s fight, then clears it, pays gold and XP, and shows the finds before the map', () => {
     const run = fresh();
     const room = neighbours(run.map.doors, run.map.start).map((id) => run.map.rooms[id]).find((r) => r.type === 'fight')!;
     const entered = enterRoom(run, roster, room.id);
     expect(entered.pending).toMatchObject({ kind: 'fight', roomId: room.id, from: run.map.start });
     expect(canEnter(entered, neighbours(run.map.doors, run.map.start).find((id) => id !== room.id)!)).toBe(false);
-    const result = autoFight(entered, roster, room.id);
-    const after = resolveFight(entered, result);
-    if (result.result === 'won') {
-      expect(after.visited).toContain(room.id);
-      expect(after.loot.gold).toBeGreaterThan(0);
-      expect(after.loot.xp).toBeGreaterThan(0);
-    }
-    expect(after.pending).toBeNull();
+    const after = resolveFight(entered, won(entered));
+    expect(after.visited).toContain(room.id);
+    expect(after.loot.gold).toBeGreaterThan(0);
+    expect(after.loot.xp).toBeGreaterThan(0);
+    expect(after.pending).toMatchObject({ kind: 'loot', roomId: room.id });
+    const finds = after.pending!.kind === 'loot' ? after.pending!.finds : [];
+    expect(finds.filter((f) => f.kind === 'gold').map((f) => f.kind === 'gold' && f.amount)).toEqual([after.loot.gold]);
+    expect(closeRoom(after).pending).toBeNull();
   });
 
   it('falls back to the room it came from on a timeout, and wipes when every hero falls', () => {
@@ -154,16 +153,11 @@ describe('walking in', () => {
     expect(resolveFight(entered, { ...won(entered), result: 'lost' }).status).toBe('wiped');
   });
 
-  it('drops the wing-end fight’s key, and no reward waits after a plain fight', () => {
+  it('drops the wing-end fight’s key', () => {
     const run = fresh();
     const keyRoom = Object.values(run.map.rooms).find((r) => r.keyFor)!;
     const atKey: RunState = { ...run, pending: { kind: 'fight', roomId: keyRoom.id, from: run.at, inputs: [], tick: 0 } };
-    const after = resolveFight(atKey, won(atKey));
-    expect(after.keys).toEqual([keyRoom.keyFor]);
-    expect(after.pending).toBeNull();
-    const plain = rooms(run, 'fight').find((r) => !r.keyFor && r.zone === 'outer')!;
-    const atPlain: RunState = { ...run, pending: { kind: 'fight', roomId: plain.id, from: run.at, inputs: [], tick: 0 } };
-    expect(resolveFight(atPlain, won(atPlain)).pending).toBeNull();
+    expect(resolveFight(atKey, won(atKey)).keys).toEqual([keyRoom.keyFor]);
   });
 
   it('opens the boss door with 2 of the 3 keys, and banks the run on the boss', () => {
