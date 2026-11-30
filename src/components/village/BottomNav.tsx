@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
@@ -19,11 +21,29 @@ type Props = {
 /**
  * The hall's bottom nav bar: worn bronze (one wide pixel-art strip with its
  * chips, dents and rivets) with Roster, Inventory, Dungeons and Settings in
- * equal slots. The active entry sits in a dark plate pressed into the bar,
- * with a gold tick and label. It sits on the bottom safe-area inset.
+ * equal slots. The active entry is rubbed bright, with a gold bar along its
+ * top edge; the others are a little dimmer. It sits on the bottom safe-area inset.
  */
+/** The rubbed-bright panel and gold bar behind the selected slot, fading in and out. */
+function Polish({ on, reduceMotion }: { on: boolean; reduceMotion: boolean }) {
+  const shown = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    shown.set(reduceMotion ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: hallNav.polishMs }));
+  }, [on, reduceMotion, shown]);
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
+      <View style={styles.polish} />
+      <View style={styles.tickRow}>
+        <View style={styles.tick} />
+      </View>
+    </Animated.View>
+  );
+}
+
 export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const item = (entry: Entry, icon: ImageSourcePropType, disabled = false) => {
     const on = active === entry;
     return (
@@ -36,10 +56,9 @@ export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) 
         onPress={() => onPress(entry)}
         style={({ pressed }) => [styles.item, pressed && styles.pressed]}
       >
-        {on ? <View style={styles.plate} /> : null}
-        {on ? <View style={styles.tick} /> : null}
-        <Image source={icon} style={[styles.icon, !on && styles.iconDim, disabled && styles.iconOff]} />
-        <Text style={[styles.label, on && styles.labelOn, disabled && styles.labelOff]} numberOfLines={1}>
+        <Polish on={on} reduceMotion={reduceMotion} />
+        <Image source={icon} style={[styles.icon, !on && styles.iconDim, disabled && styles.off]} />
+        <Text style={[styles.label, on ? styles.labelOn : styles.labelDim, disabled && styles.off]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>
           {hallNav.labels[entry]}
         </Text>
       </Pressable>
@@ -66,27 +85,26 @@ const styles = StyleSheet.create({
   bar: { height: hallNav.heightPt, flexDirection: 'row', overflow: 'hidden', backgroundColor: nav.under },
   stripHolder: { alignItems: 'center', overflow: 'hidden' },
   strip: { width: hallNav.stripWidthPt, height: hallNav.heightPt },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 4 },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   pressed: { opacity: 0.75, transform: [{ translateY: 1 }] },
-  plate: {
+  polish: {
     position: 'absolute',
-    top: 10,
-    bottom: 10,
+    top: 4,
+    bottom: 4,
     left: 4,
     right: 4,
-    backgroundColor: nav.plate,
-    borderWidth: 2,
-    borderTopColor: nav.plateBevelDark,
-    borderLeftColor: nav.plateBevelDark,
-    borderBottomColor: nav.plateBevelLight,
-    borderRightColor: nav.plateBevelLight,
-    borderRadius: 3,
+    backgroundColor: nav.polish,
+    borderTopWidth: 1,
+    borderTopColor: nav.polishTop,
+    borderBottomWidth: 1,
+    borderBottomColor: nav.polishBottom,
   },
-  tick: { position: 'absolute', top: 0, left: 14, right: 14, height: 3, backgroundColor: nav.tick },
-  icon: { width: 24, height: 24 },
+  tickRow: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  tick: { width: '60%', height: 3, backgroundColor: nav.tick, borderBottomWidth: 1, borderBottomColor: nav.tickShadow, boxSizing: 'content-box' },
+  icon: { width: hallNav.iconPt, height: hallNav.iconPt },
   iconDim: { opacity: 0.8 },
-  iconOff: { opacity: 0.45 },
-  label: { fontSize: 11.5, color: nav.ink },
-  labelOn: { color: nav.tick },
-  labelOff: { opacity: 0.45 },
+  label: { fontSize: hallNav.labelPt, color: nav.ink, textShadowColor: nav.inkShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 },
+  labelOn: { color: nav.inkOn },
+  labelDim: { opacity: 0.75 },
+  off: { opacity: 0.4 },
 });

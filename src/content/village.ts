@@ -191,6 +191,11 @@ export const hallNav = {
   labels: { roster: 'Roster', inventory: 'Inventory', setOut: 'Dungeons', settings: 'Settings' },
   /** The bar's height in pt, over the bottom safe-area inset. */
   heightPt: 94,
+  /** Icon size in pt: 2 pt per pixel of the 16 px bag and cog art, so they stay crisp. Labels in pt. */
+  iconPt: 32,
+  labelPt: 14,
+  /** The selected slot's polish fades in and out over this many ms. */
+  polishMs: 120,
   /** The worn bar strip's width in pt: one non-repeating piece wider than any phone, centred in the bar. */
   stripWidthPt: 512,
   art: {

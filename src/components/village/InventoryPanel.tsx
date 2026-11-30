@@ -39,13 +39,13 @@ export function InventoryPanel() {
   const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const win = useWindowDimensions();
-  // The panel measures itself, so the grid can scale to a 6 × 3 block filling the area.
+  // The panel measures its width; the grid fills it. Not its height: inside the hall's scroll the
+  // panel is as tall as the grid, so sizing the grid from it would shrink the cells on every layout.
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [tip, setTip] = useState<Tip | null>(null);
   const [equipUid, setEquipUid] = useState<string | null>(null);
   if (!profile) return null;
   const width = box.width > 0 ? box.width : win.width;
-  const height = box.height > 0 ? box.height : undefined;
 
   /** The tooltip's body: what the tapped item is and does. */
   const tipBody = () => {
@@ -121,7 +121,7 @@ export function InventoryPanel() {
 
   return (
     <View style={styles.panel} onLayout={(e) => setBox(e.nativeEvent.layout)}>
-      <InventoryGrid items={items} width={width - 2 * SIDE_PADDING} height={height !== undefined ? height - 2 * SIDE_PADDING : undefined} />
+      <InventoryGrid items={items} width={width - 2 * SIDE_PADDING} />
 
       {tip ? (
         <View style={styles.tipOverlay}>

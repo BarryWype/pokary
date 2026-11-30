@@ -1,15 +1,13 @@
 import { Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
+import { inventoryGrid } from '@/content/inventory';
 import { sheet, slotGrid, ui } from '@/theme';
 
 import { GameIcon } from './GameIcon';
 import { Text } from './Text';
 
-const COLUMNS = 6;
-/** The grid always shows three rows of cells; more items just add rows below. */
-const ROWS = 3;
-/** The gap between cells, as a share of a cell's width. */
-const GAP_SHARE = 0.17;
+/** More items than the rows hold just add rows below. */
+const { columns: COLUMNS, rows: ROWS, gapPt: GAP } = inventoryGrid;
 
 export type GridItem = {
   key: string;
@@ -50,21 +48,20 @@ function Cell({ size, emoji, icon, count, rarity, accessibilityLabel, onPress, s
 }
 
 /**
- * The inventory grid: six columns across `width`, padded with empty cells to
- * whole rows (three rows at least). With `height`, the cells also shrink so
- * that exactly three rows fit the height: the grid is always 6 × 3, scaled
- * to the area it is given, centred when the height limits the cell size.
+ * The inventory grid: six square cells across `width` with a small fixed gap,
+ * padded with empty cells to whole rows (three rows at least). With `height`,
+ * the cells shrink so that three rows fit it too; the grid is then centred.
  */
 export function InventoryGrid({ items, width, height }: { items: GridItem[]; width: number; height?: number }) {
-  // Six columns stretched across the width, the gaps a fixed share of a cell; the height caps the cell so three rows fit.
-  const byWidth = width / (COLUMNS + (COLUMNS - 1) * GAP_SHARE);
-  const byHeight = height ? height / (ROWS + (ROWS - 1) * GAP_SHARE) : Number.POSITIVE_INFINITY;
-  const cell = Math.floor(Math.min(byWidth, byHeight));
-  const gap = Math.floor((width - COLUMNS * cell) / (COLUMNS - 1));
+  // The cells take all the room the gaps leave: as wide as six fit, as tall as three rows fit.
+  const byWidth = (width - (COLUMNS - 1) * GAP) / COLUMNS;
+  const byHeight = height ? (height - (ROWS - 1) * GAP) / ROWS : Number.POSITIVE_INFINITY;
+  const cell = Math.max(0, Math.floor(Math.min(byWidth, byHeight)));
+  const gap = GAP;
   const total = Math.max(ROWS, Math.ceil(items.length / COLUMNS)) * COLUMNS;
   const empty = Array.from({ length: total - items.length }, (_, i) => `empty-${items.length + i}`);
   return (
-    <View style={[styles.grid, { gap, alignSelf: 'center' }]}>
+    <View style={[styles.grid, { gap, width: COLUMNS * cell + (COLUMNS - 1) * gap, alignSelf: 'center' }]}>
       {items.map(({ key, ...item }) => (
         <Cell key={key} size={cell} {...item} />
       ))}

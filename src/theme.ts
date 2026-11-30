@@ -55,11 +55,12 @@ export const ui = {
  * takes its charcoal from here.
  */
 export const slotGrid = {
-  fill: 'radial-gradient(ellipse farthest-corner at 50% 40%, #241C1C 0%, #120B0B 55%, #060101 100%)',
+  fill: 'radial-gradient(ellipse farthest-corner at 50% 45%, #241C1C 0%, #140D0D 60%, #0C0707 100%)',
   rimTop: '#5E5050',
   rimLeft: '#433838',
   rimRight: '#2B2221',
-  rimBottom: '#110D0D',
+  /** Darker than the sides but still lighter than the background, so the socket's bottom edge reads instead of fading out. */
+  rimBottom: '#2A2120',
   innerLine: '#1C1413',
 };
 
@@ -73,12 +74,17 @@ export const bronze = {
 
 /** The hall's worn bronze nav bar: ink on the metal, its lit entry, the gold tick over it. */
 export const nav = {
-  ink: '#2A1F12',
+  /** Labels stamped into the metal: dark ink with a faint light edge under it. */
+  ink: '#24170C',
+  inkOn: '#0E0905',
+  inkShadow: 'rgba(255,235,200,0.35)',
+  /** The selected slot is rubbed bright: a warm highlight, a lit top line and a dark bottom line. */
+  polish: 'rgba(255,214,140,0.22)',
+  polishTop: '#D6AE72',
+  polishBottom: '#4A3520',
+  /** The gold bar along the selected slot's top edge, and the shadow under it. */
   tick: '#FFD27A',
-  /** The Set out slot, pressed into the bar: recessed fill, dark top/left bevel, light bottom/right. */
-  plate: 'rgba(7,5,5,0.55)',
-  plateBevelDark: 'rgba(0,0,0,0.65)',
-  plateBevelLight: 'rgba(255,240,225,0.22)',
+  tickShadow: '#7A5A20',
   /** The safe-area strip under the bar. */
   under: '#4A3520',
 };
