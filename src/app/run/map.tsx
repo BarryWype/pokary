@@ -1,25 +1,33 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Image, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Image, ImageBackground, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
-import { IconLabel } from '@/components/IconLabel';
-import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
-import { exploredRoomIcon, roomLooks } from '@/content/ui';
+import { mapArt, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
+import { roomMark } from '@/game/dungeon/marks';
 import * as rules from '@/game/dungeon/run';
 import type { RunHero, RunState } from '@/game/dungeon/types';
 import type { PartyMember } from '@/game/expeditions/simulate';
 import type { Profile } from '@/game/profile';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
-import { ui } from '@/theme';
+import { bronze, ui } from '@/theme';
+
+/** Torches at or under this many show the Darkness warning. */
+const LOW_TORCHES = 2;
+/** A room's tile fills this share of its map cell; the rest is corridor. */
+const TILE_SHARE = 0.74;
+/** The legend's width: this share of the screen, at most LEGEND_MAX dp. */
+const LEGEND_SHARE = 0.88;
+const LEGEND_MAX = 360;
 
 /** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
@@ -28,34 +36,51 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
   const door = rules.lockedDoor(run, id);
   const ways = door ? rules.openings(run, profile.roster, door, profile.lockpicks) : null;
   return (
-    <Panel>
-      <Text style={styles.sheetTitle}>An unexplored room</Text>
-      <View style={styles.row}>
-        {rules.canEnter(run, id) ? (
-          <Button
-            title="Enter"
-            onPress={() => {
-              onClose();
-              enterRoom(id);
-            }}
-          />
-        ) : door && ways ? (
-          door.lock === 'boss' ? (
-            <Text style={styles.muted}>{`The boss door needs ${runRules.keysForBoss} keys.`}</Text>
-          ) : (
-            <>
-              <Button small title="Open: Cunning" disabled={!ways.cunning} onPress={() => openDoor(door, 'cunning')} />
-              <Button small title={`Lockpick (${profile.lockpicks})`} disabled={!ways.lockpick} onPress={() => openDoor(door, 'lockpick')} />
-            </>
-          )
-        ) : null}
-        <Button small title="Close" onPress={onClose} />
+    <BronzeFrame size="small" frameKey="map|sheet">
+      <View style={styles.card}>
+        <Text style={styles.sheetTitle}>An unexplored room</Text>
+        <View style={styles.row}>
+          {rules.canEnter(run, id) ? (
+            <Button
+              title="Enter"
+              onPress={() => {
+                onClose();
+                enterRoom(id);
+              }}
+            />
+          ) : door && ways ? (
+            door.lock === 'boss' ? (
+              <Text style={styles.muted}>{`The boss door needs ${runRules.keysForBoss} keys.`}</Text>
+            ) : (
+              <>
+                <Button small title="Open: Cunning" disabled={!ways.cunning} onPress={() => openDoor(door, 'cunning')} />
+                <Button small title={`Lockpick (${profile.lockpicks})`} disabled={!ways.lockpick} onPress={() => openDoor(door, 'lockpick')} />
+              </>
+            )
+          ) : null}
+          <Button small title="Close" onPress={onClose} />
+        </View>
       </View>
-    </Panel>
+    </BronzeFrame>
   );
 }
 
-/** One hero card in the party strip: class icon with the health bar below; tap for the sheet, drag sideways to reorder. */
+/** A small bronze-framed count in the header: an icon, a value, and whatever else it needs. */
+function Chip({ frameKey, icon, label, accessibilityLabel, warn, children }: { frameKey: string; icon: ImageSourcePropType; label: string; accessibilityLabel: string; warn?: boolean; children?: ReactNode }) {
+  return (
+    <BronzeFrame size="small" frameKey={frameKey}>
+      <View accessible accessibilityLabel={accessibilityLabel} style={styles.chip}>
+        <Image source={icon} style={styles.chipIcon} />
+        <View style={styles.chipBody}>
+          <Text style={[styles.chipText, warn && styles.warnText]}>{label}</Text>
+          {children}
+        </View>
+      </View>
+    </BronzeFrame>
+  );
+}
+
+/** One hero card in the party strip: class icon, HP with its numbers, name and row; tap for the sheet, drag sideways to reorder. */
 function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: PartyMember; runHero: RunHero; cellWidth: number; onPick: () => void; onMove: (dir: 1 | -1) => void }) {
   const responder = useMemo(
     () =>
@@ -69,20 +94,60 @@ function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: Par
     [cellWidth, onMove],
   );
   const heroClass = heroClasses[member.classId];
+  const hp = runHero.out ? 0 : Math.round(runHero.hp);
   return (
-    <Pressable
-      {...responder.panHandlers}
-      accessibilityRole="button"
-      accessibilityLabel={`Sheet: ${member.name}`}
-      onPress={onPick}
-      style={[styles.partyCell, { width: cellWidth }]}
-    >
-      <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={54} />
-      <HpBar hp={runHero.out ? 0 : runHero.hp} maxHp={member.maxHp} />
-      <Text style={styles.partyName} numberOfLines={1}>
-        {`${member.name} · ${runHero.row}`}
-      </Text>
-    </Pressable>
+    <BronzeFrame size="small" frameKey={`map|${runHero.heroId}`}>
+      <Pressable
+        {...responder.panHandlers}
+        accessibilityRole="button"
+        accessibilityLabel={`Sheet: ${member.name}`}
+        onPress={onPick}
+        style={[styles.partyCell, { width: cellWidth }, runHero.out && styles.down]}
+      >
+        <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={60} />
+        <View style={styles.partyHp}>
+          <HpBar hp={hp} maxHp={member.maxHp} height={7} />
+          <Text style={styles.partyHpText}>{`${hp}/${member.maxHp}`}</Text>
+        </View>
+        <Text style={styles.partyName} numberOfLines={1}>
+          {member.name}
+        </Text>
+        <Text style={styles.partyRow}>{runHero.out ? 'down' : runHero.row}</Text>
+      </Pressable>
+    </BronzeFrame>
+  );
+}
+
+/** The map's legend: what the rooms, the torches and the Darkness mean. A modal over the whole screen; tap outside or "Got it" to close. */
+function Legend({ onClose }: { onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const line = (icon: ImageSourcePropType | null, mark: string | null, text: string) => (
+    <View style={styles.legendLine}>
+      <View style={styles.legendMark}>
+        {icon ? <Image source={icon} style={styles.legendIcon} /> : <Text style={styles.legendQ}>{mark}</Text>}
+      </View>
+      <Text style={styles.legendText}>{text}</Text>
+    </View>
+  );
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay} testID="map-legend">
+        <Pressable accessibilityLabel="Close the legend" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <BronzeFrame size="large" frameKey="map|legend" style={{ width: Math.min(width * LEGEND_SHARE, LEGEND_MAX) }}>
+          <View style={[styles.legend, { maxHeight: height * 0.8 }]}>
+            <Text style={styles.sheetTitle}>Reading the map</Text>
+            <ScrollView style={styles.legendList} contentContainerStyle={styles.legendEntries}>
+              {line(null, '?', 'An unexplored room: only its way in is known. Tap it to go in, or to see how to open its door.')}
+              {line(roomMarks.fight.icon, null, 'A cleared room shows what it was. Walk back through it freely.')}
+              {line(roomMarks.keyRoom.icon, null, 'A key holder guards a key; the boss door needs them all.')}
+              {line(mapArt.padlock, null, 'A locked door: Cunning or a lockpick opens a side door.')}
+              {line(mapArt.torch, null, `Each new room burns a torch. With none left, the Darkness threat rises by ${runRules.darknessPerRoom} for every new room.`)}
+            </ScrollView>
+            <Button title="Got it" onPress={onClose} />
+          </View>
+        </BronzeFrame>
+      </View>
+    </Modal>
   );
 }
 
@@ -91,27 +156,31 @@ export default function RunMap() {
   const run = useRunRoute('map');
   const profile = useGameStore((s) => s.profile);
   const updateRun = useGameStore((s) => s.updateRun);
+  const updateProfile = useGameStore((s) => s.updateProfile);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
+  const [legend, setLegend] = useState(() => !!profile && !profile.seenMapLegend);
+  const [leaving, setLeaving] = useState(false);
   // The map viewport is pannable; it re-centres on the room the party stands in.
   // `startX/startY` hold where the current drag began (gesture deltas are cumulative).
   const [pan, setPan] = useState({ x: 0, y: 0, startX: 0, startY: 0 });
-  const cell = Math.floor((width - 32) / 3);
-  const viewportH = Math.floor(height * 0.5);
-  const clampPan = (x: number, y: number) => {
-    if (!run) return { x: 0, y: 0 };
-    return {
-      x: Math.min(Math.max(0, cell * run.map.width - width), Math.max(0, x)),
-      y: Math.min(Math.max(0, cell * run.map.height - viewportH), Math.max(0, y)),
-    };
-  };
+  const viewportW = width - 32;
+  const cell = Math.floor(viewportW / 3);
+  const mapW = run ? cell * run.map.width : 0;
+  const mapH = run ? cell * run.map.height : 0;
+  // No taller than the map itself: a short map leaves no dead space under it.
+  const viewportH = Math.min(Math.floor(height * 0.5), mapH);
+  const clampPan = (x: number, y: number) => ({
+    x: Math.min(Math.max(0, mapW - viewportW), Math.max(0, x)),
+    y: Math.min(Math.max(0, mapH - viewportH), Math.max(0, y)),
+  });
   // Re-centre the viewport when the party moves to another room or the zoom changes (render-time adjustment).
   const focusKey = run ? `${run.at}@${cell},${viewportH},${width}` : null;
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   if (run && focusKey && focusedKey !== focusKey) {
     const here = run.map.rooms[run.at];
-    const c = clampPan(here.x * cell + cell / 2 - width / 2, here.y * cell + cell / 2 - viewportH / 2);
+    const c = clampPan(here.x * cell + cell / 2 - viewportW / 2, here.y * cell + cell / 2 - viewportH / 2);
     setFocusedKey(focusKey);
     setPan({ ...c, startX: c.x, startY: c.y });
   }
@@ -127,131 +196,230 @@ export default function RunMap() {
   if (!run || !profile) return null;
   const known = rules.knowledge(run);
   const members = rules.runParty(run, profile.roster);
-  // The party strip: back row on the left, the frontline on the right; each card takes ~30% of the screen width.
+  const location = locationById[run.map.locationId];
+  // The party strip: back row on the left, the frontline on the right.
   const party = run.heroes.map((h, i) => ({ h, m: members[i] })).sort((a, b) => (a.h.row === 'front' ? 1 : 0) - (b.h.row === 'front' ? 1 : 0));
-  const cellWidth = Math.floor(width * 0.3);
+  const cellWidth = Math.floor((width - 32 - 2 * 10) / 3);
   /** Drag a card one place sideways; the rightmost card becomes the frontline. */
   const reorder = (heroId: string, dir: 1 | -1) => updateRun((r) => ({ ...r, heroes: rules.reorderParty(r.heroes, heroId, dir) }));
+  const leader = members.find((m, i) => run.heroes[i].row === 'front' && !run.heroes[i].out) ?? members[0];
+  const lowTorches = run.torches <= LOW_TORCHES;
+  const tile = Math.round(cell * TILE_SHARE);
+  const pad = (cell - tile) / 2;
+  const corridor = Math.max(6, Math.round(cell * 0.14));
+  // A map narrower than the panel sits in its middle.
+  const offsetX = Math.max(0, (viewportW - mapW) / 2);
+  const closeLegend = () => {
+    setLegend(false);
+    if (!profile.seenMapLegend) updateProfile((p) => ({ ...p, seenMapLegend: true }));
+  };
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.bar}>
-        <Text style={styles.barTitle}>{locationById[run.map.locationId].name}</Text>
-        <IconLabel emoji="🕯️" label={String(run.torches)} labelStyle={styles.barText} />
-        {run.darkness > 0 ? <IconLabel emoji="🌑" label={`+${run.darkness}`} labelStyle={styles.barText} /> : null}
-        <IconLabel emoji="🗝️" label={run.keys.join(' ') || '0'} labelStyle={styles.barText} />
-        <IconLabel emoji="🪙" label={String(run.loot.gold)} labelStyle={styles.barText} />
-        <IconLabel emoji="🗝️" label={`×${profile.lockpicks}`} labelStyle={styles.barText} />
-        <Button small title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
-      </View>
-      <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport" {...panResponder.panHandlers}>
-        <View style={{ width: cell * run.map.width, height: cell * run.map.height, transform: [{ translateX: -pan.x }, { translateY: -pan.y }] }}>
-        {run.map.doors.map((door) => {
-          if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;
-          const [ax, ay] = door.a.split(',').map(Number);
-          const [bx, by] = door.b.split(',').map(Number);
-          const across = ay === by;
-          return (
-            <View
-              key={doorId(door)}
-              style={[
-                styles.door,
-                across
-                  ? { left: (Math.min(ax, bx) + 1) * cell - 6, top: ay * cell + cell / 2 - 4, width: 12, height: 8 }
-                  : { left: ax * cell + cell / 2 - 4, top: (Math.min(ay, by) + 1) * cell - 6, width: 8, height: 12 },
-                !rules.passable(run, door) && styles.locked,
-              ]}
-            />
-          );
-        })}
-        {Object.values(run.map.rooms).map((room) => {
-          const state = known[room.id];
-          // The dungeon is blind: unlit rooms and their doors are not drawn at all.
-          if (state === 'dark') return null;
-          const here = run.at === room.id;
-          const look = roomLooks[room.type];
-          return (
-            <Pressable
-              key={room.id}
-              accessibilityRole="button"
-              accessibilityLabel={state === 'frontier' ? 'Unexplored room' : look.name}
-              disabled={state === 'visited'}
-              onPress={() => setSelected(room.id)}
-              style={[
-                styles.cell,
-                { left: room.x * cell + 4, top: room.y * cell + 4, width: cell - 8, height: cell - 8 },
-                state === 'visited' && styles.visited,
-                state === 'frontier' && rules.canEnter(run, room.id) && styles.open,
-                selected === room.id && styles.selected,
-                here && styles.here,
-              ]}
-            >
-              {state === 'frontier' ? (
-                <Text style={[styles.unknown, { fontSize: cell * 0.45 }, rules.canEnter(run, room.id) && styles.unknownOpen]}>?</Text>
-              ) : (
-                <Image source={exploredRoomIcon} style={{ width: cell * 0.5, height: cell * 0.5 }} />
-              )}
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.header}>
+          <View style={styles.titleBlock}>
+            <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+              {location.name}
+            </Text>
+            <Text style={styles.subtitle}>{`Tier ${location.tier} dungeon`}</Text>
+          </View>
+          <BronzeFrame size="small" frameKey="map|help">
+            <Pressable accessibilityRole="button" accessibilityLabel="Map legend" onPress={() => setLegend(true)} style={styles.helpBtn}>
+              <Text style={styles.helpText}>?</Text>
             </Pressable>
-          );
-        })}
+          </BronzeFrame>
+          <BronzeFrame size="small" frameKey="map|inventory">
+            <Button small title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
+          </BronzeFrame>
         </View>
-      </View>
-      {selected && known[selected] === 'frontier' ? (
-        <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} />
-      ) : (
-        <Text style={styles.hint}>Only the rooms you have walked through are lit. Tap an unexplored room to see the way in. Cleared rooms are free to walk back through.</Text>
-      )}
-      <View style={styles.party}>
-        {party.map(({ h, m }) => (
-          <PartyCell
-            key={h.heroId}
-            member={m}
-            runHero={h}
-            cellWidth={cellWidth}
-            onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
-            onMove={(dir) => reorder(h.heroId, dir)}
-          />
-        ))}
-      </View>
-      <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
-      <Text style={styles.hint}>
-        {`With no torch left, the Darkness threat rises by ${runRules.darknessPerRoom} for each new room.`}
-      </Text>
-    </ScrollView>
+
+        <View style={styles.chips}>
+          <Chip frameKey="map|torches" icon={mapArt.torch} label={`${run.torches}/${runRules.torches}`} accessibilityLabel={`Torches: ${run.torches} of ${runRules.torches}`} warn={lowTorches}>
+            <View style={styles.meter}>
+              <View style={[styles.meterFill, { width: `${(Math.min(run.torches, runRules.torches) / runRules.torches) * 100}%` }, lowTorches && styles.meterLow]} />
+            </View>
+          </Chip>
+          <Chip frameKey="map|gold" icon={mapArt.gold} label={String(run.loot.gold)} accessibilityLabel={`Gold: ${run.loot.gold}`} />
+          <Chip frameKey="map|keys" icon={mapArt.key} label={`${run.keys.length}/${runRules.keysForBoss}`} accessibilityLabel={`Boss keys: ${run.keys.length} of ${runRules.keysForBoss}`} />
+          <Chip frameKey="map|picks" icon={mapArt.lockpicks} label={`×${profile.lockpicks}`} accessibilityLabel={`Lockpicks: ${profile.lockpicks}`} />
+        </View>
+
+        <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
+          <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport" {...panResponder.panHandlers}>
+            <ImageBackground source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+            <View style={{ width: mapW, height: mapH, transform: [{ translateX: offsetX - pan.x }, { translateY: -pan.y }] }}>
+              {run.map.doors.map((door) => {
+                if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;
+                const [ax, ay] = door.a.split(',').map(Number);
+                const [bx, by] = door.b.split(',').map(Number);
+                const across = ay === by;
+                const locked = !rules.passable(run, door);
+                const x = across ? (Math.min(ax, bx) + 1) * cell - pad - 2 : ax * cell + (cell - corridor) / 2;
+                const y = across ? ay * cell + (cell - corridor) / 2 : (Math.min(ay, by) + 1) * cell - pad - 2;
+                const w = across ? 2 * pad + 4 : corridor;
+                const h = across ? corridor : 2 * pad + 4;
+                return (
+                  <View key={doorId(door)} style={[styles.corridor, { left: x, top: y, width: w, height: h }, across ? styles.corridorAcross : styles.corridorDown]}>
+                    {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
+                  </View>
+                );
+              })}
+              {Object.values(run.map.rooms).map((room) => {
+                const state = known[room.id];
+                // The dungeon is blind: unlit rooms and their doors are not drawn at all.
+                if (state === 'dark') return null;
+                const here = run.at === room.id;
+                const mark = roomMarks[roomMark(room)];
+                const place = { left: room.x * cell + pad, top: room.y * cell + pad, width: tile, height: tile };
+                if (state === 'visited') {
+                  return (
+                    <View key={room.id} accessibilityLabel={here ? `${mark.name}, the party is here` : mark.name} style={[styles.tileAt, place]}>
+                      <BronzeFrame size="small" frameKey={`map|${run.seed}|${room.id}`}>
+                        <View style={[styles.tile, { width: tile, height: tile }, here && styles.here]}>
+                          <Image source={mark.icon} style={[{ width: tile * 0.55, height: tile * 0.55 }, !here && styles.cleared]} />
+                        </View>
+                      </BronzeFrame>
+                      {here && leader ? (
+                        <View style={styles.marker}>
+                          <GameIcon emoji={heroClasses[leader.classId].emoji} icon={heroClasses[leader.classId].icon} size={Math.round(tile * 0.36)} />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                }
+                const open = rules.canEnter(run, room.id);
+                const door = rules.lockedDoor(run, room.id);
+                return (
+                  <Pressable
+                    key={room.id}
+                    accessibilityRole="button"
+                    accessibilityLabel="Unexplored room"
+                    onPress={() => setSelected(room.id)}
+                    style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, (pressed || selected === room.id) && styles.pressed]}
+                  >
+                    <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
+                    {door ? (
+                      <View style={styles.lockBadge}>
+                        <Image source={mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
+                        {door.lock === 'boss' ? <Text style={styles.lockText}>{`${run.keys.length}/${runRules.keysForBoss}`}</Text> : null}
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View pointerEvents="none" style={styles.vignette} />
+          </View>
+        </BronzeFrame>
+
+        {selected && known[selected] === 'frontier' ? <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} /> : null}
+
+        <View style={styles.party}>
+          {party.map(({ h, m }) => (
+            <PartyCell
+              key={h.heroId}
+              member={m}
+              runHero={h}
+              cellWidth={cellWidth}
+              onPick={() => router.push({ pathname: '/hero', params: { id: h.heroId } })}
+              onMove={(dir) => reorder(h.heroId, dir)}
+            />
+          ))}
+        </View>
+
+        {leaving ? (
+          <BronzeFrame size="small" frameKey="map|leave-confirm">
+            <View style={styles.card}>
+              <Text style={styles.confirmText}>Leave the dungeon now and bank what you carry?</Text>
+              <View style={styles.row}>
+                <Button title="Leave" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
+                <Button title="Stay" onPress={() => setLeaving(false)} />
+              </View>
+            </View>
+          </BronzeFrame>
+        ) : (
+          <BronzeFrame size="small" frameKey="map|leave">
+            <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => setLeaving(true)} />
+          </BronzeFrame>
+        )}
+
+        {lowTorches ? (
+          <View style={styles.warning}>
+            <Image source={mapArt.torch} style={styles.warningIcon} />
+            <Text style={styles.warningText}>
+              {run.torches === 0
+                ? `No torch left: the Darkness threat rises by ${runRules.darknessPerRoom} for each new room${run.darkness > 0 ? ` (now +${run.darkness})` : ''}.`
+                : `${run.torches} torch${run.torches === 1 ? '' : 'es'} left. After that, the Darkness rises with each new room.`}
+            </Text>
+          </View>
+        ) : null}
+      </ScrollView>
+      {legend ? <Legend onClose={closeLegend} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ui.background },
-  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-  barTitle: { color: ui.text, fontSize: 20, flex: 1 },
-  barText: { color: ui.text },
-  viewport: { overflow: 'hidden', alignSelf: 'stretch', borderWidth: 2, borderColor: ui.rim, backgroundColor: ui.surface },
-  cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: ui.rim, backgroundColor: ui.surface },
-  visited: { backgroundColor: ui.surfaceRaised, opacity: 0.7 },
-  open: { borderColor: ui.gild, borderWidth: 3 },
-  selected: { borderColor: ui.bloodLight, borderWidth: 4 },
-  here: { borderColor: ui.blood, borderWidth: 4 },
+  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titleBlock: { flex: 1 },
+  title: { fontSize: 28, color: ui.text },
+  subtitle: { fontSize: 13, color: ui.textMuted },
+  helpBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
+  helpText: { fontSize: 20, color: bronze.highlight },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
+  chipIcon: { width: 22, height: 22 },
+  chipBody: { gap: 2 },
+  chipText: { fontSize: 15, color: ui.text },
+  warnText: { color: ui.danger },
+  meter: { width: 38, height: 4, backgroundColor: ui.outline },
+  meterFill: { height: 4, backgroundColor: bronze.highlight },
+  meterLow: { backgroundColor: ui.danger },
+  panelFrame: { marginTop: 4 },
+  viewport: { overflow: 'hidden', alignSelf: 'stretch', borderWidth: 2, borderColor: ui.outline, backgroundColor: ui.background },
+  vignette: { ...StyleSheet.absoluteFill, backgroundImage: 'radial-gradient(ellipse closest-side at 50% 50%, rgba(7,5,5,0) 55%, rgba(7,5,5,0.7) 100%)' },
+  tileAt: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  tile: { alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
+  cleared: { opacity: 0.75 },
+  here: { backgroundColor: ui.surfaceSelected, boxShadow: '0 0 16px rgba(181,143,90,0.45)' },
+  marker: { position: 'absolute', top: -8, right: -8, backgroundColor: ui.outline, borderWidth: 1, borderColor: bronze.body, padding: 1 },
+  unknownTile: { backgroundColor: 'rgba(7,5,5,0.55)', borderWidth: 2, borderStyle: 'dashed', borderColor: bronze.shadow },
+  open: { borderColor: bronze.highlight },
+  pressed: { backgroundColor: ui.surfaceSelected },
   unknown: { color: ui.textMuted },
-  unknownOpen: { color: ui.gild },
-  door: { position: 'absolute', backgroundColor: ui.rim },
-  locked: { backgroundColor: ui.danger },
+  unknownOpen: { color: bronze.highlight },
+  lockBadge: { position: 'absolute', bottom: 2, right: 2, alignItems: 'center' },
+  lockText: { fontSize: 10, color: ui.text, backgroundColor: ui.outline, paddingHorizontal: 2 },
+  corridor: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised },
+  corridorAcross: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: bronze.shadow },
+  corridorDown: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: bronze.shadow },
+  padlock: { position: 'absolute' },
+  /** A framed card's face: the bronze frame hugs it, so it carries no margin of its own. */
+  card: { gap: 8, padding: 12, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
   sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  party: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
-  /** Each hero is its own card-button: raised surface, bevelled rim, dark outline. */
-  partyCell: {
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    backgroundColor: ui.surfaceRaised,
-    borderWidth: 2,
-    borderColor: ui.outline,
-    borderTopColor: ui.rim,
-    borderLeftColor: ui.rim,
-  },
-  partyName: { color: ui.text, fontSize: 12, textAlign: 'center' },
-  hint: { color: ui.textMuted, fontSize: 14 },
+  party: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
+  partyCell: { alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4, backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
+  partyHp: { alignSelf: 'stretch', gap: 1, paddingHorizontal: 4 },
+  partyHpText: { fontSize: 11, color: ui.textMuted, textAlign: 'center' },
+  partyName: { color: ui.text, fontSize: 13, textAlign: 'center' },
+  partyRow: { color: ui.textMuted, fontSize: 11 },
+  down: { opacity: 0.4, filter: [{ grayscale: 1 }] },
+  confirmText: { fontSize: 16 },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 2, borderColor: ui.danger, backgroundColor: ui.surface },
+  warningIcon: { width: 22, height: 22 },
+  warningText: { flex: 1, fontSize: 14, color: ui.danger },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  legend: { gap: 12, padding: 14, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
+  legendList: { flexGrow: 0 },
+  legendEntries: { gap: 12 },
+  legendLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  legendMark: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 1, borderColor: bronze.shadow },
+  legendIcon: { width: 24, height: 24 },
+  legendQ: { fontSize: 20, color: bronze.highlight },
+  legendText: { flex: 1, fontSize: 16 },
   muted: { color: ui.textMuted },
 });

@@ -28,6 +28,8 @@ export type Profile = {
   freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
   /** Whether the first-fight tutorial has been shown. */
   seenTutorial: boolean;
+  /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
+  seenMapLegend?: boolean;
   /** The seed the next run's map and the free recruit draw from. */
   seed: string;
 };
