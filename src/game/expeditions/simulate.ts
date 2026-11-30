@@ -1586,10 +1586,13 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       const sweeping = boss?.effect === 'sweep';
       // Nobody is hurt between these reads, so one pass over the conscious heroes serves.
       const living = alive();
+      // While anyone stands in front, only the front row can be struck — unless the enemy reaches the back row.
+      const front = living.filter((h) => h.row === 'front');
+      const reachable = !enemy.def.reachesBack && front.length > 0 ? front : living;
       // A taunt pulls every single-target attack onto its hero; a distraction leaves the weakest ally alone.
       const taunting = ctx.taunt && living.find((h) => h.member.heroId === ctx.taunt!.heroId);
-      const spared = ctx.shield && living.length > 1 ? living.reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low)) : undefined;
-      const pool = spared ? living.filter((h) => h !== spared) : living;
+      const spared = ctx.shield && reachable.length > 1 ? reachable.reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low)) : undefined;
+      const pool = spared ? reachable.filter((h) => h !== spared) : reachable;
       const attackerTags = enemyTags(enemy.def);
       // A Dragon's gaze makes its wearer a less likely target.
       const threatOf = (h: HeroState) =>

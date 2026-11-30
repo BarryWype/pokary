@@ -198,13 +198,13 @@ describe('player actions', () => {
     expect(acted).toBe(true);
   });
 
-  it('keeps the back row out of most attacks, and weakens melee from there', () => {
-    const count = (row: 'front' | 'back') => {
+  it('keeps the back row out of melee attacks while the front row stands, and weakens melee from there', () => {
+    const count = (row: 'front' | 'back', reachesBack = false) => {
       let hits = 0;
       for (let i = 0; i < 40; i++) {
         const { events } = playOut(
           [hero(member('t', { maxHp: 1e6, power: 0 }), { row: 'front' }), hero(member('x', { maxHp: 1e6, power: 0 }), { row })],
-          room([mob('m', { hp: 1e6 })]),
+          room([mob('m', { hp: 1e6, reachesBack })]),
           `rows${i}`,
           {},
           { ...fightRules, maxSeconds: 2 },
@@ -213,7 +213,19 @@ describe('player actions', () => {
       }
       return hits;
     };
-    expect(count('back')).toBeLessThan(count('front') * 0.6);
+    // Melee can't reach the back row while anyone stands in front.
+    expect(count('back')).toBe(0);
+    expect(count('front')).toBeGreaterThan(0);
+    // An enemy that reaches the back row (archers, mages — later) can strike it, but less often than the front.
+    expect(count('back', true)).toBeGreaterThan(0);
+    expect(count('back', true)).toBeLessThan(count('front', true) * 0.6);
+    // With the front row empty, the back row is all there is to hit.
+    let backOnly = 0;
+    for (let i = 0; i < 20; i++) {
+      const { events } = playOut([hero(member('x', { maxHp: 1e6, power: 0 }), { row: 'back' })], room([mob('m', { hp: 1e6 })]), `solo${i}`, {}, { ...fightRules, maxSeconds: 2 });
+      backOnly += events.flat().filter((e) => e.kind === 'attack').length;
+    }
+    expect(backOnly).toBeGreaterThan(0);
     const dealt = (row: 'front' | 'back', ranged: boolean) =>
       outcome(playOut([hero(member('a', { power: 10, ranged }), { row })], room([mob('m', { hp: 1e6, damage: 0 })]), 'melee', {}, { ...fightRules, maxSeconds: 1.5 }).state)!.encounter.dealt.a;
     expect(dealt('back', false)).toBeCloseTo(dealt('front', false) * 0.6, 5);

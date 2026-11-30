@@ -577,6 +577,12 @@ export type MobDef = {
   tags: Tag[];
   /** Natural armour of the armoured kinds: the share of a Power hit it blocks (see enemyArmourRules). */
   armour?: number;
+  /**
+   * Whether it can strike the back row: melee enemies can't — while anyone
+   * stands in front, they only reach the front row. Archers and mages will
+   * set this. Sweeps and taunts ignore the formation either way.
+   */
+  reachesBack?: boolean;
 };
 
 export type BossDef = MobDef & {

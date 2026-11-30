@@ -39,7 +39,7 @@ export default function Squad() {
         testID="squad-bonuses"
       />
       <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.muted}>{`Up to ${squadSize} heroes. The front row takes most hits and strikes in melee at full strength; the back row is hit less, and its melee is weaker.`}</Text>
+        <Text style={styles.muted}>{`Up to ${squadSize} heroes. While anyone stands in the front row, only the front row can be struck; the back row's melee strikes at 60% strength, ranged and magic at full.`}</Text>
         {profile.roster.heroes.map((hero) => {
           const slot = inSquad(hero.id);
           const injured = isInjured(profile, hero.id);

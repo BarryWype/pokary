@@ -2,7 +2,11 @@ import { expeditionRules } from './dungeons';
 
 /** Rows of the formation (see game/fight/). */
 export const formationRules = {
-  /** A back-row hero is this likely to be picked by an enemy, against 1 in the front row. */
+  /**
+   * A back-row hero's target weight against an enemy that reaches the back row,
+   * against 1 in the front row. Melee enemies never reach the back row while
+   * the front row stands (see simulate.ts).
+   */
   backRowWeight: 0.35,
   /** Melee hits from the back row deal this share; ranged and magic hits are unaffected. */
   backRowMelee: 0.6,
