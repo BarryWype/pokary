@@ -16,12 +16,14 @@ export type GridPos = { x: number; y: number };
 const kinds: PlateKind[] = ['trencher', 'pewter', 'clay'];
 
 const cellIndex = (x: number, y: number) => y * dishesRules.grid + x;
-const inCircle = (x: number, y: number) => {
+/** Whether a grid cell is on the plate (the inscribed circle). */
+export const onPlate = (x: number, y: number) => {
   const c = (dishesRules.grid - 1) / 2;
   const dx = x - c;
   const dy = y - c;
   return dx * dx + dy * dy <= (dishesRules.grid / 2) ** 2;
 };
+const inCircle = onPlate;
 
 /** Deals the stack of dirty plates for a seed: the same seed always gives the same stack. */
 export function dealPlates(seed: string): Plate[] {
