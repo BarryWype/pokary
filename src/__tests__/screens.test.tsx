@@ -130,6 +130,35 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.status).not.toBe('exploring');
   });
 
+  it('on the map, scrolls natively both ways, and every room you can walk into opens, on-screen or not', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, seenMapLegend: true }, run: fresh() });
+    });
+    const tree = render(<RunMap />);
+    // A vertical scroller around a horizontal one: drags pan, taps reach the rooms.
+    const scrollers = tree.root.findAll((n) => typeof n.type === 'string' && n.props.nestedScrollEnabled === true);
+    expect(scrollers.map((n) => !!n.props.horizontal).sort()).toEqual([false, true]);
+    // Scroll the map away from the party: the rooms stay drawn, and each one you can walk into still opens.
+    const vertical = scrollers.find((n) => !n.props.horizontal)!;
+    act(() => vertical.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 2000 } } }));
+    const rooms = tree.root.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === 'Unexplored room');
+    expect(rooms.length).toBeGreaterThan(0);
+    let enter: ReturnType<typeof tree.root.findAllByProps>[number] | undefined;
+    for (const room of rooms) {
+      act(() => room.props.onPress());
+      expect(textOf(tree)).toContain('An unexplored room');
+      enter ??= tree.root.findAllByProps({ title: 'Enter' })[0];
+    }
+    // The recentre button is there to bring the party back into view.
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Back to the party' }).length).toBeGreaterThan(0);
+    // Going in from there plays the room: its fight waits, or the party stands in it.
+    const before = useGameStore.getState().run!;
+    expect(enter).toBeDefined();
+    act(() => enter!.props.onPress());
+    const after = useGameStore.getState().run!;
+    expect(after.pending !== null || after.at !== before.at).toBe(true);
+  });
+
   it('on the map, opens the inventory and each hero’s sheet', () => {
     act(() => {
       useGameStore.setState({ profile, run: fresh() });
