@@ -63,6 +63,20 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
 
 export const isInjured = (profile: Profile, heroId: string) => (profile.injured[heroId] ?? 0) > 0;
 
+/**
+ * Kicks a hero out of the guild for good: out of the roster, the squad and the
+ * injured list. Their equipped pieces stay in the stash, unequipped.
+ */
+export function dismissHero(profile: Profile, heroId: string): Profile {
+  if (!profile.roster.heroes.some((h) => h.id === heroId)) return profile;
+  return {
+    ...profile,
+    roster: { ...profile.roster, heroes: profile.roster.heroes.filter((h) => h.id !== heroId) },
+    squad: profile.squad.filter((s) => s.heroId !== heroId),
+    injured: Object.fromEntries(Object.entries(profile.injured).filter(([id]) => id !== heroId)),
+  };
+}
+
 /** Puts a hero in the squad (a free spot, or in place of `replace`) or takes them out. */
 export function setSquad(profile: Profile, heroId: string, inSquad: boolean, replace?: string): Profile {
   const without = profile.squad.filter((s) => s.heroId !== heroId && s.heroId !== (inSquad ? replace : undefined));

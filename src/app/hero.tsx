@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { Dialog } from '@/components/Dialog';
 import { FamilyBonuses } from '@/components/FamilyBonuses';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
@@ -38,7 +39,7 @@ import { equipFromBag, heroBag, slotFit, unequip, type BagEntry, type SheetSlot 
 import { gearFamilyTags } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
-import type { Profile } from '@/game/profile';
+import { dismissHero, type Profile } from '@/game/profile';
 import { hasPotionSlot, heroStats } from '@/game/team/team';
 import type { GearDef, GearInstance, HeroState } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -265,6 +266,7 @@ export default function HeroSheet() {
   const [selected, setSelected] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ slot: SheetSlot; n: number } | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [kicking, setKicking] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const progress = useSharedValue(0);
   const fx = useFxQueue();
@@ -540,7 +542,27 @@ export default function HeroSheet() {
           </Panel>
 
           <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
+          <Button title="Kick from the guild" color={ui.blood} accessibilityLabel={`Kick ${hero.name} from the guild`} onPress={() => setKicking(true)} />
         </ScrollView>
+        <Dialog
+          visible={kicking}
+          onClose={() => setKicking(false)}
+          title={`Kick ${hero.name}?`}
+          frameKey={`kick|${hero.id}`}
+          closeLabel="Keep"
+        >
+          <Text style={styles.muted}>They leave the guild for good. Their equipped gear and consumable go back to the bag.</Text>
+          <Button
+            title="Kick"
+            color={ui.blood}
+            accessibilityLabel={`Kick ${hero.name}`}
+            onPress={() => {
+              updateProfile((p) => dismissHero(p, hero.id));
+              setKicking(false);
+              router.back();
+            }}
+          />
+        </Dialog>
       </Animated.View>
 
       {drawerSlot ? (

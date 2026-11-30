@@ -5,7 +5,7 @@ import { shopPrices } from '@/content/shop';
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { migrateSave } from './migrations';
-import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
+import { bankRun, buyItem, claimRecruit, dismissHero, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
 import { renovateInn } from './village/renovate';
 
 const offer = startingOffer('profile');
@@ -21,6 +21,17 @@ describe('the guild', () => {
     const p = profile();
     expect(p.roster.heroes.map((h) => h.id)).toEqual(picked);
     expect(p.squad.map((s) => s.row)).toEqual(['front', 'back', 'back']);
+  });
+
+  it('kicks a hero out of the guild: roster, squad and injuries, gear stays in the stash', () => {
+    const p = { ...profile(), injured: { [picked[0]]: 1 } };
+    const kicked = dismissHero(p, picked[0]);
+    expect(kicked.roster.heroes.map((h) => h.id)).toEqual(picked.slice(1));
+    expect(kicked.squad.map((s) => s.heroId)).not.toContain(picked[0]);
+    expect(kicked.injured).toEqual({});
+    expect(kicked.roster.gear).toEqual(p.roster.gear);
+    // Unknown hero: nothing changes.
+    expect(dismissHero(p, 'nobody')).toBe(p);
   });
 
   it('banks a won or left run: gold, gear, consumables and XP', () => {

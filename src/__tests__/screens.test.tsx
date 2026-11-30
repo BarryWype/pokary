@@ -710,6 +710,27 @@ describe('the screens', () => {
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Close' })[0].props.onPress());
   });
 
+  it('kicks a hero out of the guild from their sheet, only after the confirm', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null, entered: true });
+    });
+    mockRouteParams = { id: profile.roster.heroes[0].id };
+    const hero = profile.roster.heroes[0];
+    const tree = render(<HeroSheet />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `Kick ${hero.name} from the guild` })[0].props.onPress());
+    expect(textOf(tree)).toContain('leave the guild for good');
+    // Keep changes nothing.
+    act(() => tree.root.findAllByProps({ title: 'Keep' })[0].props.onPress());
+    expect(useGameStore.getState().profile!.roster.heroes).toHaveLength(profile.roster.heroes.length);
+    // Kick removes the hero from the roster and the squad, and goes back.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `Kick ${hero.name} from the guild` })[0].props.onPress());
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `Kick ${hero.name}` })[0].props.onPress());
+    const after = useGameStore.getState().profile!;
+    expect(after.roster.heroes.map((h) => h.id)).not.toContain(hero.id);
+    expect(after.squad.map((s) => s.heroId)).not.toContain(hero.id);
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
   it('shows the guild inventory as a grid, with a tooltip per item, and equips from the tooltip', () => {
     const banked = {
       ...profile,
