@@ -564,7 +564,7 @@ describe('speed effects and traits on the clock', () => {
     expect(hastedFill).toBeGreaterThan(view(plain).heroes[0].gauge / 2 + 0.005); // ~25% faster than normal
   });
 
-  it('never lets haste push a hero past 2.5 s a hit, or an enemy past 2.0 s', () => {
+  it('never lets haste push a hero past the 2.75 s floor, or an enemy past 2.0 s', () => {
     const quick = itemById.quicksilver as ConsumableDef;
     // Speed 40 (about 2.5 s raw), Quicksilver ×1.25 and a ×1.6 back-row haste: unclamped, an action every 1.3 s.
     const fast = hero(member('a', { maxHp: 1e6, power: 1, speed: 40, consumable: quick, abilities: [{ kind: 'backRowHaste', multiplier: 1.6 }] }), { row: 'back' });
@@ -576,7 +576,7 @@ describe('speed effects and traits on the clock', () => {
     }
     const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
     expect(gaps.length).toBeGreaterThan(5);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(25);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(27);
     // An enemy of Speed 40 strikes no more often than every 2.0 s.
     const quickFoe = room([mob('blur', { hp: 1e6, damage: 1, speed: 40, tags: ['humanoid'] })]);
     const e = createFight([hero(member('b', { maxHp: 1e6, power: 0 }))], quickFoe, 'capE', undefined, fxRules);
