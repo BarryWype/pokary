@@ -22,6 +22,7 @@ import { IconLabel } from '@/components/IconLabel';
 import { InventoryGrid } from '@/components/InventoryGrid';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
+import { familyById, type FamilyId } from '@/content/families';
 import { gearRules, rarityNames } from '@/content/gear';
 import { heroClasses, xpToNextLevel } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
@@ -29,6 +30,7 @@ import { specials } from '@/content/specials';
 import { traitById } from '@/content/traits';
 import { slotNames } from '@/content/ui';
 import { equipFromBag, heroBag, slotFit, unequip, type BagEntry, type SheetSlot } from '@/game/equipment/bag';
+import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import type { Profile } from '@/game/profile';
@@ -92,6 +94,57 @@ function lookOf(profile: Profile, entry: BagEntry): Look | null {
     summary: summaryOf([piece]),
     piece,
   };
+}
+
+/** The hero's family tags: the totals, then where they come from (the class, then each worn piece). */
+function FamilyTags({ profile, hero }: { profile: Profile; hero: HeroState }) {
+  const heroClass = heroClasses[hero.classId];
+  const sources = [
+    { key: 'class', emoji: heroClass.emoji, icon: heroClass.icon, name: heroClass.name, tags: [{ family: heroClass.familyTag, count: 1 }] },
+    ...(['helmet', 'weapon', 'armor', 'offhand'] as const).flatMap((slot) => {
+      const piece = profile.roster.gear.find((g) => g.uid === hero.equipment[slot]);
+      if (!piece) return [];
+      const item = itemById[piece.itemId] as GearDef;
+      const tags = gearFamilyTags(item);
+      return tags.length > 0 ? [{ key: piece.uid, emoji: item.emoji, icon: item.icon, name: gearName(piece), tags }] : [];
+    }),
+  ];
+  const totals = Object.entries(heroFamilyTags(profile.roster, hero)) as [FamilyId, number][];
+  return (
+    <Panel>
+      <View style={styles.titleRow}>
+        <Text style={styles.heading}>Family tags</Text>
+        <View style={styles.tagTotals}>
+          {totals.map(([family, count]) => (
+            <View key={family} style={styles.tagTotal} accessibilityLabel={`${familyById[family].name}: ${count}`}>
+              <GameIcon emoji={familyById[family].emoji} icon={familyById[family].icon} size={22} />
+              <Text style={styles.tagCount}>{String(count)}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      {sources.map((source) => (
+        <View key={source.key} style={styles.tagSource}>
+          <GameIcon emoji={source.emoji} icon={source.icon} size={22} />
+          <Text style={styles.tagSourceName} numberOfLines={1}>
+            {source.name}
+          </Text>
+          <View style={styles.tagList}>
+            {source.tags.map((tag) => (
+              <IconLabel
+                key={tag.family}
+                emoji={familyById[tag.family].emoji}
+                icon={familyById[tag.family].icon}
+                label={tag.count > 1 ? `${familyById[tag.family].name} ×${tag.count}` : familyById[tag.family].name}
+                size={18}
+                labelStyle={styles.tagName}
+              />
+            ))}
+          </View>
+        </View>
+      ))}
+    </Panel>
+  );
 }
 
 /** The entry a hero wears in a slot, if any. */
@@ -456,6 +509,8 @@ export default function HeroSheet() {
             </Pressable>
           </BronzeFrame>
 
+          <FamilyTags profile={profile} hero={hero} />
+
           <Panel>
             <Text style={styles.heading}>Abilities</Text>
             <Text style={styles.abilityKind}>Passive</Text>
@@ -525,6 +580,13 @@ const styles = StyleSheet.create({
   statLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   stat: { flexDirection: 'row', gap: 3 },
   statText: { fontSize: 13 },
+  tagTotals: { flexDirection: 'row', gap: 8 },
+  tagTotal: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  tagCount: { fontSize: 16 },
+  tagSource: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tagSourceName: { flex: 1, fontSize: 15, color: ui.textMuted },
+  tagList: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 },
+  tagName: { fontSize: 15 },
   abilityKind: { fontSize: 16, color: ui.keyword, marginTop: 6 },
   abilityName: { fontSize: 20 },
   muted: { color: ui.textMuted, fontSize: 16 },

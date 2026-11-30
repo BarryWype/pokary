@@ -1,14 +1,16 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { fightRules } from '@/content/fight';
-import { familyById } from '@/content/families';
+import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
 import { neighbours } from '@/game/dungeon/generate';
+import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
 import { enterRoom, startRun } from '@/game/dungeon/run';
 import { migrateSave } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
+import type { GearDef } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
 
 import Dishes from '@/app/dishes';
@@ -370,6 +372,26 @@ describe('the screens', () => {
     mockRouteParams = { id: heroes[1].id };
     const tree = render(<HeroSheet />);
     expect(textOf(tree)).toMatch(/Acts every \d+\.\d s/);
+    act(() => tree.unmount());
+  });
+
+  it('lists the hero’s family tags on the sheet: the totals, and the class and pieces they come from', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const hero = profile.roster.heroes[0];
+    mockRouteParams = { id: hero.id };
+    const tree = render(<HeroSheet />);
+    const totals = Object.entries(heroFamilyTags(profile.roster, hero)) as [FamilyId, number][];
+    expect(totals.length).toBeGreaterThan(0);
+    for (const [family, count] of totals) expect(tree.root.findAllByProps({ accessibilityLabel: `${familyById[family].name}: ${count}` }).length).toBeGreaterThan(0);
+    const text = textOf(tree);
+    expect(text).toContain('Family tags');
+    expect(text).toContain(familyById[heroClasses[hero.classId].familyTag].name);
+    for (const uid of [hero.equipment.helmet, hero.equipment.weapon, hero.equipment.armor, hero.equipment.offhand]) {
+      const piece = profile.roster.gear.find((g) => g.uid === uid);
+      if (piece && gearFamilyTags(itemById[piece.itemId] as GearDef).length > 0) expect(text).toContain(gearName(piece));
+    }
     act(() => tree.unmount());
   });
 
