@@ -71,6 +71,17 @@ export const bronze = {
   patina: '#4F7D68',
 };
 
+/** The hall's worn bronze nav bar: ink on the metal, its lit entry, the gold tick over it. */
+export const nav = {
+  ink: '#2A1F12',
+  inkOn: '#F0D8A8',
+  tick: '#FFD27A',
+  plate: 'rgba(7,5,5,0.82)',
+  plateEdge: 'rgba(255,210,122,0.5)',
+  /** The safe-area strip under the bar. */
+  under: '#4A3520',
+};
+
 /** The hero sheet's equipment card and its drawer. */
 export const sheet = {
   divider: '#544B47',

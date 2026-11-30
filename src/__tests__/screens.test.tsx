@@ -74,6 +74,39 @@ describe('the screens', () => {
     expect(textOf(render(<Home />))).toContain('Set out');
   });
 
+  it('has a bottom nav on the hall: Inventory, Set out, Settings, Roster', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Home />);
+    const nav = tree.root.find((n) => n.props.testID === 'hall-nav');
+    const entry = (label: string) => nav.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label)[0];
+    expect(['Inventory', 'Set out', 'Settings', 'Roster'].map((l) => !!entry(l))).toEqual([true, true, true, true]);
+    // The default panel is the guild overview, with the squad at a glance.
+    expect(textOf(tree)).toContain('The Guild Hall');
+    expect(textOf(tree)).toContain('The squad');
+    // Roster swaps in the hero list (no Squad button any more), and a second tap goes back.
+    act(() => entry('Roster').props.onPress());
+    expect(entry('Roster').props.accessibilityState).toMatchObject({ selected: true });
+    expect(tree.root.findAllByProps({ title: 'Squad' })).toHaveLength(0);
+    expect(textOf(tree)).not.toContain('The squad');
+    act(() => entry('Roster').props.onPress());
+    expect(textOf(tree)).toContain('The squad');
+    act(() => entry('Inventory').props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith('/inventory');
+    act(() => entry('Set out').props.onPress());
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/location');
+    // Settings waits for the main menu route; Set out waits for a squad.
+    expect(entry('Settings').props.disabled).toBe(true);
+    act(() => tree.unmount());
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, squad: [] } });
+    });
+    const empty = render(<Home />);
+    const setOut = empty.root.find((n) => n.props.testID === 'hall-nav').findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === 'Set out')[0];
+    expect(setOut.props.disabled).toBe(true);
+  });
+
   it('opens the hall’s building panels from the frieze and renovates the inn', () => {
     act(() => {
       useGameStore.setState({ profile: { ...profile, gold: 100 }, run: null });
@@ -93,9 +126,9 @@ describe('the screens', () => {
     const after = useGameStore.getState().profile!;
     expect(after.innTier).toBe(1);
     expect(after.gold).toBe(20);
-    // Tapping the open building again closes back to the roster.
+    // Tapping the open building again closes back to the guild overview.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
-    expect(textOf(tree)).toContain('Roster');
+    expect(textOf(tree)).toContain('The Guild Hall');
     // The shop building opens the store panel, the site a locked one.
     act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
     expect(textOf(tree)).toContain("Marrow's Goods");

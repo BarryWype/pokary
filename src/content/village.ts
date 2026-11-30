@@ -185,3 +185,25 @@ export const sitePanel = {
   couldBecome: ['Forge', 'Chapel', 'Training yard'],
   footer: 'Each new building pushes the fog back.',
 } as const;
+
+/** The hall's bottom nav bar, left to right; Set out is the primary entry. */
+export const hallNav = {
+  labels: { inventory: 'Inventory', setOut: 'Set out', settings: 'Settings', roster: 'Roster' },
+  /** The bar's height in pt, over the bottom safe-area inset; Set out's slot is this much wider than the others. */
+  heightPt: 64,
+  setOutWidth: 1.3,
+  art: {
+    /** A worn bronze tile (chips, dents, scratches, rivets), 88 × 64 pt, repeated across the width. */
+    bar: require('../../assets/images/nav/nav_bar.png'),
+    inventory: require('../../assets/icons/nav/bag.png'),
+    setOut: require('../../assets/icons/abilities-scaled/stone-tower.png'),
+    settings: require('../../assets/icons/nav/cog.png'),
+    roster: require('../../assets/icons/abilities-scaled/war-banner.png'),
+  },
+} as const;
+
+/** The hall's default lower panel: the guild at a glance. */
+export const hallOverview = {
+  title: 'The Guild Hall',
+  hint: 'Tap a lit building in the village above: the inn, the shop, an empty site.',
+} as const;
