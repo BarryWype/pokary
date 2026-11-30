@@ -51,6 +51,7 @@ export default function RootLayout() {
           <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
         <Stack.Screen name="dishes" options={{ headerShown: false }} />
           <Stack.Screen name="shop" options={{ title: 'The Store' }} />
+          <Stack.Screen name="dev-fx" options={{ title: 'Effects' }} />
           <Stack.Screen name="run/map" options={inRun} />
           <Stack.Screen name="run/fight" options={inRun} />
           <Stack.Screen name="run/room" options={inRun} />

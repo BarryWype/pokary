@@ -1,0 +1,166 @@
+// Bakes the pixel effects listed in src/content/fx.ts into density sprite sheets
+// (assets/fx/<name>/) and the table the app reads (src/content/fx.generated.ts).
+// Run with `npm run fx:bake` (through tsx, which loads the content's TypeScript).
+//
+// Each effect renders at 12 fps in its game palette, with no pixel brighter
+// than the palette's brightest colour, trimmed to the union of its frames. At
+// @1x an art pixel is `ptPerPx` px (2 by default, like the village art), so
+// @2x and @3x are 2 and 3 times that, nearest-neighbour. No sheet side goes
+// over 2048 px: frames spill into more sheets when needed.
+
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { fxEffects, fxPalettes } from '../../src/content/fx.ts';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const lib = (file) => import(pathToFileURL(path.join(root, 'node_modules/pixelfx/tools/lib', file)).href);
+const { loadEffect, renderFrames, upscale } = await lib('fxlib.mjs');
+const { encodePNG } = await lib('png.mjs');
+
+const FPS = 12;
+const MAX_SIDE = 2048;
+const DENSITIES = [1, 2, 3];
+const OUT = path.join(root, 'assets/fx');
+const TABLE = path.join(root, 'src/content/fx.generated.ts');
+
+const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** Repaints any pixel brighter than the palette's brightest colour (the library's white cores and added light) in that colour. */
+function capBrightness(rgba, palette) {
+  const top = palette.map(rgbOf).reduce((a, b) => (luma(...b) > luma(...a) ? b : a));
+  const cap = luma(...top);
+  for (let i = 0; i < rgba.length; i += 4) if (luma(rgba[i], rgba[i + 1], rgba[i + 2]) > cap) rgba.set(top, i);
+}
+
+/** The union bounding box of the non-transparent pixels over all frames. */
+function unionBox(frames, w, h) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (const f of frames)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (f[(y * w + x) * 4 + 3] > 0) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+  return x1 < 0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function crop(rgba, w, box) {
+  const out = new Uint8ClampedArray(box.w * box.h * 4);
+  for (let y = 0; y < box.h; y++) out.set(rgba.subarray(((box.y0 + y) * w + box.x0) * 4, ((box.y0 + y) * w + box.x0 + box.w) * 4), y * box.w * 4);
+  return out;
+}
+
+/** One sheet at one density: the frames in a grid of `cols`, each scaled `k` times. */
+function sheetPng(frames, fw, fh, cols, k) {
+  const rows = Math.ceil(frames.length / cols), W = cols * fw * k, H = rows * fh * k;
+  const data = new Uint8ClampedArray(W * H * 4);
+  frames.forEach((f, i) => {
+    const big = upscale(f, fw, fh, k), x = (i % cols) * fw * k, y = Math.floor(i / cols) * fh * k;
+    for (let yy = 0; yy < fh * k; yy++) data.set(big.subarray(yy * fw * k * 4, (yy + 1) * fw * k * 4), ((y + yy) * W + x) * 4);
+  });
+  return { png: encodePNG(W, H, data), w: W, h: H };
+}
+
+const names = new Set();
+const rows = [];
+const report = [];
+for (const e of fxEffects) {
+  if (names.has(e.name)) throw new Error(`${e.name}: listed twice`);
+  names.add(e.name);
+  const fx = await loadEffect(e.id);
+  if (fx.meta.actor) throw new Error(`${e.id}: acted effects draw the stock dummy and are not baked`);
+  const palette = fxPalettes[e.palette];
+  const r = renderFrames(fx, { fps: FPS, seed: e.seed, bg: 'none', actor: false, options: { ...e.options, palette } });
+  const raw = r.frames.map((f) => {
+    capBrightness(f.clear, palette);
+    return f.clear;
+  });
+  const box = unionBox(raw, r.w, r.h);
+  if (!box) throw new Error(`${e.id}: every frame is empty`);
+  const frames = raw.map((f) => crop(f, r.w, box));
+  const k = e.ptPerPx ?? 2, top = k * Math.max(...DENSITIES);
+  const maxCols = Math.floor(MAX_SIDE / (box.w * top)), maxRows = Math.floor(MAX_SIDE / (box.h * top));
+  if (!maxCols || !maxRows) throw new Error(`${e.name}: one ${box.w}×${box.h} frame is over ${MAX_SIDE} px at @${Math.max(...DENSITIES)}x; set ptPerPx: 1 or crop it`);
+  const n = frames.length, squareCols = Math.min(n, maxCols, Math.max(1, Math.ceil(Math.sqrt((n * box.h) / box.w))));
+  const cols = n <= squareCols * maxRows ? squareCols : maxCols, perSheet = cols * maxRows;
+
+  const dir = path.join(OUT, e.name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  let bytes = 0, decoded = 0;
+  const sheets = [];
+  for (let s = 0; s * perSheet < n; s++) {
+    const part = frames.slice(s * perSheet, (s + 1) * perSheet);
+    for (const d of DENSITIES) {
+      const sheet = sheetPng(part, box.w, box.h, cols, k * d);
+      if (sheet.w > MAX_SIDE || sheet.h > MAX_SIDE) throw new Error(`${e.name}: sheet ${s} is ${sheet.w}×${sheet.h} at @${d}x`);
+      const file = path.join(dir, `${e.name}-${s}${d === 1 ? '' : `@${d}x`}.png`);
+      writeFileSync(file, sheet.png);
+      bytes += sheet.png.length;
+      if (d === Math.max(...DENSITIES)) decoded += sheet.w * sheet.h * 4;
+    }
+    sheets.push({ file: `${e.name}-${s}.png`, size: [cols * box.w * k, Math.ceil(part.length / cols) * box.h * k] });
+  }
+  const [ox, oy] = fx.meta.origin;
+  rows.push({
+    name: e.name,
+    frame: [box.w * k, box.h * k],
+    pivot: [(ox - box.x0) * k, (oy - box.y0) * k],
+    frames: n,
+    columns: cols,
+    perSheet,
+    loop: !!fx.meta.loop,
+    still: e.still === undefined ? Math.floor(n / 2) : e.still,
+    sheets,
+  });
+  report.push({ name: e.name, frames: n, art: `${box.w}×${box.h}`, sheets: sheets.length, bytes, decoded });
+}
+
+// Effects no longer listed lose their sheets.
+for (const dir of readdirSync(OUT, { withFileTypes: true })) if (dir.isDirectory() && !names.has(dir.name)) rmSync(path.join(OUT, dir.name), { recursive: true });
+
+const lit = (v) => JSON.stringify(v);
+writeFileSync(
+  TABLE,
+  `// Generated by scripts/fx/bake.mjs from src/content/fx.ts: change fx.ts and run \`npm run fx:bake\`, don't edit.
+
+import type { BakedFx } from './fx';
+
+export const fxFps = ${FPS};
+
+export const bakedFx = {
+${rows
+  .map(
+    (r) => `  ${lit(r.name)}: {
+    frame: ${lit(r.frame)},
+    pivot: ${lit(r.pivot)},
+    frames: ${r.frames},
+    columns: ${r.columns},
+    perSheet: ${r.perSheet},
+    loop: ${r.loop},
+    still: ${lit(r.still)},
+    sheets: [
+${r.sheets.map((s) => `      { source: require('../../assets/fx/${r.name}/${s.file}'), size: ${lit(s.size)} },`).join('\n')}
+    ],
+  },`,
+  )
+  .join('\n')}
+} satisfies Record<string, BakedFx>;
+
+export type FxName = keyof typeof bakedFx;
+`,
+);
+
+const kb = (b) => `${(b / 1024).toFixed(1)} KB`;
+const mb = (b) => `${(b / 1024 / 1024).toFixed(2)} MB`;
+console.log('effect'.padEnd(22), 'frames', 'art px'.padEnd(9), 'sheets', 'on disk'.padEnd(10), 'decoded @3x');
+for (const r of report) console.log(r.name.padEnd(22), String(r.frames).padEnd(6), r.art.padEnd(9), String(r.sheets).padEnd(6), kb(r.bytes).padEnd(10), mb(r.decoded));
+const total = report.reduce((sum, r) => sum + r.bytes, 0);
+console.log(`total on disk ${mb(total)} (target under 8 MB); ${report.length} effects`);
+if (statSync(TABLE).size === 0) throw new Error('empty table');
