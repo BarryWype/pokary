@@ -28,12 +28,14 @@ export type VillageBuilding = 'inn' | 'shop' | 'west' | 'east';
 /** A sprite's box relative to its building's centre, in wu. */
 export type BoxWu = { x: number; y: number; w: number; h: number };
 
-/** The buildings' sprite boxes (identical across the inn's stages, so a stage swap never shifts anything). */
-export const villageBoxes: { inn: BoxWu; shop: BoxWu; lamp: BoxWu; rubble: BoxWu } = {
+/** The buildings' sprite boxes (identical across a building's stages, so a stage swap never shifts anything). */
+export const villageBoxes: { inn: BoxWu; shop: BoxWu; lamp: BoxWu; rubble: BoxWu; workshop: BoxWu } = {
   inn: { x: -48, y: 22, w: 96, h: 60 },
   shop: { x: -34, y: 28, w: 68, h: 54 },
   lamp: { x: -3, y: 50, w: 10, h: 32 },
   rubble: { x: -28, y: 54, w: 52, h: 28 },
+  /** Both workshop stages share this box (the rubble's footprint), so the swap never shifts anything. */
+  workshop: { x: -30, y: 30, w: 56, h: 52 },
 };
 
 /** The drawn extent of the shop's art, relative to its centre (its box is wider than the art). */
@@ -42,8 +44,8 @@ export const shopArtExtent = { left: -33, right: 24 } as const;
 /** A warm glow ellipse, relative to the building's centre, in wu. */
 export type GlowWu = { x: number; y: number; rx: number; ry: number };
 
-/** Each building's glow ellipse, in wu (per inn stage). */
-export const villageGlows: { inn: GlowWu[]; shop: GlowWu; lamp: GlowWu } = {
+/** Each building's glow ellipse, in wu (per stage, for the inn and the workshop). */
+export const villageGlows: { inn: GlowWu[]; shop: GlowWu; lamp: GlowWu; workshop: GlowWu[] } = {
   inn: [
     { x: 0, y: 64, rx: 40, ry: 26 },
     { x: 0, y: 64, rx: 40, ry: 26 },
@@ -51,6 +53,11 @@ export const villageGlows: { inn: GlowWu[]; shop: GlowWu; lamp: GlowWu } = {
   ],
   shop: { x: 0, y: 66, rx: 34, ry: 20 },
   lamp: { x: 4.5, y: 56, rx: 10, ry: 8 },
+  /** Stage 0 is only a lantern on the frame; stage 1 is the warm workshop. */
+  workshop: [
+    { x: 7, y: 56, rx: 10, ry: 8 },
+    { x: -2, y: 68, rx: 30, ry: 18 },
+  ],
 };
 
 /** Chimney smoke emitters, in wu relative to the inn's centre (x) and from the frieze's top (y), per stage. */
@@ -60,8 +67,14 @@ export const innSmokeEmitters: Record<InnTier, [number, number][]> = {
   2: [[-9.5, 24], [16.5, 28]],
 };
 
-/** Tap targets, in wu relative to the building's centre (the inn's depends on its stage). */
-export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu } = {
+/** The workshop's chimney smoke emitters, per stage (only the built stage smokes). */
+export const workshopSmokeEmitters: Record<0 | 1, [number, number][]> = {
+  0: [],
+  1: [[12.5, 38]],
+};
+
+/** Tap targets, in wu relative to the building's centre (the inn's and the workshop's depend on their stage). */
+export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu; workshop: BoxWu[] } = {
   inn: [
     { x: -30, y: 34, w: 60, h: 46 },
     { x: -30, y: 34, w: 60, h: 46 },
@@ -69,6 +82,10 @@ export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu } = {
   ],
   shop: { x: -33, y: 30, w: 57, h: 50 },
   site: { x: -26, y: 54, w: 52, h: 27 },
+  workshop: [
+    { x: -28, y: 42, w: 54, h: 39 },
+    { x: -28, y: 42, w: 54, h: 39 },
+  ],
 };
 
 /** The frieze's sprites, at 2 px per wu (RN picks the @2x/@3x file by density). */
@@ -103,6 +120,11 @@ export const villageArt = {
   shop: { base: require('../../assets/images/village/shop_0.png'), lights: require('../../assets/images/village/shop_0_lights.png') },
   lamp: { base: require('../../assets/images/village/lamp.png'), lights: require('../../assets/images/village/lamp_lights.png') },
   rubble: { west: require('../../assets/images/village/rubble_west.png'), east: require('../../assets/images/village/rubble_east.png') },
+  /** The workshop's two stages on the west site: 0 under construction, 1 built (same box). */
+  workshop: [
+    { base: require('../../assets/images/village/workshop_0.png'), lights: require('../../assets/images/village/workshop_0_lights.png') },
+    { base: require('../../assets/images/village/workshop_1.png'), lights: require('../../assets/images/village/workshop_1_lights.png') },
+  ] as { base: ImageSourcePropType; lights: ImageSourcePropType }[],
 };
 
 /** The hall's placeholder names (to be replaced by real ones later). */
@@ -175,15 +197,70 @@ export const innRenovations = [
   { toTier: 2, title: 'Raise an upper floor', description: 'A second storey, a wing and more rooms.', cost: 250 },
 ] as const;
 
-/** The hammer shown in the renovation row's slot. */
+/**
+ * The buildings that can rise on a rubble site, keyed by id so the next
+ * buildings are data. PLACEHOLDER costs and build times, tune with the designer.
+ */
+export const buildings = {
+  workshop: {
+    /** The rubble site it rises on. */
+    site: 'west',
+    name: 'The Workshop',
+    /** Gold, paid when the work starts. */
+    cost: 120,
+    /** Dungeon rooms explored before it stands. */
+    buildRooms: 15,
+    description: 'Tools, timber and a carpenter who owes the guild a favour.',
+  },
+} as const;
+
+/** The hammer shown in the renovation and build rows' slot. */
 export const renovationIcon = require('../../assets/icons/rpg/hammer-iron-mallet.png');
 
-/** The locked build panel of an empty rubble site. */
+/** What rows gated on the workshop say while it isn't standing. */
+export const workshopGate = {
+  note: 'Needs the workshop',
+  locked: 'Locked',
+} as const;
+
+/** The site panels: the west site can become the workshop; the east stays locked for now. */
 export const sitePanel = {
   blurb: 'Rubble from the old village. Clear it, and something new can rise here.',
-  clearRow: { title: 'Clear the rubble', note: 'Unlocks with a later guild rank', locked: 'Locked' },
+  /** The east site's locked row; its note depends on the workshop. */
+  clearRow: { title: 'Clear the rubble', needsWorkshop: workshopGate.note, comingLater: 'Coming later', locked: workshopGate.locked },
+  /** The west site's build row, while the workshop isn't standing. */
+  buildRow: { title: 'Build the workshop' },
+  unlocksHeading: 'What it unlocks',
+  unlocks: ['Inn renovations', 'Shop upgrades', 'New buildings'],
+  buildingTitle: 'The workshop · Under construction',
+  buildingLine: "Builders need time. Explore dungeon rooms and they'll keep working.",
+  roomsExplored: (done: number, needed: number) => `${done} / ${needed} rooms explored`,
+  builtText: 'The guild has its workshop: tools, a bench and room to work.',
+  builtUnlocks: [
+    { name: 'Inn renovations', where: 'at the tavern' },
+    { name: 'Shop upgrades', where: `at ${villageNames.shop}` },
+  ],
   couldBecome: ['Forge', 'Chapel', 'Training yard'],
   footer: 'Each new building pushes the fog back.',
+  /** The frieze tag over the west site, by the workshop's state. */
+  tags: {
+    empty: 'Empty site',
+    building: (done: number, needed: number) => `Workshop · ${done}/${needed}`,
+    built: buildings.workshop.name,
+  },
+} as const;
+
+/** The one-time build tutorial, shown on the hall when the workshop can first be afforded. */
+export const buildTutorial = {
+  title: ['The empty site', 'Build the workshop', 'Builders at work'],
+  text: [
+    "There's gold in the chest. Time to rebuild.",
+    'The rubble left of the tavern can become a workshop. It opens renovations, shop upgrades and new buildings.',
+    "Builders need time. Every room your mercenaries explore moves the work along.",
+  ],
+  next: 'Next',
+  skip: 'Skip',
+  done: 'Got it',
 } as const;
 
 /** The hall's bottom nav bar, left to right; Set out is the primary entry. */

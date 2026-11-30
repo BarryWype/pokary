@@ -1,9 +1,10 @@
-import { shopArtExtent, villageLayoutRules as R } from '@/content/village';
+import { shopArtExtent, villageBoxes, villageLayoutRules as R } from '@/content/village';
 
 import { villageLayout } from './layout';
 
 const SHOP_W = shopArtExtent.right - shopArtExtent.left;
 const INN_BOX_HALF = 48; // the inn's box is x −48 … +48 at every stage
+const WS_BOX_RIGHT = villageBoxes.workshop.x + villageBoxes.workshop.w; // the workshop's right edge, in wu from the site's centre
 
 /** With the inn centred, how much of the shop's art (−33…+24) is in view. */
 const shopShareInView = (viewWu: number) => {
@@ -29,6 +30,8 @@ describe('the village layout', () => {
     const viewLeft = l.inn.cx - viewWu / 2;
     const west = l.sites[0];
     expect(west.cx + 24).toBeLessThanOrEqual(viewLeft);
+    // …nor of the workshop's box (−30…+26), which shares the site's footprint.
+    expect(west.cx + WS_BOX_RIGHT).toBeLessThanOrEqual(viewLeft);
     // The shop never overlaps the inn's box (even the stage 2 one: same box, wider hotspot only).
     expect(l.shop.cx + shopArtExtent.left).toBeGreaterThan(l.inn.cx + INN_BOX_HALF);
     // The shop's left edge respects the clamps around the inn.

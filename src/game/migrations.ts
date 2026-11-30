@@ -5,7 +5,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -91,8 +91,17 @@ export function migrateV4toV5(save: SaveV4): Save {
   return { ...save, profile: { ...save.profile, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
 }
 
+/**
+ * v5 → v6: the workshop and the shop rework changed the profile's shape
+ * (buildings, shop stock, roomsExplored). Before the first public build, older
+ * saves reset to a fresh save, which lands on the new-game screen.
+ */
+export function migrateV5toV6(_save: unknown): Save {
+  return { offer: null, profile: null, run: null };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

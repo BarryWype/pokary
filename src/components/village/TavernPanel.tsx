@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -10,14 +10,15 @@ import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
-import { guildFx } from '@/content/fx';
+import { guildFx, workshopFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { rosterCapByInnTier } from '@/content/roster';
 import { traitById } from '@/content/traits';
-import { innRenovations, renovationIcon, villageNames } from '@/content/village';
+import { innRenovations, renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { claimRecruit, hireRecruit, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
 import { canWashUp } from '@/game/taverns/dishes';
+import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, sheet, ui } from '@/theme';
 
@@ -36,11 +37,23 @@ export function TavernPanel({ onClose }: Props) {
   const updateProfile = useGameStore((s) => s.updateProfile);
   const renovateInn = useGameStore((s) => s.renovateInn);
   const fx = useFxQueue();
+
+  // First time this panel opens after the workshop stands: a one-off glint over the row it unlocked.
+  useEffect(() => {
+    const ws = useGameStore.getState().profile?.buildings.workshop;
+    if (ws?.state === 'built' && !ws.unlocksShown) {
+      fx.play('reno-glint', workshopFx.unlockGlint);
+      updateProfile(markWorkshopUnlocksShown);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (!profile) return null;
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
   const full = rosterFull(profile);
   const cost = recruitCost(profile);
   const next = innRenovations.find((r) => r.toTier === profile.innTier + 1);
+  const workshop = hasWorkshop(profile);
 
   const renovate = () => {
     const before = profile.innTier;
@@ -69,19 +82,26 @@ export function TavernPanel({ onClose }: Props) {
       ) : null}
       {next ? (
         <Panel>
-          <View style={styles.renoRow}>
-            <ItemSlot state="ready" icon={renovationIcon} size={44} accessibilityLabel={next.title} />
+          <View style={[styles.renoRow, !workshop && styles.dimmed]}>
+            <ItemSlot state={workshop ? 'ready' : 'locked'} icon={renovationIcon} size={44} accessibilityLabel={next.title} />
             <View style={styles.renoLines}>
               <Text style={styles.renoTitle}>{`${next.title} · Room for ${rosterCapByInnTier[next.toTier]} heroes`}</Text>
-              <Text style={styles.muted}>{next.description}</Text>
+              <Text style={styles.muted}>{workshop ? next.description : workshopGate.note}</Text>
             </View>
-            <Button
-              small
-              accessibilityLabel={`Renovate: ${next.title}`}
-              title={`${next.cost} gold`}
-              disabled={profile.gold < next.cost}
-              onPress={renovate}
-            />
+            {workshop ? (
+              <Button
+                small
+                accessibilityLabel={`Renovate: ${next.title}`}
+                title={`${next.cost} gold`}
+                disabled={profile.gold < next.cost}
+                onPress={renovate}
+              />
+            ) : (
+              <Button small title={workshopGate.locked} disabled onPress={() => {}} accessibilityLabel={`${next.title}, locked`} />
+            )}
+          </View>
+          <View pointerEvents="none" style={styles.renoFx}>
+            {fx.fxAt('reno-glint', { style: styles.fxFoot })}
           </View>
         </Panel>
       ) : (
@@ -197,6 +217,7 @@ const styles = StyleSheet.create({
   renoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   renoLines: { flex: 1, gap: 2 },
   renoTitle: { fontSize: 18 },
+  renoFx: { position: 'absolute', left: '50%', top: 0 },
   chip: { alignSelf: 'flex-start', backgroundColor: ui.surfaceSelected, borderWidth: 1, borderColor: bronze.body, paddingHorizontal: 8, paddingVertical: 1, marginBottom: 6 },
   chipText: { fontSize: 13, color: bronze.highlight },
   recruit: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.rim, padding: 8 },

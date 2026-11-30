@@ -13,7 +13,7 @@ import { GlobalNav } from '@/components/village/GlobalNav';
 import { doorId, neighbours } from '@/game/dungeon/generate';
 import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
 import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
-import { migrateSave } from '@/game/migrations';
+import { migrateV4toV5 } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import type { GearDef } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -204,9 +204,9 @@ describe('the screens', () => {
     expect(setOut.props.disabled).toBe(true);
   });
 
-  it('opens the hall’s building panels from the frieze and renovates the inn', () => {
+  it('opens the hall’s building panels from the frieze and renovates the inn (workshop built)', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 100 }, run: null });
+      useGameStore.setState({ profile: { ...profile, gold: 100, buildings: { workshop: { state: 'built' } } }, run: null });
     });
     const tree = render(<Home />);
     expect(textOf(tree)).toContain('Dungeons');
@@ -241,10 +241,10 @@ describe('the screens', () => {
     expect(textOf(tree2)).toContain('Could become');
   });
 
-  it('opens the tavern for a version 4 save (no tavern field) after migration — no crash', () => {
+  it('opens the tavern for a version 4 save (no tavern field) after its migration step — no crash', () => {
     // A v4 save as the guild-village build wrote it: innTier present, no tavern.
     const { tavern: _tavern, ...v4profile } = profile;
-    const migrated = migrateSave({ offer: null, profile: v4profile, run: null }, 4);
+    const migrated = migrateV4toV5({ offer: null, profile: v4profile, run: null } as never);
     expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
     act(() => {
       useGameStore.setState({ profile: migrated.profile, run: null });
@@ -770,20 +770,22 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain(`worn by ${hero.name}`);
   });
 
-  it('shows the store between runs and buys a consumable with banked gold', () => {
+  it('shows the store between runs and buys a stocked consumable with banked gold', () => {
     act(() => {
       useGameStore.setState({ profile: { ...profile, gold: 40 }, run: null });
     });
     const tree = render(<Shop />);
     expect(textOf(tree)).toContain('40 gold');
-    // The stock is a grid; tapping the firebomb cell opens its tooltip with the Buy button.
-    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
-    expect(textOf(tree)).toContain('Fire damage to every enemy');
-    const firebomb = tree.root.findAllByProps({ accessibilityLabel: 'Buy Firebomb' })[0];
-    act(() => firebomb.props.onPress());
+    expect(textOf(tree)).toContain('New stock in 15 rooms');
+    // The stock is a grid; tapping the potion cell opens its tooltip with the Buy button.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Minor healing potion' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Heals 30% of max HP.');
+    const buy = tree.root.findAllByProps({ accessibilityLabel: 'Buy Minor healing potion' })[0];
+    act(() => buy.props.onPress());
     const after = useGameStore.getState().profile!;
-    expect(after.gold).toBe(15);
-    expect(after.consumables.firebomb).toBe(1);
+    expect(after.gold).toBe(40 - 15);
+    expect(after.consumables.healingPotion).toBe(1);
+    expect(after.shop.stock.healingPotion).toBe(2);
   });
 
   it('shows a loot room’s finds and a finished run’s summary', () => {

@@ -7,10 +7,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
-import { villageFx } from '@/content/fx';
+import { shopFx, villageFx, workshopFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 
-import { villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
+import { sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
 import { villageLayout as computeLayout } from '@/game/village/layout';
 import type { InnTier } from '@/game/types';
 import { bronze, ui } from '@/theme';
@@ -24,6 +24,9 @@ import { Text } from '../Text';
 // front: backdrop tiles, glows, buildings, their lit windows, chimney smoke,
 // fog, then the tap targets with their name tags.
 
+/** The west site's workshop: which stage to show, with its progress for the tag. */
+export type WorkshopView = { state: 'none' | 'building' | 'built'; done: number; needed: number };
+
 type Props = {
   /** The inn's stage; the sprite swaps in place (same box) with a short cross-fade. */
   tier: InnTier;
@@ -31,6 +34,14 @@ type Props = {
   open: VillageBuilding | null;
   /** Tapping a building: the parent opens its panel, or closes it when it is `open` already. */
   onSelect: (b: VillageBuilding) => void;
+  /** The west site's workshop stage and progress. */
+  workshop: WorkshopView;
+  /** Glide to this building once when it changes (the build tutorial, the workshop's reveal). */
+  glideTo?: VillageBuilding | null;
+  /** Keep this building's tag lit (the build tutorial). */
+  highlight?: VillageBuilding | null;
+  /** The shop's tier, so an upgrade can burst over it. */
+  shopTier?: number;
 };
 
 const P = F.pointsPerWu;
@@ -51,7 +62,7 @@ const isDay = () => {
   return h >= villageDayHours.start && h < villageDayHours.end;
 };
 
-export function VillageFrieze({ tier, open, onSelect }: Props) {
+export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier }: Props) {
   const reduceMotion = useReducedMotion();
   // The frieze is full-width, so the window width is the frame width; onLayout keeps it honest on rotation.
   const { width: windowWidth } = useWindowDimensions();
@@ -109,6 +120,58 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   }, [prevTier, innFade, clearPrev, playFx]);
   const innFadeStyle = useAnimatedStyle(() => ({ opacity: innFade.value }));
 
+  // The workshop's stage swap on the west site: same cross-fade as the inn, with the
+  // renovation treatment (dust at the site's foot, a brass burst over it).
+  const [shownWs, setShownWs] = useState(workshop.state);
+  const [prevWs, setPrevWs] = useState<WorkshopView['state'] | null>(null);
+  if (shownWs !== workshop.state) {
+    setShownWs(workshop.state);
+    setPrevWs(reduceMotion ? null : shownWs);
+  }
+  const wsFade = useSharedValue(1);
+  const clearPrevWs = useCallback(() => setPrevWs(null), []);
+  useEffect(() => {
+    if (prevWs === null) return;
+    wsFade.value = 0;
+    wsFade.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }, (done) => {
+      if (done) runOnJS(clearPrevWs)();
+    });
+    // Grey dust rolling off the west site, a brass burst over it, over the cross-fade.
+    playFx('ws-dust', workshopFx.renovate.dust);
+    playFx('ws-burst', workshopFx.renovate.burst);
+  }, [prevWs, wsFade, clearPrevWs, playFx]);
+  const wsFadeStyle = useAnimatedStyle(() => ({ opacity: wsFade.value }));
+
+  // While the workshop is under construction, now and then a small brass spark at
+  // the frame, as if someone were hammering. Pauses when the hall isn't focused.
+  useEffect(() => {
+    if (workshop.state !== 'building' || !focused || reduceMotion || !layout) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      playFx('ws-hammer', workshopFx.hammer);
+      timer = setTimeout(tick, between(workshopFx.hammerWaitSeconds) * 1000);
+    };
+    timer = setTimeout(tick, between(workshopFx.hammerWaitSeconds) * 1000);
+    return () => clearTimeout(timer);
+  }, [workshop.state, focused, reduceMotion, layout, playFx]);
+
+  // The shop's upgrade: a brass burst over the shop building, once per tier change.
+  const shownShopTier = useRef(shopTier ?? 0);
+  useEffect(() => {
+    if (shopTier === undefined || shopTier === shownShopTier.current) return;
+    shownShopTier.current = shopTier;
+    playFx('shop-burst', shopFx.upgradeBurst);
+  }, [shopTier, playFx]);
+
+  // Glide to a building once when `glideTo` changes (no onSelect: the panel isn't opened).
+  const glidedTo = useRef<VillageBuilding | null>(null);
+  useEffect(() => {
+    if (glideTo && glideTo !== glidedTo.current && layout) {
+      glidedTo.current = glideTo;
+      scrollRef.current?.scrollTo({ x: clampX(cxOf(layout, glideTo) * P - frameWidth / 2, layout, frameWidth), animated: !reduceMotion });
+    }
+  }, [glideTo, layout, frameWidth, reduceMotion]);
+
   const select = (b: VillageBuilding) => {
     if (!layout) return;
     if (open !== b) scrollRef.current?.scrollTo({ x: clampX(cxOf(layout, b) * P - frameWidth / 2, layout, frameWidth), animated: !reduceMotion });
@@ -122,6 +185,15 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   const fog = day ? villageArt.fog.day : villageArt.fog.night;
   const inn = villageArt.inn[tier];
   const innPrev = prevTier !== null ? villageArt.inn[prevTier] : null;
+
+  // The west site's sprite: the rubble until the workshop rises, then its stage (both stages share one box).
+  const wsStage = workshop.state === 'built' ? 1 : 0;
+  const wsSprite = workshop.state === 'none' ? { base: villageArt.rubble.west, lights: null } : villageArt.workshop[wsStage];
+  const wsPrevSprite = prevWs === null ? null : prevWs === 'none' ? { base: villageArt.rubble.west, lights: null } : villageArt.workshop[prevWs === 'built' ? 1 : 0];
+  const wsBox = workshop.state === 'none' ? villageBoxes.rubble : villageBoxes.workshop;
+  const wsPrevBox = prevWs === null || prevWs === 'none' ? villageBoxes.rubble : villageBoxes.workshop;
+  const westTag =
+    workshop.state === 'none' ? sitePanel.tags.empty : workshop.state === 'building' ? sitePanel.tags.building(workshop.done, workshop.needed) : sitePanel.tags.built;
 
   const building = (cx: number, box: { x: number; y: number; w: number; h: number }, source: ImageSourcePropType) => (
     <Image source={source} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: (cx + box.x) * P, top: box.y * P, width: box.w * P, height: box.h * P }} />
@@ -138,7 +210,11 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   const targets: { b: VillageBuilding; cx: number; hot: { x: number; y: number; w: number; h: number } }[] = [
     { b: 'inn', cx: layout.inn.cx, hot: villageHotspots.inn[tier] },
     { b: 'shop', cx: layout.shop.cx, hot: villageHotspots.shop },
-    ...layout.sites.map((s) => ({ b: s.id, cx: s.cx, hot: villageHotspots.site }) as const),
+    ...layout.sites.map((s) => ({
+      b: s.id,
+      cx: s.cx,
+      hot: s.id === 'west' && workshop.state !== 'none' ? villageHotspots.workshop[wsStage] : villageHotspots.site,
+    }) as const),
   ];
 
   return (
@@ -180,9 +256,19 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
               {glow(layout.inn.cx, villageGlows.inn[tier])}
               {glow(layout.shop.cx, villageGlows.shop)}
               {glow(layout.lamp.cx, villageGlows.lamp)}
+              {workshop.state !== 'none' ? glow(layout.sites[0].cx, villageGlows.workshop[wsStage]) : null}
             </Animated.View>
             {/* 3. buildings */}
-            {building(layout.sites[0].cx, villageBoxes.rubble, villageArt.rubble.west)}
+            {prevWs === null ? (
+              building(layout.sites[0].cx, wsBox, wsSprite.base)
+            ) : (
+              <>
+                {building(layout.sites[0].cx, wsPrevBox, wsPrevSprite!.base)}
+                <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wsFadeStyle]}>
+                  {building(layout.sites[0].cx, wsBox, wsSprite.base)}
+                </Animated.View>
+              </>
+            )}
             {building(layout.sites[1].cx, villageBoxes.rubble, villageArt.rubble.east)}
             {building(layout.lamp.cx, villageBoxes.lamp, villageArt.lamp.base)}
             {building(layout.shop.cx, villageBoxes.shop, villageArt.shop.base)}
@@ -200,6 +286,18 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightsStyle]}>
               {building(layout.shop.cx, villageBoxes.shop, villageArt.shop.lights)}
               {building(layout.lamp.cx, villageBoxes.lamp, villageArt.lamp.lights)}
+              {wsSprite.lights
+                ? prevWs === null || wsPrevSprite!.lights === null ? (
+                    building(layout.sites[0].cx, wsBox, wsSprite.lights)
+                  ) : (
+                    <>
+                      {wsPrevSprite!.lights ? building(layout.sites[0].cx, wsPrevBox, wsPrevSprite!.lights) : null}
+                      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wsFadeStyle]}>
+                        {building(layout.sites[0].cx, wsBox, wsSprite.lights)}
+                      </Animated.View>
+                    </>
+                  )
+                : null}
               {prevTier === null ? (
                 building(layout.inn.cx, villageBoxes.inn, inn.lights)
               ) : (
@@ -217,28 +315,40 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
                 <SmokePuff key={`${i}-${j}`} x={(layout.inn.cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
               )),
             )}
-            {/* 5b. the inn's renovation */}
+            {workshop.state !== 'none'
+              ? workshopSmokeEmitters[wsStage].map(([ex, ey], i) =>
+                  Array.from({ length: A.smokePuffs }, (_, j) => (
+                    <SmokePuff key={`ws-${i}-${j}`} x={(layout.sites[0].cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
+                  )),
+                )
+              : null}
+            {/* 5b. the inn's renovation, the workshop's stage swap and hammering, the shop's upgrade */}
             {fx.fxAt('inn-dust', { style: { left: layout.inn.cx * P, top: F.groundY * P } })}
             {fx.fxAt('inn-burst', { style: { left: layout.inn.cx * P, top: villageFx.renovate.burstWu * P } })}
+            {fx.fxAt('ws-dust', { style: { left: layout.sites[0].cx * P, top: F.groundY * P } })}
+            {fx.fxAt('ws-burst', { style: { left: layout.sites[0].cx * P, top: workshopFx.renovate.burstWu * P } })}
+            {fx.fxAt('ws-hammer', { style: { left: (layout.sites[0].cx + workshopFx.hammerWu[0]) * P, top: workshopFx.hammerWu[1] * P } })}
+            {fx.fxAt('shop-burst', { style: { left: layout.shop.cx * P, top: shopFx.upgradeBurstWu * P } })}
             {/* 6. fog at the two ends of the world (scrolls with it) */}
             <Image source={fog.left} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.left[0] * P, top: 0, width: (layout.fog.left[1] - layout.fog.left[0]) * P, height: H_PT }} />
             <Image source={fog.right} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.right[0] * P, top: 0, width: (layout.fog.right[1] - layout.fog.right[0]) * P, height: H_PT }} />
             {/* 7. tap targets and name tags */}
             {targets.map(({ b, cx, hot }) => {
-              const shown = b === 'inn' || open === b;
+              const shown = b === 'inn' || open === b || highlight === b;
+              const tagText = b === 'inn' ? villageNames.inn : b === 'shop' ? villageNames.shop : b === 'west' ? westTag : villageNames.site;
               return (
                 <Pressable
                   key={b}
                   accessibilityRole="button"
-                  accessibilityLabel={villageLabels[b]}
+                  accessibilityLabel={b === 'west' ? westTag : villageLabels[b]}
                   hitSlop={6}
                   onPress={() => select(b)}
                   style={{ position: 'absolute', left: (cx + hot.x) * P, top: hot.y * P, width: hot.w * P, height: hot.h * P }}
                 >
                   {shown ? (
                     <View style={styles.tagAnchor}>
-                      <View style={[styles.tag, open === b && styles.tagOn]}>
-                        <Text style={[styles.tagText, open === b && styles.tagTextOn]}>{b === 'inn' ? villageNames.inn : b === 'shop' ? villageNames.shop : villageNames.site}</Text>
+                      <View style={[styles.tag, (open === b || highlight === b) && styles.tagOn]}>
+                        <Text style={[styles.tagText, (open === b || highlight === b) && styles.tagTextOn]}>{tagText}</Text>
                       </View>
                     </View>
                   ) : null}

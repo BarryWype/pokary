@@ -136,6 +136,49 @@ function rubble(seed) {
 }
 const RUBBLE_BOX = { x: -28, y: 54, w: 52, h: 28 };
 
+/* ---------- the workshop, two stages on the west site (one shared box) ---------- */
+function workshop(stage) {
+  let s = '', l = '';
+  if (stage === 0) {
+    // under construction: rubble partly cleared and stacked, a timber frame going up,
+    // a scaffold and a ladder, a half-laid roof, a sawhorse, a lantern hung on the frame (lit)
+    s += R(-24, 77, 30, 3, C.stone) + R(-24, 77, 30, 1, C.stoneL); // footing partly laid
+    s += R(-26, 72, 8, 4, C.stone) + R(-25, 70, 6, 2, C.stoneL); // stacked rubble, left
+    s += R(-18, 74, 6, 3, '#544b47') + R(-17, 72, 4, 2, '#6a5f58');
+    s += R(16, 73, 7, 4, C.stone) + R(17, 71, 5, 2, C.stoneL); // stacked rubble, right
+    s += R(-18, 50, 3, 27, C.timber) + R(-2, 50, 3, 27, C.timber) + R(14, 50, 3, 27, C.timber); // frame posts
+    s += R(-18, 50, 35, 2, C.timber) + R(-18, 60, 35, 1, C.timber) + R(-18, 70, 35, 1, C.timber); // beams
+    s += R(-17, 49, 22, 1, C.roof) + R(-17, 48, 20, 1, C.roofD) + R(-16, 47, 18, 1, C.roof) + R(-16, 46, 16, 1, C.roofD) + R(-15, 45, 14, 1, C.roof); // half-laid roof
+    s += R(18, 56, 2, 21, C.woodD) + R(24, 56, 2, 21, C.woodD) + R(19, 56, 1, 21, C.wood); // scaffold
+    s += R(17, 60, 9, 2, C.wood) + R(17, 68, 9, 2, C.wood); // scaffold planks
+    s += R(-25, 58, 2, 19, C.wood) + R(-21, 58, 2, 19, C.wood); // ladder rails
+    for (let y = 60; y < 76; y += 4) s += R(-25, y, 6, 1, C.woodD); // ladder rungs
+    s += R(-8, 72, 8, 2, C.woodD) + R(-7, 74, 2, 3, C.woodD) + R(0, 74, 2, 3, C.woodD); // sawhorse
+    s += R(6, 52, 2, 1, C.timber) + R(6, 53, 2, 3, C.lamp); l += R(6, 53, 2, 3, C.lampL); // lantern on the frame
+    return { base: s, lights: l, smoke: [], glow: { x: 7, y: 56, rx: 10, ry: 8 } };
+  }
+  // built: a low timber-and-plaster workshop, a wide open door, a lean-to with stacked planks,
+  // a small chimney, a hanging tool sign in bronze, two lit windows
+  s += R(-24, 76, 48, 4, C.stone) + R(-24, 76, 48, 1, C.stoneL); // stone footing, like the inn's
+  s += R(-22, 52, 44, 24, C.plaster);
+  for (let y = 54; y < 76; y += 5) for (let x = -21; x < 21; x += 9) s += R(x + (y % 10 ? 0 : 4), y, 3, 1, C.plasterD);
+  s += R(-22, 52, 3, 24, C.timber) + R(12, 52, 3, 24, C.timber) + R(19, 52, 3, 24, C.timber); // posts
+  s += R(-22, 52, 44, 2, C.timber) + R(-22, 63, 44, 1, C.timber); // beams
+  s += roof(51, 50, 9, 3.4);
+  s += R(10, 40, 5, 11, C.stone) + R(10, 40, 5, 1, C.stoneL); // chimney
+  s += R(-8, 61, 12, 15, C.timber) + R(-7, 62, 10, 14, '#140d0a'); // wide doorway, dark inside
+  s += R(-7, 62, 5, 14, C.woodD) + R(-2, 62, 1, 14, '#1a1008'); // one shutter half-open
+  s += windowLit(-17, 56, 8, 7); l += windowLight(-17, 56, 8, 7);
+  s += windowLit(4, 56, 6, 7); l += windowLight(4, 56, 6, 7);
+  s += R(5, 64, 2, 1, C.timber) + R(5, 65, 2, 3, C.lamp); l += R(5, 65, 2, 3, C.lampL); // lantern by the door
+  s += R(23, 62, 3, 14, C.wood) + R(21, 62, 5, 1, C.timber) + R(22, 61, 4, 1, C.roof) + R(23, 60, 3, 1, C.roofD); // lean-to
+  s += R(23, 70, 3, 2, C.wood) + R(23, 72, 3, 1, C.woodD) + R(23, 74, 3, 2, C.wood); // stacked planks
+  s += R(-28, 54, 8, 1, C.timber) + R(-27, 55, 1, 2, C.timber); // sign arm
+  s += R(-28, 57, 8, 6, '#7a5530') + R(-27, 58, 6, 4, C.bronze) + R(-26, 59, 1, 2, '#d9c08a') + R(-25, 59, 2, 1, '#d9c08a'); // bronze tool sign
+  return { base: s, lights: l, smoke: [[12.5, 38]], glow: { x: -2, y: 68, rx: 30, ry: 18 } };
+}
+const WORKSHOP_BOX = { x: -30, y: 30, w: 56, h: 52 };
+
 /* ---------- street lamp ---------- */
 function lamp() {
   let s = R(-1, 52, 2, 28, '#3a3230') + R(-2, 78, 4, 2, '#3a3230') + R(-1, 52, 6, 1, '#3a3230') + R(4, 53, 1, 1, '#3a3230') + R(3, 54, 3, 4, C.timber) + R(4, 55, 1, 2, C.lamp);
@@ -187,20 +230,21 @@ function layoutFor(viewWu = 164, tier = 0) {
 }
 const LAYOUT = layoutFor(164);
 
-function scene({ tier = 0, mode = 'night', layout } = {}) {
+function scene({ tier = 0, mode = 'night', layout, workshop: ws = null } = {}) {
   const L = layout || layoutFor(164, tier), W = L.width; const day = mode === 'day';
   const g = (o, cx, part) => `<g transform="translate(${cx} 0)">${o[part]}</g>`;
   const glow = (o, cx) => o.glow ? `<ellipse class="glow" cx="${cx + o.glow.x}" cy="${o.glow.y}" rx="${o.glow.rx}" ry="${o.glow.ry}" fill="url(#glow)" opacity="${day ? .35 : 1}"/>` : '';
-  const I = inn(tier), S = shop(), Lp = lamp();
+  const I = inn(tier), S = shop(), Lp = lamp(), Ws = ws === null ? null : workshop(ws);
   let s = backdrop(W, mode) + pathStrip(L.path[0], L.path[1], mode);
   s += `<defs><radialGradient id="glow"><stop offset="0" stop-color="#e0a04a" stop-opacity=".5"/><stop offset="1" stop-color="#e0a04a" stop-opacity="0"/></radialGradient>
     <linearGradient id="fogL" x1="0" x2="1"><stop offset="0" stop-color="${day ? '#3a3230' : '#0d0909'}"/><stop offset=".5" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity=".92"/><stop offset="1" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity="0"/></linearGradient>
     <linearGradient id="fogR" x1="1" x2="0"><stop offset="0" stop-color="${day ? '#3a3230' : '#0d0909'}"/><stop offset=".5" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity=".92"/><stop offset="1" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity="0"/></linearGradient></defs>`;
-  s += glow(I, L.inn.cx) + glow(S, L.shop.cx) + glow(Lp, L.lamp.cx);
-  L.sites.forEach(t => s += g(rubble(t.seed), t.cx, 'base'));
+  s += glow(I, L.inn.cx) + glow(S, L.shop.cx) + glow(Lp, L.lamp.cx) + (Ws ? glow(Ws, L.sites[0].cx) : '');
+  L.sites.forEach((t, i) => s += (i === 0 && Ws) ? g(Ws, t.cx, 'base') : g(rubble(t.seed), t.cx, 'base'));
   s += g(Lp, L.lamp.cx, 'base') + g(S, L.shop.cx, 'base') + g(I, L.inn.cx, 'base');
-  s += `<g class="lights" opacity="${day ? .45 : 1}">${g(I, L.inn.cx, 'lights')}${g(S, L.shop.cx, 'lights')}${g(Lp, L.lamp.cx, 'lights')}</g>`;
+  s += `<g class="lights" opacity="${day ? .45 : 1}">${g(I, L.inn.cx, 'lights')}${g(S, L.shop.cx, 'lights')}${g(Lp, L.lamp.cx, 'lights')}${(Ws && Ws.lights) ? g(Ws, L.sites[0].cx, 'lights') : ''}</g>`;
   I.smoke.forEach(([x, y], i) => [0, 1, 2].forEach(j => s += `<circle class="smoke s${j}" cx="${L.inn.cx + x}" cy="${y}" r="${3 - j * .4}" fill="${C.smoke}"/>`));
+  if (Ws) Ws.smoke.forEach(([x, y], i) => [0, 1, 2].forEach(j => s += `<circle class="smoke s${j}" cx="${L.sites[0].cx + x}" cy="${y}" r="${3 - j * .4}" fill="${C.smoke}"/>`));
   s += R(L.fog.left[0], 0, L.fog.left[1] - L.fog.left[0], H, 'url(#fogL)') + R(L.fog.right[0], 0, L.fog.right[1] - L.fog.right[0], H, 'url(#fogR)');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges">${s}</svg>`;
 }
@@ -209,13 +253,14 @@ function scene({ tier = 0, mode = 'night', layout } = {}) {
 function assetSvg(name) {
   const A = {
     inn_0: [inn(0), INN_BOX], inn_1: [inn(1), INN_BOX], inn_2: [inn(2), INN_BOX], shop_0: [shop(), SHOP_BOX],
-    rubble_west: [rubble(7), RUBBLE_BOX], rubble_east: [rubble(12), RUBBLE_BOX], lamp: [lamp(), LAMP_BOX]
+    rubble_west: [rubble(7), RUBBLE_BOX], rubble_east: [rubble(12), RUBBLE_BOX], lamp: [lamp(), LAMP_BOX],
+    workshop_0: [workshop(0), WORKSHOP_BOX], workshop_1: [workshop(1), WORKSHOP_BOX]
   };
   const [name0, part = 'base'] = name.split(':');
   const [o, b] = A[name0];
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" shape-rendering="crispEdges">${o[part]}</svg>`, box: b, obj: o };
 }
 
-return { LAYOUT, layoutFor, SHOP_ART, scene, assetSvg, backdrop, pathStrip, inn, shop, rubble, lamp, BOX: { inn: INN_BOX, shop: SHOP_BOX, rubble: RUBBLE_BOX, lamp: LAMP_BOX } };
+return { LAYOUT, layoutFor, SHOP_ART, scene, assetSvg, backdrop, pathStrip, inn, shop, rubble, workshop, lamp, BOX: { inn: INN_BOX, shop: SHOP_BOX, rubble: RUBBLE_BOX, workshop: WORKSHOP_BOX, lamp: LAMP_BOX } };
 })();
 if (typeof module !== 'undefined') module.exports = ART;

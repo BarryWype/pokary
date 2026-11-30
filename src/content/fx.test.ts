@@ -1,4 +1,4 @@
-import { fxEffects, fxPalettes } from './fx';
+import { fxEffects, fxPalettes, shopFx, workshopFx } from './fx';
 import { bakedFx } from './fx.generated';
 
 /** The densest sheet ships at @3x. */
@@ -24,5 +24,19 @@ describe('baked effects', () => {
 
   test('every effect is drawn in a game palette', () => {
     for (const e of fxEffects) expect(fxPalettes[e.palette]).toBeDefined();
+  });
+
+  test('every name in the workshop and shop effect blocks exists in the baked table', () => {
+    const names = [
+      workshopFx.hammer,
+      workshopFx.renovate.dust,
+      workshopFx.renovate.burst,
+      workshopFx.buildGlint,
+      workshopFx.unlockGlint,
+      shopFx.upgradeBurst,
+      shopFx.restock,
+      shopFx.unlockGlint,
+    ];
+    for (const name of names) expect(bakedFx[name]).toBeDefined();
   });
 });

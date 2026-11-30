@@ -131,6 +131,16 @@ export default function Menu() {
                         }}
                       />
                     </Item>
+                    <Item frameKey="build-tutorial">
+                      <Button
+                        small
+                        title="Show the build tutorial again"
+                        onPress={() => {
+                          updateProfile((p) => ({ ...p, seenBuildTutorial: false }));
+                          setNote('The build help will open next time you visit the hall.');
+                        }}
+                      />
+                    </Item>
                     {note ? <Text style={styles.note}>{note}</Text> : null}
                   </>
                 ) : null}

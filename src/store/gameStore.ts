@@ -9,6 +9,8 @@ import { SAVE_VERSION, migrateSave } from '@/game/migrations';
 import * as guild from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
 import { renovateInn as applyRenovation } from '@/game/village/renovate';
+import { startBuilding as applyStartBuilding, type BuildingId } from '@/game/village/build';
+import { buyGear as applyBuyGear, upgradeShop as applyUpgradeShop } from '@/game/village/shop';
 
 export { SAVE_VERSION };
 
@@ -28,6 +30,12 @@ type GameState = {
   updateProfile: (change: (profile: guild.Profile) => guild.Profile) => void;
   /** Buys the inn's next renovation stage from the tavern panel. */
   renovateInn: () => void;
+  /** Starts a building's work on its rubble site from the site panel. */
+  startBuilding: (id: BuildingId) => void;
+  /** Buys a gear piece from the shop's grid. */
+  buyGear: (uid: string) => void;
+  /** Upgrades the shop to its next tier from the shop panel. */
+  upgradeShop: () => void;
   startRun: (locationId: string) => void;
   /** Applies a run rule that needs only the run, or the run and the roster. */
   updateRun: (change: (run: RunState, profile: guild.Profile) => RunState) => void;
@@ -70,6 +78,18 @@ export const useGameStore = create<GameState>()(
         renovateInn: () => {
           const profile = get().profile;
           if (profile) set({ profile: applyRenovation(profile) });
+        },
+        startBuilding: (id) => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyStartBuilding(profile, id) });
+        },
+        buyGear: (uid) => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyBuyGear(profile, uid) });
+        },
+        upgradeShop: () => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyUpgradeShop(profile) });
         },
         startRun: (locationId) => {
           const profile = get().profile;

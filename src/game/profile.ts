@@ -10,6 +10,8 @@ import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
 import { addXp, healingPotion } from './team/team';
 import type { GearDef, InnTier, Roster } from './types';
+import { settleBuildings, type BuildingId, type BuildingState } from './village/build';
+import { restockIfDue, rollStock, type ShopState } from './village/shop';
 
 // The player's guild between runs: the roster, its gear and consumables, the
 // gold banked, the squad they last set up.
@@ -31,8 +33,16 @@ export type Profile = {
   tavern: { offer: Recruit[]; hired: boolean[] };
   /** Whether the first-fight tutorial has been shown. */
   seenTutorial: boolean;
+  /** Whether the build (workshop) tutorial has been shown. */
+  seenBuildTutorial: boolean;
   /** The guild inn's look on the village frieze: 0 run down, 1 patched, 2 restored. */
   innTier: InnTier;
+  /** The buildings risen on the rubble sites, keyed by building id. */
+  buildings: Record<BuildingId, BuildingState>;
+  /** Lifetime dungeon rooms explored: the clock the workshop and the shop's restock read. */
+  roomsExplored: number;
+  /** The shop's tier, stock and gear for sale. */
+  shop: ShopState;
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
   seenMapLegend?: boolean;
   /** The seed the next run's map and the free recruit draw from. */
@@ -42,10 +52,10 @@ export type Profile = {
 /** A new player's offer, before they pick their squad. */
 export const startingOffer = (seed: string) => heroOffer(seed);
 
-/** A new guild with the picked heroes, front row first. */
+/** A new guild with the picked heroes, front row first. Rolls the shop's first stock. */
 export function newProfile(offer: Recruit[], picked: string[], seed: string): Profile {
   const chosen = offer.filter((r) => picked.includes(r.hero.id)).slice(0, squadSize);
-  return {
+  const base: Profile = {
     roster: { heroes: chosen.map((r) => r.hero), gear: chosen.flatMap((r) => r.gear) },
     consumables: {},
     lockpicks: 0,
@@ -56,9 +66,14 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     freeRecruit: null,
     tavern: { offer: [], hired: [] },
     seenTutorial: false,
+    seenBuildTutorial: false,
     innTier: 0,
+    buildings: { workshop: { state: 'none' } },
+    roomsExplored: 0,
+    shop: { tier: 0, stock: {}, gear: [], restockedAt: 0 },
     seed,
   };
+  return { ...base, shop: rollStock(base) };
 }
 
 export const isInjured = (profile: Profile, heroId: string) => (profile.injured[heroId] ?? 0) > 0;
@@ -110,12 +125,14 @@ export function equipGear(profile: Profile, heroId: string, slot: GearSlot, uid:
   return { ...profile, roster: { ...profile.roster, heroes } };
 }
 
-/** Buys a store item for banked gold: a consumable into the stock, or a lockpick for the next run. */
+/** Buys a store item for banked gold: a consumable into the stock, or a lockpick for the next run. Refuses when the shop's stock of it is sold out. */
 export function buyItem(profile: Profile, itemId: string): Profile {
   const price = shopPrices[itemId];
-  if (price === undefined || profile.gold < price) return profile;
-  if (itemId === 'lockpick') return { ...profile, gold: profile.gold - price, lockpicks: profile.lockpicks + 1 };
-  return { ...profile, gold: profile.gold - price, consumables: { ...profile.consumables, [itemId]: (profile.consumables[itemId] ?? 0) + 1 } };
+  const inStock = profile.shop.stock[itemId] ?? 0;
+  if (price === undefined || profile.gold < price || inStock <= 0) return profile;
+  const shop = { ...profile.shop, stock: { ...profile.shop.stock, [itemId]: inStock - 1 } };
+  if (itemId === 'lockpick') return { ...profile, gold: profile.gold - price, lockpicks: profile.lockpicks + 1, shop };
+  return { ...profile, gold: profile.gold - price, consumables: { ...profile.consumables, [itemId]: (profile.consumables[itemId] ?? 0) + 1 }, shop };
 }
 
 /** Moves a consumable from the stock into the hero's slot (null empties it); the old one goes back. */
@@ -135,8 +152,10 @@ export function equipConsumable(profile: Profile, heroId: string, itemId: string
 /**
  * A finished run back home. Won or left: its gold, gear and consumables are
  * banked and the squad shares its XP. Wiped: the loot is lost and the squad
- * sits out the next run. Either way the injured heal a run, and the first run
- * opens the tavern's free recruit.
+ * sits out the next run. Either way the injured heal a run, the run's explored
+ * rooms are counted (won, left or wiped: the rooms were explored either way),
+ * the first run opens the tavern's free recruit, and the buildings and the
+ * shop settle against the new roomsExplored.
  */
 export function bankRun(profile: Profile, run: RunState): Profile {
   const squad = run.heroes.map((h) => h.heroId);
@@ -149,7 +168,9 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   if (kept) for (const [id, count] of Object.entries(run.loot.consumables)) consumables[id] = (consumables[id] ?? 0) + count;
   const heroes = profile.roster.heroes.map((h) => (kept && squad.includes(h.id) ? addXp(h, run.loot.xp) : h));
   const runsPlayed = profile.runsPlayed + 1;
-  return {
+  // The start room doesn't count: the party didn't explore it.
+  const roomsExplored = profile.roomsExplored + Math.max(0, run.visited.length - 1);
+  let next: Profile = {
     ...profile,
     roster: { heroes, gear: kept ? [...profile.roster.gear, ...run.loot.gear] : profile.roster.gear },
     consumables,
@@ -158,10 +179,14 @@ export function bankRun(profile: Profile, run: RunState): Profile {
     // Injured heroes leave the squad.
     squad: profile.squad.filter((s) => !(injured[s.heroId] > 0)),
     runsPlayed,
+    roomsExplored,
     freeRecruit: profile.freeRecruit ?? (runsPlayed === 1 ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
     tavern: { offer: tavernOffer(profile.seed, runsPlayed), hired: Array(tavernRules.offerSize).fill(false) },
     seed: `${profile.seed}+`,
   };
+  next = settleBuildings(next);
+  next = restockIfDue(next);
+  return next;
 }
 
 /** The tavern's free recruit: base-class heroes whose class family the last squad lacked. */

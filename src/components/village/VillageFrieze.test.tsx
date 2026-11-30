@@ -1,9 +1,9 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { villageFx } from '@/content/fx';
+import { villageFx, workshopFx } from '@/content/fx';
 
 import { PixelFx } from '../fx/PixelFx';
-import { VillageFrieze } from './VillageFrieze';
+import { VillageFrieze, type WorkshopView } from './VillageFrieze';
 
 let mockReduceMotion = false;
 jest.mock('react-native-reanimated', () => {
@@ -14,10 +14,12 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (cb: () => void | (() => void)) => jest.requireActual('react').useEffect(cb, []),
 }));
 
+const NO_WORKSHOP: WorkshopView = { state: 'none', done: 0, needed: 15 };
+
 let tree: ReactTestRenderer | null = null;
-const render = (tier: 0 | 1 | 2) => {
+const render = (tier: 0 | 1 | 2, workshop: WorkshopView = NO_WORKSHOP) => {
   act(() => {
-    tree = create(<VillageFrieze tier={tier} open={null} onSelect={() => {}} />);
+    tree = create(<VillageFrieze tier={tier} open={null} onSelect={() => {}} workshop={workshop} />);
   });
   return tree!;
 };
@@ -49,15 +51,24 @@ describe('VillageFrieze effects', () => {
 
   test("the inn's renovation raises dust and a brass burst over it", () => {
     const t = render(0);
-    act(() => t.update(<VillageFrieze tier={1} open={null} onSelect={() => {}} />));
+    act(() => t.update(<VillageFrieze tier={1} open={null} onSelect={() => {}} workshop={NO_WORKSHOP} />));
     expect(playing(t)).toEqual(expect.arrayContaining([villageFx.renovate.dust, villageFx.renovate.burst]));
   });
 
-  test('with motion reduced, nothing flies and a renovation plays no effect', () => {
+  test('the workshop starting cross-fades the rubble to the frame with dust and a burst; while it builds, a hammer spark now and then', () => {
+    const t = render(0);
+    act(() => t.update(<VillageFrieze tier={0} open={null} onSelect={() => {}} workshop={{ state: 'building', done: 0, needed: 15 }} />));
+    expect(playing(t)).toEqual(expect.arrayContaining([workshopFx.renovate.dust, workshopFx.renovate.burst]));
+    act(() => jest.advanceTimersByTime(workshopFx.hammerWaitSeconds[0] * 1000 + 10));
+    expect(playing(t)).toContain(workshopFx.hammer);
+  });
+
+  test('with motion reduced, nothing flies and a renovation or a workshop swap plays no effect', () => {
     mockReduceMotion = true;
     const t = render(0);
     act(() => jest.advanceTimersByTime(villageFx.waitSeconds[1] * 1000));
-    act(() => t.update(<VillageFrieze tier={1} open={null} onSelect={() => {}} />));
+    act(() => t.update(<VillageFrieze tier={1} open={null} onSelect={() => {}} workshop={NO_WORKSHOP} />));
+    act(() => t.update(<VillageFrieze tier={1} open={null} onSelect={() => {}} workshop={{ state: 'built', done: 15, needed: 15 }} />));
     expect(playing(t)).toEqual([]);
   });
 });

@@ -37,7 +37,7 @@ describe('the save', () => {
     expect(useGameStore.getState().run!.torches).toBe(run.torches - 1);
   });
 
-  it('migrates a version 1 save on load: no run, no auto in the squad, lockpicks and tutorial flag added', async () => {
+  it('resets a pre-v6 save on load (before the first public build), landing on the new-game screen', async () => {
     const v1Profile = {
       roster: { heroes: [], gear: [] },
       consumables: {},
@@ -51,11 +51,9 @@ describe('the save', () => {
     await AsyncStorage.setItem('pocket-mercenaries', JSON.stringify({ state: { offer: null, profile: v1Profile, run: { status: 'exploring' } }, version: 1 }));
     await useGameStore.persist.rehydrate();
     const { profile, run } = useGameStore.getState();
+    // The v5 → v6 step resets older saves: no guild, no run, and the save is rewritten at the current version.
     expect(run).toBeNull();
-    expect(profile!.gold).toBe(7);
-    expect(profile!.lockpicks).toBe(0);
-    expect(profile!.seenTutorial).toBe(false);
-    expect(profile!.squad).toEqual([{ heroId: 'h1', row: 'front' }]);
+    expect(profile).toBeNull();
     expect((await saved()).version).toBe(SAVE_VERSION);
   });
 

@@ -1,4 +1,4 @@
-import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, type Save } from './migrations';
+import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, type Save } from './migrations';
 import type { Profile } from './profile';
 
 /** A version 1 profile, as the app wrote it before lockpicks, the tutorial flag and the auto removal. */
@@ -39,15 +39,15 @@ describe('the save migrations', () => {
     // A loot room or no run passes through untouched.
     const loot = { status: 'exploring', pending: { kind: 'loot', roomId: 'r1', finds: [] } };
     expect(migrateV2toV3({ offer: null, profile: null, run: loot } as never).run!.pending).toEqual(loot.pending);
-    expect(migrateSave({ offer: null, profile: null, run } as never, 2).run!.pending).toMatchObject({ tick: 0, inputs: [] });
+    // migrateSave runs every step from the save's version, so a pre-v6 save ends in the v6 reset.
+    expect(migrateSave({ offer: null, profile: null, run } as never, 2)).toEqual({ offer: null, profile: null, run: null });
   });
 
   it('v3 → v4 gives the profile the run-down inn tier', () => {
     const v3 = { offer: null, profile: { ...profileV1, lockpicks: 0, seenTutorial: true }, run: null };
     const migrated = migrateV3toV4(v3 as never);
     expect(migrated.profile!.innTier).toBe(0);
-    expect(migrateSave(v3 as never, 3).profile!.innTier).toBe(0);
-    expect(migrateSave(v3 as never, 3).profile!.tavern).toEqual({ offer: [], hired: [] });
+    expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
     // A null profile passes through.
     expect(migrateV3toV4({ offer: null, profile: null, run: null }).profile).toBeNull();
   });
@@ -58,17 +58,22 @@ describe('the save migrations', () => {
     const migrated = migrateV4toV5(v4 as never);
     expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
     expect(migrated.profile!.innTier).toBe(1);
-    expect(migrateSave(v4 as never, 4).profile!.tavern).toEqual({ offer: [], hired: [] });
-    expect(migrateSave(v4 as never, 4).profile!.innTier).toBe(1);
     expect(migrateV4toV5({ offer: null, profile: null, run: null }).profile).toBeNull();
   });
 
-  it('migrateSave applies the steps from the save’s version and passes the current one through', () => {
+  it('v5 → v6 resets to a fresh save (before the first public build), landing on the new-game screen', () => {
+    const v5 = { offer: null, profile: { ...profileV1, lockpicks: 0, seenTutorial: true, innTier: 1, tavern: { offer: [], hired: [] } }, run: null };
+    expect(migrateV5toV6(v5 as never)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateSave(v5 as never, 5)).toEqual({ offer: null, profile: null, run: null });
+    // A v5 save with a run in progress resets too.
+    expect(migrateSave({ ...v5, run: { status: 'exploring' } } as never, 5).run).toBeNull();
+  });
+
+  it('migrateSave applies the steps from the save’s version (pre-v6 saves end in the v6 reset) and passes the current one through', () => {
     const current: Save = { offer: null, profile: null, run: null };
     expect(migrateSave(current, SAVE_VERSION)).toEqual(current);
-    const migrated = migrateSave({ version: 1, offer: null, profile: profileV1, run: {} }, 1);
-    expect(migrated.run).toBeNull();
-    expect(migrated.profile!.squad[0]).toEqual({ heroId: 'h1', row: 'front' });
+    // A v1 save is lifted step by step, then reset at v5 → v6.
+    expect(migrateSave({ version: 1, offer: null, profile: profileV1, run: {} }, 1)).toEqual({ offer: null, profile: null, run: null });
     expect(migrateSave({ offer: null, profile: null, run: null }, 1)).toEqual({ offer: null, profile: null, run: null });
   });
 });

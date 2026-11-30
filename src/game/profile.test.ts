@@ -4,7 +4,7 @@ import { shopPrices } from '@/content/shop';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
-import { migrateSave } from './migrations';
+import { migrateSave, SAVE_VERSION } from './migrations';
 import { bankRun, buyItem, claimRecruit, dismissHero, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
 import { renovateInn } from './village/renovate';
 
@@ -121,7 +121,7 @@ describe('the guild', () => {
     const p = bankRun(profile(), finished('left'));
     const cap = rosterCap(p);
     const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
-    const full = { ...p, gold: 1000, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
+    const full = { ...p, gold: 1000, buildings: { workshop: { state: 'built' as const } }, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
     expect(rosterFull(full)).toBe(true);
     expect(claimRecruit(full, 0)).toBe(full);
     expect(full.freeRecruit).toMatchObject({ claimed: false });
@@ -139,7 +139,7 @@ describe('the guild', () => {
     const p = bankRun(profile(), finished('left'));
     const extra = Array.from({ length: rosterCap(p) }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
     const crowded = { ...p, roster: { ...p.roster, heroes: [...p.roster.heroes, ...extra] } };
-    const loaded = migrateSave({ offer: null, profile: crowded, run: null } as never, 3).profile!;
+    const loaded = migrateSave({ offer: null, profile: crowded, run: null } as never, SAVE_VERSION).profile!;
     expect(loaded.roster.heroes).toHaveLength(crowded.roster.heroes.length);
     expect(claimRecruit(loaded, 0)).toBe(loaded);
   });
@@ -161,17 +161,19 @@ describe('the guild', () => {
     expect(equipGear(moved, picked[0], 'weapon', 'nope')).toBe(moved);
   });
 
-  it('buys from the store with banked gold: a consumable into the stock, a lockpick aside', () => {
+  it('buys from the store with banked gold, only what’s in stock: a potion into the stock, a lockpick aside', () => {
     const p = { ...profile(), gold: 40 };
-    const bought = buyItem(p, 'firebomb');
-    expect(bought.gold).toBe(40 - shopPrices.firebomb);
-    expect(bought.consumables.firebomb).toBe(1);
+    const bought = buyItem(p, 'healingPotion');
+    expect(bought.gold).toBe(40 - shopPrices.healingPotion);
+    expect(bought.consumables.healingPotion).toBe(1);
+    expect(bought.shop.stock.healingPotion).toBe(2);
     const pick = buyItem(p, 'lockpick');
     expect(pick.gold).toBe(40 - shopPrices.lockpick);
     expect(pick.lockpicks).toBe(1);
-    // Too poor, or unknown item: nothing changes.
+    // Not stocked at tier 0, too poor, or unknown item: nothing changes.
+    expect(buyItem(p, 'firebomb')).toBe(p);
     const broke = { ...profile(), gold: 1 };
-    expect(buyItem(broke, 'firebomb')).toBe(broke);
+    expect(buyItem(broke, 'healingPotion')).toBe(broke);
     expect(buyItem(p, 'nope')).toBe(p);
   });
 

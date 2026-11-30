@@ -200,6 +200,52 @@ export const villageFx = {
 /** The main menu's braziers. */
 export const menuFx = { brazier: 'brazier' } satisfies Record<'brazier', FxName>;
 
+/**
+ * The workshop's moments: a brass spark now and then at the frame while it's
+ * under construction (as if someone were hammering), and over the west site's
+ * stage cross-fade the inn's renovation treatment: grey dust at its foot, a
+ * brass burst over it. The build button's tutorial glint and the one-off glint
+ * over a row the workshop unlocked reuse `nav-glint`.
+ */
+export const workshopFx = {
+  hammer: 'hit-spark',
+  /** Where the hammer sparks land, in wu from the west site's centre (x) and the frieze's top (y). */
+  hammerWu: [-6, 62] as [number, number],
+  /** The wait before the next spark, a random while in this range (seconds). */
+  hammerWaitSeconds: [3, 6] as [number, number],
+  renovate: { dust: 'enemy-down', burst: 'collect-burst', burstWu: 52 },
+  buildGlint: 'nav-glint',
+  unlockGlint: 'nav-glint',
+} satisfies {
+  hammer: FxName;
+  hammerWu: [number, number];
+  hammerWaitSeconds: [number, number];
+  renovate: { dust: FxName; burst: FxName; burstWu: number };
+  buildGlint: FxName;
+  unlockGlint: FxName;
+};
+
+/**
+ * The shop's moments: a brass burst over the shop building in the frieze when
+ * an upgrade is bought, a short burst over each new slot when the stock
+ * restocks (staggered), and the one-off glint over the upgrade row the
+ * workshop unlocked.
+ */
+export const shopFx = {
+  upgradeBurst: 'collect-burst',
+  /** The burst over the shop building's middle, in wu from the frieze's top. */
+  upgradeBurstWu: 56,
+  restock: 'collect-burst',
+  restockStaggerMs: 60,
+  unlockGlint: 'nav-glint',
+} satisfies {
+  upgradeBurst: FxName;
+  upgradeBurstWu: number;
+  restock: FxName;
+  restockStaggerMs: number;
+  unlockGlint: FxName;
+};
+
 /** The map's effects: the torch chip's flame (dimmer when torches run low), dust on a room as the party enters it, a key's glint where a padlock was when its door opens, and a flame over the boss room once revealed. */
 export const mapFx = { torch: 'torch', torchLow: 'torch-low', enter: 'enemy-down', doorOpens: 'key-glint', boss: 'boss-flame' } satisfies Record<
   'torch' | 'torchLow' | 'enter' | 'doorOpens' | 'boss',

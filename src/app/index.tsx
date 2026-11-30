@@ -13,6 +13,7 @@ import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
 import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
+import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { BottomNav } from '@/components/village/BottomNav';
 import { SETTINGS_READY } from '@/components/village/GlobalNav';
@@ -27,9 +28,10 @@ import { guildFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { hallOverview, villageNames, type VillageBuilding } from '@/content/village';
+import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
 import { isInjured, rosterCap } from '@/game/profile';
 import { heroStats } from '@/game/team/team';
+import { buildProgress, markWorkshopRevealed } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
@@ -101,6 +103,10 @@ function Hall() {
   const params = useLocalSearchParams<{ panel?: string }>();
   const [open, setOpen] = useState<VillageBuilding | null>(null);
   const [nav, setNav] = useState<NavPanel | null>(null);
+  // The build tutorial's step, and the frieze's one-off glide / lit tag.
+  const [tut, setTut] = useState<0 | 1 | 2 | null>(null);
+  const [glide, setGlide] = useState<VillageBuilding | null>(null);
+  const [tag, setTag] = useState<VillageBuilding | null>(null);
   // The global nav lands here with ?panel=roster|inventory|setOut.
   const paramPanel = (navPanels as readonly string[]).includes(params.panel ?? '') ? (params.panel as NavPanel) : null;
   const shown: HallPanel = paramPanel ?? (open ? panelOfBuilding(open) : nav ?? 'overview');
@@ -114,6 +120,31 @@ function Hall() {
 
   // Re-entering the hall from another route lands on the overview; Android back closes a panel first.
   useFocusEffect(home);
+  // The build tutorial starts when the hall gains focus and the workshop can first be afforded.
+  useFocusEffect(
+    useCallback(() => {
+      const p = useGameStore.getState().profile;
+      if (p && p.buildings.workshop.state === 'none' && p.gold >= buildings.workshop.cost && !p.seenBuildTutorial) setTut(0);
+    }, []),
+  );
+  // The workshop's reveal: the first time the hall is shown after it became built, glide to it once.
+  useFocusEffect(
+    useCallback(() => {
+      const p = useGameStore.getState().profile;
+      if (p && p.buildings.workshop.state === 'built' && !p.buildings.workshop.revealed) {
+        setGlide('west');
+        useGameStore.getState().updateProfile(markWorkshopRevealed);
+      }
+    }, []),
+  );
+  // Building before ever seeing the tutorial marks it seen (in the store); while it's
+  // showing, the build moves it to its last step (adjusted during render, like the frieze's stages).
+  const workshopState = profile.buildings.workshop.state;
+  const seenBuildTutorial = profile.seenBuildTutorial;
+  if (workshopState !== 'none' && tut !== null && tut !== 2) setTut(2);
+  useEffect(() => {
+    if (workshopState !== 'none' && !seenBuildTutorial) useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
+  }, [workshopState, seenBuildTutorial]);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -126,6 +157,16 @@ function Hall() {
       return () => sub.remove();
     }, [shown, home]),
   );
+
+  /** The tutorial's dismiss: mark it seen and drop the overlay. */
+  const dismissTut = useCallback(() => {
+    setTut(null);
+    setTag(null);
+    useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
+  }, []);
+
+  const wsProgress = buildProgress(profile, 'workshop');
+  const workshopView = { state: workshopState, done: wsProgress?.done ?? 0, needed: wsProgress?.needed ?? buildings.workshop.buildRooms };
 
   /** A nav entry toggles its panel: a second tap goes back to the overview. */
   const toggleNav = (entry: NavPanel) => {
@@ -155,6 +196,10 @@ function Hall() {
           setNav(null);
           setOpen(open === b ? null : b);
         }}
+        workshop={workshopView}
+        glideTo={glide}
+        highlight={tag}
+        shopTier={profile.shop.tier}
       />
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
@@ -163,12 +208,35 @@ function Hall() {
             {shown === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
             {shown === 'tavern' ? <TavernPanel onClose={home} /> : null}
             {shown === 'shop' ? <ShopPanel onClose={home} /> : null}
-            {shown === 'site' ? <SitePanel onClose={home} /> : null}
+            {shown === 'site' ? <SitePanel site={open === 'east' ? 'east' : 'west'} onClose={home} glintBuild={tut === 1} /> : null}
             {shown === 'inventory' ? <InventoryPanel /> : null}
             {shown === 'setOut' ? <SetOutPanel /> : null}
           </Animated.View>
         </ScrollView>
       </BronzeFrame>
+      {tut !== null ? (
+        <View style={[styles.tutorial, tut === 1 && styles.tutorialStep2]} pointerEvents={tut === 1 ? 'box-none' : 'auto'}>
+          <View style={styles.tutorialCard}>
+            <Panel>
+              <Text style={styles.tutorialTitle}>{buildTutorial.title[tut]}</Text>
+              <Text style={styles.tutorialText}>{buildTutorial.text[tut]}</Text>
+              {tut === 0 ? (
+                <Button
+                  title={buildTutorial.next}
+                  onPress={() => {
+                    setTut(1);
+                    setTag('west');
+                    setGlide('west');
+                    setOpen('west');
+                  }}
+                />
+              ) : null}
+              {tut === 1 ? <Button small title={buildTutorial.skip} onPress={dismissTut} /> : null}
+              {tut === 2 ? <Button title={buildTutorial.done} onPress={dismissTut} /> : null}
+            </Panel>
+          </View>
+        </View>
+      ) : null}
       <BottomNav
         active={shown === 'roster' ? 'roster' : shown === 'inventory' ? 'inventory' : shown === 'setOut' ? 'setOut' : null}
         canSetOut={profile.squad.length > 0}
@@ -292,4 +360,10 @@ const styles = StyleSheet.create({
   memberName: { fontSize: 14 },
   hint: { fontSize: 13, color: ui.textMuted, marginTop: 4 },
   bad: { color: ui.danger },
+  tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  /** Step 2 doesn't dim or block: the site panel below stays open and its build button tappable. */
+  tutorialStep2: { backgroundColor: 'transparent', justifyContent: 'flex-end', paddingBottom: 110 },
+  tutorialCard: { alignSelf: 'stretch', maxWidth: 360 },
+  tutorialTitle: { fontSize: 24, marginBottom: 8 },
+  tutorialText: { fontSize: 16, marginBottom: 12 },
 });
