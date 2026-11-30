@@ -9,25 +9,19 @@
 *{box-sizing:border-box}
 body{margin:0;background:#0f0b0b;color:var(--ink);font:16px/1.5 "Pixelify Sans",system-ui,sans-serif;padding:24px}
 h1{font:400 34px/1.1 "Jacquarda Bastarda 9",serif;margin:0 0 4px}
-.sub{color:var(--dim);max-width:80ch;margin:0 0 18px}
+h2.sec{font:400 26px/1.1 "Jacquarda Bastarda 9",serif;margin:34px 0 4px}
+.sub{color:var(--dim);max-width:88ch;margin:0 0 18px}
 .row{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
 .col h2{font:600 15px/1.2 "Pixelify Sans";margin:0 0 3px}.col .note{color:var(--dim);font-size:13px;margin:0 0 10px;max-width:44ch}
 .phone{width:352px;border-radius:30px;padding:12px;background:#000;box-shadow:0 0 0 2px #2a2422,0 30px 60px #000c}
 .scr{position:relative;height:700px;border-radius:20px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
 img{image-rendering:pixelated;display:block}
-
-/* top bar */
 .tb{display:flex;align-items:center;gap:8px;padding:10px 12px 8px}
 .tb .vn{flex:1;line-height:1.05}.tb .vn b{font:400 22px/1 "Jacquarda Bastarda 9"}.tb .vn small{display:block;font-size:11.5px;color:var(--dim)}
 .chip{display:flex;align-items:center;gap:5px;font-size:13px;background:var(--btn);border:2px solid var(--deep);padding:2px 8px;height:30px;color:var(--gold)}
-
-/* frieze (real PNGs, 2 px per wu, world scrolled so the inn is centred) */
-.friezeWrap{position:relative;height:214px;flex:none;overflow:hidden;border-top:6px solid transparent;border-bottom:6px solid transparent;
- border-image:none}
+.friezeWrap{position:relative;height:214px;flex:none;overflow:hidden}
 .frieze{position:absolute;top:0;left:-160px;width:816px;height:214px}
 .frieze img{position:absolute}
-
-/* lower panel */
 .low{flex:1;margin:8px 12px 12px;background:var(--panel);border:3px solid var(--deep);box-shadow:0 0 0 1px var(--bz),inset 0 0 0 1px rgba(181,143,90,.35);padding:10px;overflow:hidden}
 .lh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.lh b{font:400 21px/1 "Jacquarda Bastarda 9";flex:1}.lh small{font-size:12px;color:var(--dim)}
 .hero{display:grid;grid-template-columns:44px 1fr;gap:3px 10px;align-items:center;background:#191413;border:1px solid #2e2624;padding:7px;margin-bottom:7px}
@@ -36,118 +30,206 @@ img{image-rendering:pixelated;display:block}
 .hero .bar{height:4px;background:var(--deep);position:relative}.hero .bar i{position:absolute;inset:0;right:auto;background:#8e2a22}
 .hint{color:var(--dim);font-size:12.5px;margin-top:2px}
 .ov{display:flex;gap:8px;margin:6px 0}.ov .stat{flex:1;background:#191413;border:1px solid #2e2624;padding:6px 8px;font-size:12px;color:var(--dim)}.ov .stat b{display:block;color:var(--cream);font-size:15px}
-
-/* ===== the bottom nav variants ===== */
-.nav{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:stretch;padding-bottom:10px}
+.nav{position:absolute;left:0;right:0;bottom:0}
+.barPreview{width:352px;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px #000a;margin-bottom:6px;background:#0f0b0b}
+.legend{font-size:12.5px;color:var(--dim);max-width:46ch;margin:0 0 22px}
+b.g{color:var(--cream)}
+/* static variant bars (A–C) */
+.navA,.navB,.navC{display:flex;align-items:stretch;padding-bottom:10px}
 .it{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding-top:8px;cursor:pointer;position:relative}
-.it svg{width:22px;height:22px}
-.it span{font-size:11px;letter-spacing:.4px}
-/* A: full bronze bar, dark inset active slot, Set out as a dark gold plate */
+.it svg{width:22px;height:22px}.it span{font-size:11px;letter-spacing:.4px}
 .navA{height:64px;background:linear-gradient(180deg,#c49a63 0,#8a6a3f 20%,#7a5c36 75%,#4a3520 100%);border-top:3px solid var(--deep);box-shadow:inset 0 2px 0 rgba(255,240,225,.3),inset 0 -3px 0 rgba(0,0,0,.4)}
 .navA .it{color:#2a1f12}.navA .it svg{fill:#2a1f12}
 .navA .it.on{color:var(--cream)}.navA .it.on svg{fill:var(--cream)}
 .navA .it.on::before{content:"";position:absolute;top:-3px;left:18%;right:18%;height:3px;background:var(--gold)}
 .navA .it.primary{flex:1.3;background:rgba(7,5,5,.82);margin:7px 4px 0;border-radius:4px;border:1px solid rgba(255,210,122,.5);color:var(--gold);box-shadow:0 2px 6px rgba(0,0,0,.5)}
-.navA .it.primary svg{fill:var(--gold)}
-.navA .it.primary span{font-weight:600}
-/* B: full bronze, Set out raised above the bar */
+.navA .it.primary svg{fill:var(--gold)}.navA .it.primary span{font-weight:600}
 .navB{height:58px;background:linear-gradient(180deg,#c49a63 0,#8a6a3f 20%,#7a5c36 75%,#4a3520 100%);border-top:3px solid var(--deep);box-shadow:inset 0 2px 0 rgba(255,240,225,.3)}
 .navB .it{color:#2a1f12}.navB .it svg{fill:#2a1f12}
 .navB .it.on{color:#1d130a}.navB .it.on svg{fill:#1d130a}.navB .it.on::after{content:"";position:absolute;bottom:10px;left:35%;right:35%;height:3px;background:#2a1f12;border-radius:2px}
 .navB .it.raised{flex:1.25;align-self:flex-start;margin-top:-16px;height:66px;background:linear-gradient(180deg,#e8c584,#8a6a3f);border:3px solid var(--deep);border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,240,225,.4);color:#241708}
 .navB .it.raised svg{fill:#241708}
-/* C: current look (dark bar, bronze top edge) for contrast */
 .navC{height:62px;background:var(--btn);border-top:3px solid var(--deep);box-shadow:inset 0 1px 0 var(--bz)}
 .navC .it{color:var(--dim)}.navC .it svg{fill:var(--dim)}
 .navC .it.on{color:var(--gold)}.navC .it.on svg{fill:var(--gold)}
 .navC .it.primary{flex:1.3;color:var(--cream)}.navC .it.primary svg{fill:var(--cream)}
-
-/* standalone bar previews */
-.barPreview{width:352px;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px #000a;margin-bottom:6px}
-.legend{font-size:12.5px;color:var(--dim);max-width:44ch;margin:0 0 22px}
-b.g{color:var(--cream)}
+.zoom{image-rendering:pixelated}
 </style>
 </head><body>
 
 <h1>Guild hall — bottom nav mockups</h1>
-<p class="sub">The action rail moves to a bottom nav: <b class="g">Inventory · Set out · Settings · Roster</b>. Below: the landing with a full-bronze
-bar (A), then variants B (raised Set out) and C (today’s dark bar, for contrast). The lower panel shows the proposed default
-“guild overview” (squad at a glance + gold/runs + last run + a hint), so the space under the frieze is never empty; Roster in the
-nav swaps in the hero list.</p>
+<p class="sub">Bottom nav: <b class="g">Inventory · Set out · Settings · Roster</b>. First the clean bars (A full bronze, B raised Set out, C today’s dark bar),
+then <b class="g">D worn bronze</b> and <b class="g">E worn silver</b>: chipped edges, hammer dents, scratches and rivets. The lower panel shows the proposed default
+“guild overview” so the space under the frieze is never empty.</p>
 
+<!-- reusable phone: the nav slot is filled by JS -->
+<template id="phoneTpl">
+  <div class="phone"><div class="scr">
+    <div class="tb"><div class="vn"><b>Hollowmere</b><small>Guild of the Ashen Lamp · 2 runs</small></div><div class="chip">◉ 136</div></div>
+    <div class="friezeWrap"><div class="frieze">
+      <img src="assets/village/backdrop_night_0.png" style="left:0;top:0;width:480px;height:214px">
+      <img src="assets/village/backdrop_night_1.png" style="left:480px;top:0;width:480px;height:214px">
+      <img src="assets/village/glow.png" style="left:256px;top:76px;width:160px;height:104px;opacity:.9">
+      <img src="assets/village/glow.png" style="left:480px;top:92px;width:136px;height:80px;opacity:.8">
+      <img src="assets/village/rubble_west.png" style="left:56px;top:108px;width:104px;height:56px">
+      <img src="assets/village/rubble_east.png" style="left:636px;top:108px;width:104px;height:56px">
+      <img src="assets/village/lamp.png" style="left:434px;top:100px;width:20px;height:64px">
+      <img src="assets/village/shop_0.png" style="left:480px;top:56px;width:136px;height:108px">
+      <img src="assets/village/inn_0.png" style="left:240px;top:44px;width:192px;height:120px">
+      <img src="assets/village/inn_0_lights.png" style="left:240px;top:44px;width:192px;height:120px">
+      <img src="assets/village/shop_0_lights.png" style="left:480px;top:56px;width:136px;height:108px">
+      <img src="assets/village/lamp_lights.png" style="left:434px;top:100px;width:20px;height:64px">
+      <img src="assets/village/fog_left_night.png" style="left:0;top:0;width:84px;height:214px">
+      <img src="assets/village/fog_right_night.png" style="left:732px;top:0;width:84px;height:214px">
+    </div></div>
+    <div class="low">
+      <div class="lh"><b>The Guild Hall</b><small>2 runs · rank 1</small></div>
+      <div class="ov">
+        <div class="stat"><b>136</b>gold banked</div>
+        <div class="stat"><b>3 / 6</b>heroes in the roster</div>
+        <div class="stat"><b>Won</b>last run · +42 gold</div>
+      </div>
+      <div class="lh" style="margin-top:4px"><b style="font-size:15px">The squad</b></div>
+      <div class="hero"><div class="pf">🗡</div><div class="nm">Garrick <small>Warrior · lv 2</small></div><div class="bar"><i style="right:30%"></i></div></div>
+      <div class="hero"><div class="pf">🏹</div><div class="nm">Corin <small>Ranger · lv 2</small></div><div class="bar"><i style="right:10%"></i></div></div>
+      <div class="hero"><div class="pf">✨</div><div class="nm">Mercy <small>Cleric · lv 2</small></div><div class="bar"><i style="right:45%"></i></div></div>
+      <p class="hint">Tap a lit building in the village above — the inn, the shop, an empty site.</p>
+    </div>
+    <div class="nav" data-nav></div>
+  </div></div>
+</template>
+
+<div class="row" id="phones"></div>
+
+<h2 class="sec">Clean bars (for reference)</h2>
 <div class="row">
   <div class="col">
-    <h2>A · Full bronze bar, inset active, Set out as a dark gold plate</h2>
-    <p class="note">Bronze body with a light top bevel and dark bottom edge; the active tab gets a gold tick on the top edge; Set out sits in a dark plate with gold icon/text.</p>
-    <div class="phone"><div class="scr">
-      <div class="tb"><div class="vn"><b>Hollowmere</b><small>Guild of the Ashen Lamp · 2 runs</small></div><div class="chip">◉ 136</div></div>
-      <div class="friezeWrap"><div class="frieze">
-        <img src="assets/village/backdrop_night_0.png" style="left:0;top:0;width:480px;height:214px">
-        <img src="assets/village/backdrop_night_1.png" style="left:480px;top:0;width:480px;height:214px">
-        <img src="assets/village/glow.png" style="left:256px;top:76px;width:160px;height:104px;opacity:.9">
-        <img src="assets/village/glow.png" style="left:480px;top:92px;width:136px;height:80px;opacity:.8">
-        <img src="assets/village/rubble_west.png" style="left:56px;top:108px;width:104px;height:56px">
-        <img src="assets/village/rubble_east.png" style="left:636px;top:108px;width:104px;height:56px">
-        <img src="assets/village/lamp.png" style="left:434px;top:100px;width:20px;height:64px">
-        <img src="assets/village/shop_0.png" style="left:480px;top:56px;width:136px;height:108px">
-        <img src="assets/village/inn_0.png" style="left:240px;top:44px;width:192px;height:120px">
-        <img src="assets/village/inn_0_lights.png" style="left:240px;top:44px;width:192px;height:120px">
-        <img src="assets/village/shop_0_lights.png" style="left:480px;top:56px;width:136px;height:108px">
-        <img src="assets/village/lamp_lights.png" style="left:434px;top:100px;width:20px;height:64px">
-        <img src="assets/village/fog_left_night.png" style="left:0;top:0;width:84px;height:214px">
-        <img src="assets/village/fog_right_night.png" style="left:732px;top:0;width:84px;height:214px">
-      </div></div>
-      <div class="low">
-        <div class="lh"><b>The Guild Hall</b><small>2 runs · rank 1</small></div>
-        <div class="ov">
-          <div class="stat"><b>136</b>gold banked</div>
-          <div class="stat"><b>3 / 6</b>heroes in the roster</div>
-          <div class="stat"><b>Won</b>last run · +42 gold</div>
-        </div>
-        <div class="lh" style="margin-top:4px"><b style="font-size:15px">The squad</b></div>
-        <div class="hero"><div class="pf">🗡</div><div class="nm">Garrick <small>Warrior · lv 2</small></div><div class="bar"><i style="right:30%"></i></div></div>
-        <div class="hero"><div class="pf">🏹</div><div class="nm">Corin <small>Ranger · lv 2</small></div><div class="bar"><i style="right:10%"></i></div></div>
-        <div class="hero"><div class="pf">✨</div><div class="nm">Mercy <small>Cleric · lv 2</small></div><div class="bar"><i style="right:45%"></i></div></div>
-        <p class="hint">Tap a lit building in the village above — the inn, the shop, an empty site.</p>
-      </div>
-      <div class="nav navA">
-        <div class="it"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8zm4 0a3 3 0 016 0" stroke-width="2" fill="none" stroke="currentColor"/></svg><span>Inventory</span></div>
-        <div class="it primary"><svg viewBox="0 0 24 24"><path d="M12 3l7 7-7 11L5 10l7-7z"/></svg><span>Set out</span></div>
-        <div class="it"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm9 4l-2.5-.6a7 7 0 00-.7-1.7l1.3-2.3-2-2-2.3 1.3a7 7 0 00-1.7-.7L12 3h-4l-.6 2.5a7 7 0 00-1.7.7L3.4 4.9l-2 2 1.3 2.3a7 7 0 00-.7 1.7L-.5 12H3" transform="translate(1 1) scale(.92)"/></svg><span>Settings</span></div>
-        <div class="it on"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5v1H3v-1zm10 1v-1c0-1.8.8-3.3 2-4.2 2 .5 4 2.2 4 4.2v1h-6z"/></svg><span>Roster</span></div>
-      </div>
+    <h2>A · Full bronze, inset active, Set out dark gold plate</h2>
+    <p class="note">Flat and clean — the “too clean” look.</p>
+    <div class="barPreview"><div class="nav navA" style="position:relative">
+      <div class="it"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8zm4 0a3 3 0 016 0" stroke-width="2" fill="none" stroke="currentColor"/></svg><span>Inventory</span></div>
+      <div class="it primary"><svg viewBox="0 0 24 24"><path d="M12 3l7 7-7 11L5 10l7-7z"/></svg><span>Set out</span></div>
+      <div class="it"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg><span>Settings</span></div>
+      <div class="it on"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5v1H3v-1z"/></svg><span>Roster</span></div>
     </div></div>
   </div>
-
   <div class="col">
-    <h2>B · Full bronze, Set out raised above the bar</h2>
-    <p class="note">The primary action floats as a bronze plate overlapping the bar’s top edge; active tab marked with a dark underline.</p>
+    <h2>B · Bronze, Set out raised</h2>
+    <p class="note">Primary action floats above the bar.</p>
     <div class="barPreview"><div class="nav navB" style="position:relative;height:74px">
       <div class="it"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8zm4 0a3 3 0 016 0" stroke-width="2" fill="none" stroke="currentColor"/></svg><span>Inventory</span></div>
       <div class="it raised"><svg viewBox="0 0 24 24"><path d="M12 3l7 7-7 11L5 10l7-7z"/></svg><span>Set out</span></div>
       <div class="it"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg><span>Settings</span></div>
       <div class="it on"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5v1H3v-1z"/></svg><span>Roster</span></div>
     </div></div>
-    <p class="legend">Set out reads as “the big red button” of the hall; the other three sit flat in the bronze.</p>
-
-    <h2>C · Today’s dark bar with bronze edge (contrast)</h2>
-    <p class="note">What a plain dark bar with a bronze top line would look like, for comparison.</p>
+  </div>
+  <div class="col">
+    <h2>C · Today’s dark bar (contrast)</h2>
+    <p class="note">Dark bar, bronze top edge.</p>
     <div class="barPreview"><div class="nav navC" style="position:relative">
       <div class="it"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8zm4 0a3 3 0 016 0" stroke-width="2" fill="none" stroke="currentColor"/></svg><span>Inventory</span></div>
       <div class="it primary"><svg viewBox="0 0 24 24"><path d="M12 3l7 7-7 11L5 10l7-7z"/></svg><span>Set out</span></div>
       <div class="it"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg><span>Settings</span></div>
       <div class="it on"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5v1H3v-1z"/></svg><span>Roster</span></div>
     </div></div>
-    <p class="legend">Cheaper to build, but it reads as “another panel”, not as the hall’s floor.</p>
-
-    <h2>Notes</h2>
-    <p class="legend">
-      • Full bronze (A/B) ties the bar to the frieze’s bronze edges — the screen reads as one carved object.<br>
-      • In-app the icons will be the game’s pixel icons (a new bag/cog set may be needed; roster can reuse the war banner, set out the gate tower). Labels in the game font, 11.5 pt.<br>
-      • The bar pads by the bottom safe-area inset (home indicator).<br>
-      • Below the frieze, the default panel is the <b class="g">guild overview</b> (stats row + squad at a glance + hint line) shown in phone A; building taps and the Roster nav entry swap panels as today. Squad button leaves the roster panel — the roster list is enough.
-    </p>
   </div>
 </div>
 
+<h2 class="sec">Worn metal bars</h2>
+<p class="sub">Same layout, but the bar itself is battered: edges chipped (noise-displaced outline), hammer dents (dark pit + offset highlight),
+fine scratches, and rivets along both edges. D = worn bronze, E = old worn silver. Each shown in a phone and as a 2× zoom of the bar.</p>
+<div class="row" id="wornPhones"></div>
+<div class="row" id="wornZooms"></div>
+
+<p class="legend">
+  Implementation note: in-app this would be one SVG/PNG asset (a worn bar tileable horizontally, rivets part of it) with the four items laid over it —
+  or CSS borders + the existing bronze edge tiles with a “broken/chipped” variant mixed in, like <code>BronzeFrame</code> already does with its chipped corner.
+  Icons: pixel-art set still needed (bag, cog); Roster can reuse the war banner, Set out the gate tower. Bar pads by the bottom safe-area inset.
+</p>
+
+<script>
+/* deterministic pseudo-random */
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+const ICONS={
+  bag:'<path d="M5 8h14l-1.2 12H6.2L5 8zm4 0a3 3 0 016 0" stroke-width="2" fill="none" stroke="currentColor"/>',
+  out:'<path d="M12 3l7 7-7 11L5 10l7-7z"/>',
+  cog:'<path d="M12 8a4 4 0 100 8 4 4 0 000-8zm0-6l1 3 3-1 1 3-3 1 1 3-3-1-1 3-1-3-3 1 1-3-3-1 1-3-3 1 3-1z"/>',
+  roster:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5v1H3v-1zm10 1v-1c0-1.8.8-3.3 2-4.2 2 .5 4 2.2 4 4.2v1h-6z"/>',
+};
+const PALETTES={
+  bronze:{hi:'#c49a63',mid:'#8a6a3f',lo:'#6e5230',edge:'#4a3520',stroke:'#070505',dark:'#2a1f12',tick:'#ffd27a',icon:'#2a1f12',iconOn:'#f0d8a8',bevel:'rgba(255,240,225,.35)',dentHi:'rgba(255,235,200,.28)'},
+  silver:{hi:'#dfe3e8',mid:'#9aa0a6',lo:'#6b7076',edge:'#3a3d42',stroke:'#101214',dark:'#23262b',tick:'#f0d8a8',icon:'#23262b',iconOn:'#f4f6f8',bevel:'rgba(255,255,255,.5)',dentHi:'rgba(255,255,255,.4)'},
+};
+
+/** A worn metal nav bar as SVG: chipped edges (noise displacement), dents, scratches, rivets, four items. */
+function wornBar(pal, seed){
+  const P=PALETTES[pal], r=rng(seed), W=352, H=64;
+  const dents=[], chips=[], scratches=[], rivets=[];
+  for(let i=0;i<7;i++) dents.push({x:20+r()*(W-40), y:12+r()*(H-24), rx:5+r()*9, ry:3+r()*5, rot:r()*180});
+  for(let i=0;i<10;i++){const top=r()<.5;chips.push({x:6+r()*(W-12), y:top?2.5+r()*2:59-r()*2, w:3+r()*6, h:1.5+r()*2, top});}
+  for(let i=0;i<8;i++) scratches.push({x1:r()*W, y1:8+r()*(H-16), len:8+r()*26, a:(r()-.5)*.5});
+  for(let x=14;x<W-8;x+=44){rivets.push({x,y:7});rivets.push({x:x+22,y:H-7});}
+  // item layout: flex 1 / 1.3 / 1 / 1
+  const unit=W/4.3, items=[['bag','Inventory',unit*0.5],['out','Set out',unit+unit*1.3/2],['cog','Settings',unit*2.3+unit/2],['roster','Roster',unit*3.3+unit/2]];
+  // Set out as dark plate
+  const plate=`<rect x="${unit+4}" y="8" width="${unit*1.3-8}" height="48" rx="4" fill="rgba(7,5,5,.82)" stroke="rgba(255,210,122,.5)"/>`;
+  const items2=items.map(([ic,label,cx],i)=>{
+    const col= i===1 ? P.tick : (label==='Roster' ? P.iconOn : P.icon);
+    return `<g transform="translate(${cx-11},${i===1?17:16})" fill="${col}" color="${col}"><svg width="22" height="22" viewBox="0 0 24 24" style="overflow:visible">${ICONS[ic]}</svg></g>`+
+      `<text x="${cx}" y="${i===1?51:50}" text-anchor="middle" font-family="Pixelify Sans" font-size="11" font-weight="${i===1?600:400}" fill="${col}" letter-spacing=".4">${label}</text>`+
+      (label==='Roster'?`<rect x="${cx-unit/2+14}" y="0" width="${unit-28}" height="3" fill="${P.tick}"/>`:'');
+  }).join('');
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="body-${pal}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${P.hi}"/><stop offset=".2" stop-color="${P.mid}"/><stop offset=".75" stop-color="${P.lo}"/><stop offset="1" stop-color="${P.edge}"/>
+    </linearGradient>
+    <radialGradient id="dent-${pal}"><stop offset="0" stop-color="rgba(0,0,0,.55)"/><stop offset=".7" stop-color="rgba(0,0,0,.25)"/><stop offset="1" stop-color="rgba(0,0,0,0)"/></radialGradient>
+    <filter id="chip-${pal}" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="${seed}" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/>
+    </filter>
+  </defs>
+  <g filter="url(#chip-${pal})">
+    <rect x="1.5" y="3" width="${W-3}" height="${H-6}" rx="3" fill="url(#body-${pal})" stroke="${P.stroke}" stroke-width="3"/>
+  </g>
+  <rect x="4" y="4.5" width="${W-8}" height="2" fill="${P.bevel}"/>
+  <rect x="4" y="${H-6.5}" width="${W-8}" height="2" fill="rgba(0,0,0,.4)"/>
+  ${dents.map(d=>`<g transform="translate(${d.x},${d.y}) rotate(${d.rot})"><ellipse rx="${d.rx}" ry="${d.ry}" fill="url(#dent-${pal})"/><ellipse cx="${-d.rx*.25}" cy="${-d.ry*.3}" rx="${d.rx*.55}" ry="${d.ry*.45}" fill="${P.dentHi}"/></g>`).join('')}
+  ${scratches.map(s=>`<line x1="${s.x1}" y1="${s.y1}" x2="${s.x1+s.len}" y2="${s.y1+s.len*s.a}" stroke="rgba(255,255,255,.16)" stroke-width="1"/>`).join('')}
+  ${chips.map(c=>`<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="#0f0b0b" transform="rotate(${c.top?0:180} ${c.x} ${c.y})"/>`).join('')}
+  ${rivets.map(v=>`<g><circle cx="${v.x}" cy="${v.y}" r="2.6" fill="${P.stroke}"/><circle cx="${v.x-.7}" cy="${v.y-.8}" r="1.1" fill="${P.hi}" opacity=".9"/></g>`).join('')}
+  ${plate}
+  ${items2}
+</svg>`;
+}
+
+function phone(navHtml){
+  const t=document.getElementById('phoneTpl').content.cloneNode(true);
+  t.querySelector('[data-nav]').innerHTML=navHtml;
+  return t;
+}
+const phones=document.getElementById('phones');
+phones.appendChild(phone(`<div class="nav navA" style="position:relative">${''}
+  <div class="it"><svg viewBox="0 0 24 24">${ICONS.bag}</svg><span>Inventory</span></div>
+  <div class="it primary"><svg viewBox="0 0 24 24">${ICONS.out}</svg><span>Set out</span></div>
+  <div class="it"><svg viewBox="0 0 24 24">${ICONS.cog}</svg><span>Settings</span></div>
+  <div class="it on"><svg viewBox="0 0 24 24">${ICONS.roster}</svg><span>Roster</span></div></div>`));
+const worn=document.getElementById('wornPhones');
+worn.appendChild(Object.assign(document.createElement('div'),{className:'col'}));
+worn.lastChild.innerHTML='<h2>D · Worn bronze</h2><p class="note">Chipped edges, hammer dents, scratches, rivets. Set out in a dark riveted plate.</p>';
+worn.lastChild.appendChild(phone(wornBar('bronze',7)));
+worn.appendChild(Object.assign(document.createElement('div'),{className:'col'}));
+worn.lastChild.innerHTML='<h2>E · Old worn silver</h2><p class="note">Same wear, silver palette — colder, more “old gate” than “guild hall”.</p>';
+worn.lastChild.appendChild(phone(wornBar('silver',12)));
+const zooms=document.getElementById('wornZooms');
+for(const [name,pal,seed] of [['D · worn bronze (2×)','bronze',7],['E · worn silver (2×)','silver',12]]){
+  const c=document.createElement('div');c.className='col';
+  c.innerHTML=`<h2>${name}</h2><p class="note">Zoomed so the chips, dents and rivets read.</p>`;
+  const z=document.createElement('div');z.className='barPreview';
+  z.innerHTML=wornBar(pal,seed).replace('width="352"','width="704"').replace('height="64"','height="128"').replace('viewBox="0 0 352 64"','viewBox="0 0 352 64" style="width:704px;height:128px" class="zoom"');
+  c.appendChild(z);zooms.appendChild(c);
+}
+</script>
 </body></html>
