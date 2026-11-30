@@ -97,7 +97,8 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain('Roster');
     // The shop building opens the store panel, the site a locked one.
     act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
-    expect(textOf(tree)).toContain('Consumables');
+    expect(textOf(tree)).toContain("Marrow's Goods");
+    expect(textOf(tree)).toContain('Tap an item to see what it does.');
     act(() => screen!.unmount());
     const tree2 = render(<Home />);
     act(() => {
@@ -406,6 +407,9 @@ describe('the screens', () => {
     });
     const tree = render(<Shop />);
     expect(textOf(tree)).toContain('40 gold');
+    // The stock is a grid; tapping the firebomb cell opens its tooltip with the Buy button.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Fire damage to every enemy');
     const firebomb = tree.root.findAllByProps({ accessibilityLabel: 'Buy Firebomb' })[0];
     act(() => firebomb.props.onPress());
     const after = useGameStore.getState().profile!;
