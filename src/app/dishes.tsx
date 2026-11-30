@@ -286,6 +286,6 @@ const styles = StyleSheet.create({
   result: { gap: 10, padding: 14, marginTop: 8 },
   resultTitle: { fontSize: 20 },
   healedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  healedName: { flexShrink: 1, fontSize: 17 },
+  healedName: { width: '38%', fontSize: 17 },
   healedBar: { flex: 1 },
 });
