@@ -99,6 +99,30 @@ describe('the screens', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/run/fight');
   });
 
+  it('shows the map legend on the first visit only, and asks before leaving with the loot', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, seenMapLegend: undefined }, run: fresh() });
+    });
+    const tree = render(<RunMap />);
+    expect(textOf(tree)).toContain('Reading the map');
+    act(() => tree.root.findAllByProps({ title: 'Got it' })[0].props.onPress());
+    expect(useGameStore.getState().profile!.seenMapLegend).toBe(true);
+    expect(textOf(tree)).not.toContain('Reading the map');
+    act(() => tree.unmount());
+    const again = render(<RunMap />);
+    expect(textOf(again)).not.toContain('Reading the map');
+    // The ? button brings it back.
+    act(() => again.root.findAllByProps({ accessibilityLabel: 'Map legend' })[0].props.onPress());
+    expect(textOf(again)).toContain('Reading the map');
+    // Leaving asks first: Stay keeps the run, Leave ends it.
+    act(() => again.root.findAllByProps({ title: 'Leave with the loot' })[0].props.onPress());
+    expect(useGameStore.getState().run!.status).toBe('exploring');
+    act(() => again.root.findAllByProps({ title: 'Stay' })[0].props.onPress());
+    act(() => again.root.findAllByProps({ title: 'Leave with the loot' })[0].props.onPress());
+    act(() => again.root.findAllByProps({ title: 'Leave' })[0].props.onPress());
+    expect(useGameStore.getState().run!.status).not.toBe('exploring');
+  });
+
   it('on the map, opens the inventory and each hero’s sheet', () => {
     act(() => {
       useGameStore.setState({ profile, run: fresh() });
