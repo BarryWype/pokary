@@ -1,4 +1,4 @@
-import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, type Save } from './migrations';
+import { SAVE_VERSION, migrateSave, migrateV1toV2, migrateV2toV3, migrateV3toV4, type Save } from './migrations';
 import type { Profile } from './profile';
 
 /** A version 1 profile, as the app wrote it before lockpicks, the tutorial flag and the auto removal. */
@@ -40,6 +40,15 @@ describe('the save migrations', () => {
     const loot = { status: 'exploring', pending: { kind: 'loot', roomId: 'r1', finds: [] } };
     expect(migrateV2toV3({ offer: null, profile: null, run: loot } as never).run!.pending).toEqual(loot.pending);
     expect(migrateSave({ offer: null, profile: null, run } as never, 2).run!.pending).toMatchObject({ tick: 0, inputs: [] });
+  });
+
+  it('v3 → v4 gives the profile the run-down inn tier', () => {
+    const v3 = { offer: null, profile: { ...profileV1, lockpicks: 0, seenTutorial: true }, run: null };
+    const migrated = migrateV3toV4(v3 as never);
+    expect(migrated.profile!.innTier).toBe(0);
+    expect(migrateSave(v3 as never, 3).profile!.innTier).toBe(0);
+    // A null profile passes through.
+    expect(migrateV3toV4({ offer: null, profile: null, run: null }).profile).toBeNull();
   });
 
   it('migrateSave applies the steps from the save’s version and passes the current one through', () => {

@@ -8,6 +8,7 @@ import type { Door, RunState } from '@/game/dungeon/types';
 import { SAVE_VERSION, migrateSave } from '@/game/migrations';
 import * as guild from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
+import { renovateInn as applyRenovation } from '@/game/village/renovate';
 
 export { SAVE_VERSION };
 
@@ -19,6 +20,8 @@ type GameState = {
   beginOffer: () => void;
   startGame: (picked: string[]) => void;
   updateProfile: (change: (profile: guild.Profile) => guild.Profile) => void;
+  /** Buys the inn's next renovation stage from the tavern panel. */
+  renovateInn: () => void;
   startRun: (locationId: string) => void;
   /** Applies a run rule that needs only the run, or the run and the roster. */
   updateRun: (change: (run: RunState, profile: guild.Profile) => RunState) => void;
@@ -54,6 +57,10 @@ export const useGameStore = create<GameState>()(
         updateProfile: (change) => {
           const profile = get().profile;
           if (profile) set({ profile: change(profile) });
+        },
+        renovateInn: () => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyRenovation(profile) });
         },
         startRun: (locationId) => {
           const profile = get().profile;

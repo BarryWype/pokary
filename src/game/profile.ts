@@ -8,7 +8,7 @@ import type { SquadSlot } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
 import { addXp, healingPotion } from './team/team';
-import type { GearDef, Roster } from './types';
+import type { GearDef, InnTier, Roster } from './types';
 
 // The player's guild between runs: the roster, its gear and consumables, the
 // gold banked, the squad they last set up.
@@ -28,6 +28,8 @@ export type Profile = {
   freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
   /** Whether the first-fight tutorial has been shown. */
   seenTutorial: boolean;
+  /** The guild inn's look on the village frieze: 0 run down, 1 patched, 2 restored. */
+  innTier: InnTier;
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
   seenMapLegend?: boolean;
   /** The seed the next run's map and the free recruit draw from. */
@@ -50,6 +52,7 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back' })),
     freeRecruit: null,
     seenTutorial: false,
+    innTier: 0,
     seed,
   };
 }

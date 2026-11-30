@@ -19,6 +19,9 @@ export type DamageStat = 'power' | 'magic';
 /** An enemy's pace, turned into a Speed by its tier (see enemySpeedRules). */
 export type SpeedClass = 'slow' | 'normal' | 'fast';
 
+/** The guild inn's look on the village frieze: 0 run down, 1 patched, 2 restored (see content/village.ts). */
+export type InnTier = 0 | 1 | 2;
+
 /**
  * A recruit's 3d6 roll (sums 3–18; a missing roll means 10.5 everywhere, the
  * average): each sum pulls the stat's base value and growth up or down (see

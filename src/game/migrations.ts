@@ -2,9 +2,10 @@ import type { Row } from './expeditions/simulate';
 import type { RunState } from './dungeon/types';
 import type { Profile } from './profile';
 import type { Recruit } from './roster/recruit';
+import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -63,12 +64,24 @@ export function migrateV1toV2(save: SaveV1): Save {
   };
 }
 
+/** The saved state as version 3 wrote it: the profile had no `innTier`. */
+type SaveV3 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'innTier'> & { innTier?: InnTier }) | null };
+
+/**
+ * v3 → v4: the guild hall's inn gained renovation stages, so the profile
+ * carries `innTier`. Existing guilds start at the run-down stage 0.
+ */
+export function migrateV3toV4(save: SaveV3): Save {
+  if (!save.profile) return save as Save;
+  return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0 } };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {
   let save = persisted as Save;
-  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2);
+  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3);
   return save;
 }

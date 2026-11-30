@@ -26,6 +26,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
   usePreventRemove: () => {},
+  useFocusEffect: (cb: () => void | (() => void)) => jest.requireActual('react').useEffect(cb, []),
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
 }));
 
@@ -70,6 +71,42 @@ describe('the screens', () => {
       useGameStore.setState({ profile, offer: null });
     });
     expect(textOf(render(<Home />))).toContain('Set out');
+  });
+
+  it('opens the hall’s building panels from the frieze and renovates the inn', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, gold: 100 }, run: null });
+    });
+    const tree = render(<Home />);
+    expect(textOf(tree)).toContain('Set out');
+    expect(textOf(tree)).toContain('Hollowmere');
+    // The frieze measures its width on layout; feed it a 390 pt phone.
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Recruits');
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Renovate: Patch the roof' })[0].props.onPress());
+    const after = useGameStore.getState().profile!;
+    expect(after.innTier).toBe(1);
+    expect(after.gold).toBe(20);
+    // Tapping the open building again closes back to the roster.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Roster');
+    // The shop building opens the store panel, the site a locked one.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
+    expect(textOf(tree)).toContain('Consumables');
+    act(() => screen!.unmount());
+    const tree2 = render(<Home />);
+    act(() => {
+      for (const node of tree2.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree2.root.findAllByProps({ accessibilityLabel: 'Empty site' })[0].props.onPress());
+    expect(textOf(tree2)).toContain('Could become');
   });
 
   it('sends a run in progress back to the map when the app opens', () => {

@@ -6,6 +6,9 @@ export const baseClasses: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cle
 /** A new player's squad, picked from the offer of one hero per base class. */
 export const squadSize = 3;
 
+/** The hall's roster panel shows "n / max" against this (hiring is not capped by it yet). */
+export const rosterMax = 6;
+
 /** The recruit roll (see taverns/roll.ts). */
 export const recruitRules = {
   roll: {
