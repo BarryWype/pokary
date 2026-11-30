@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PixelFx } from '@/components/fx/PixelFx';
 import { Text } from '@/components/Text';
+import { guildFx } from '@/content/fx';
 import { hallNav } from '@/content/village';
 import { nav } from '@/theme';
 
@@ -31,13 +33,27 @@ function Polish({ on, reduceMotion }: { on: boolean; reduceMotion: boolean }) {
     shown.set(reduceMotion ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: hallNav.polishMs }));
   }, [on, reduceMotion, shown]);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
+  // A brass glint runs the gold bar as the slot becomes selected (caught during render, as the slot changes).
+  const [wasOn, setWasOn] = useState(on);
+  const [glint, setGlint] = useState<number | null>(null);
+  if (on !== wasOn) {
+    setWasOn(on);
+    if (on && !reduceMotion) setGlint((glint ?? 0) + 1);
+  }
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
-      <View style={styles.polish} />
-      <View style={styles.tickRow}>
-        <View style={styles.tick} />
-      </View>
-    </Animated.View>
+    <>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
+        <View style={styles.polish} />
+        <View style={styles.tickRow}>
+          <View style={styles.tick} />
+        </View>
+      </Animated.View>
+      {glint !== null ? (
+        <View pointerEvents="none" style={styles.glintRow}>
+          <PixelFx key={glint} name={guildFx.navGlint} mode="once" style={styles.glint} onDone={() => setGlint(null)} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -100,6 +116,8 @@ const styles = StyleSheet.create({
     borderBottomColor: nav.polishBottom,
   },
   tickRow: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  glintRow: { position: 'absolute', top: 0, left: 0, right: 0, height: 0 },
+  glint: { left: '50%', top: 1 },
   tick: { width: '60%', height: 3, backgroundColor: nav.tick, borderBottomWidth: 1, borderBottomColor: nav.tickShadow, boxSizing: 'content-box' },
   icon: { width: hallNav.iconPt, height: hallNav.iconPt },
   iconDim: { opacity: 0.8 },

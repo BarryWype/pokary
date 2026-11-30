@@ -1,11 +1,14 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
+import { useFxQueue } from '@/components/fx/useFxQueue';
+import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
 import { HpBar } from '@/components/HpBar';
@@ -20,6 +23,8 @@ import { SitePanel } from '@/components/village/SitePanel';
 import { TavernPanel } from '@/components/village/TavernPanel';
 import { VillageFrieze } from '@/components/village/VillageFrieze';
 import { dishesText } from '@/content/dishes';
+import { guildFx } from '@/content/fx';
+import { bakedFx } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
 import { hallOverview, villageNames, type VillageBuilding } from '@/content/village';
@@ -85,6 +90,14 @@ function Hall() {
   // No nav header on this route: keep the top bar clear of the status bar.
   const insets = useSafeAreaInsets();
   const profile = useGameStore((s) => s.profile)!;
+  // Spending gold (hiring, buying, renovating) flashes brass on the gold counter.
+  const fx = useFxQueue();
+  const playFx = fx.play;
+  const spentFrom = useRef(profile.gold);
+  useEffect(() => {
+    if (profile.gold < spentFrom.current) playFx('gold', guildFx.spend);
+    spentFrom.current = profile.gold;
+  }, [profile.gold, playFx]);
   const params = useLocalSearchParams<{ panel?: string }>();
   const [open, setOpen] = useState<VillageBuilding | null>(null);
   const [nav, setNav] = useState<NavPanel | null>(null);
@@ -128,7 +141,12 @@ function Hall() {
           <Text style={styles.villageName}>{villageNames.village}</Text>
           <Text style={styles.guildLine}>{`${villageNames.guild} · ${profile.runsPlayed} runs`}</Text>
         </View>
-        <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
+        <View>
+          <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
+          <View pointerEvents="none" style={styles.goldFx}>
+            {fx.fxAt('gold', { style: styles.fxFoot })}
+          </View>
+        </View>
       </View>
       <VillageFrieze
         tier={profile.innTier}
@@ -208,6 +226,7 @@ function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: strin
 
 /** The roster panel: the guild's heroes, with their squad mark and injuries. */
 function RosterPanel({ profile, onHero }: { profile: Guild; onHero: (id: string) => void }) {
+  const focused = useScreenFocused();
   return (
     <>
       <View style={styles.header}>
@@ -218,6 +237,12 @@ function RosterPanel({ profile, onHero }: { profile: Guild; onHero: (id: string)
         <HeroCard key={hero.id} hero={hero} roster={profile.roster} onPress={() => onHero(hero.id)}>
           {profile.squad.some((s) => s.heroId === hero.id) ? <Text style={styles.squadMark}>In the squad</Text> : null}
           {isInjured(profile, hero.id) ? <IconLabel emoji="🩹" label="Injured: sits out the next run" labelStyle={styles.bad} /> : null}
+          {/* An injured hero sleeps it off: Zs float up over the card. */}
+          {isInjured(profile, hero.id) && focused ? (
+            <View pointerEvents="none" style={styles.sleep}>
+              <PixelFx name={guildFx.injured} mode="loop" style={{ left: bakedFx[guildFx.injured].pivot[0], top: bakedFx[guildFx.injured].pivot[1] }} />
+            </View>
+          ) : null}
         </HeroCard>
       ))}
     </>
@@ -236,6 +261,10 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  fxFoot: { left: 0, top: 0 },
+  goldFx: { position: 'absolute', left: '50%', top: '100%' },
+  /** The Zs' top-left, by the card's top-right corner. */
+  sleep: { position: 'absolute', right: 96, top: 4 },
   screen: { flex: 1, backgroundColor: ui.background },
   page: { padding: 16, gap: 10 },
   pickFrame: { marginBottom: 10 },

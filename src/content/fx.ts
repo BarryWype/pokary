@@ -119,6 +119,12 @@ export const fxEffects: FxEntry[] = [
   { name: 'torch-low', id: 'fire/torch', palette: 'ash', ramps: { wood: 'ash', iron: 'ash' }, seed: 1, ptPerPx: 1, options: { light: 0 }, crop: [14, 0, 44, 78], downsample: 2 },
   { name: 'key-glint', id: 'pickups/key-glint', palette: 'brass', seed: 1, ptPerPx: 1 },
   { name: 'boss-flame', id: 'fire/spirit-flame', palette: 'ember', seed: 1, ptPerPx: 1, fps: 8 },
+
+  // The rest of the guild: equipping, the roster, the bottom nav.
+  { name: 'potion', id: 'pickups/potion', palette: 'ember', seed: 1, ptPerPx: 1, downsample: 2 },
+  // pixelfx's sleep is acted (it shuts the stock dummy's eyes): only its Zs, above the head, are kept.
+  { name: 'sleep', id: 'status/sleep', palette: 'frost', seed: 3, ptPerPx: 1, crop: [0, 0, 60, 34] },
+  { name: 'nav-glint', id: 'local/ui/brass-glint', palette: 'brass', seed: 1, ptPerPx: 1, fps: 24 },
 ];
 
 /** One baked effect, as the bake writes it into fx.generated.ts. Sizes and the pivot are in points. */
@@ -199,3 +205,14 @@ export const mapFx = { torch: 'torch', torchLow: 'torch-low', enter: 'enemy-down
   'torch' | 'torchLow' | 'enter' | 'doorOpens' | 'boss',
   FxName
 >;
+
+/** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */
+export const guildFx = {
+  spend: 'collect-burst',
+  hire: 'enemy-down',
+  plateDone: 'water-hit',
+  equip: 'collect-burst',
+  potion: 'potion',
+  injured: 'sleep',
+  navGlint: 'nav-glint',
+} satisfies Record<'spend' | 'hire' | 'plateDone' | 'equip' | 'potion' | 'injured' | 'navGlint', FxName>;

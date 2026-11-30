@@ -1,13 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
+import { guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { rosterCapByInnTier } from '@/content/roster';
 import { traitById } from '@/content/traits';
@@ -32,6 +35,7 @@ export function TavernPanel({ onClose }: Props) {
   const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const renovateInn = useGameStore((s) => s.renovateInn);
+  const fx = useFxQueue();
   if (!profile) return null;
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
   const full = rosterFull(profile);
@@ -118,7 +122,12 @@ export function TavernPanel({ onClose }: Props) {
               label={hired ? `${hero.name} hired` : `Hire ${hero.name} for ${cost} gold`}
               disabled={hired || full || profile.gold < cost}
               dimmed={hired}
-              onHire={() => updateProfile((p) => hireRecruit(p, i))}
+              fx={fx.fxAt(`r${i}`, { style: styles.fxFoot })}
+              onHire={() => {
+                updateProfile((p) => hireRecruit(p, i));
+                // A puff of dust on the card as the recruit joins.
+                fx.play(`r${i}`, guildFx.hire);
+              }}
             />
           );
         })
@@ -140,6 +149,7 @@ function RecruitRow({
   label,
   disabled,
   dimmed,
+  fx,
   onHire,
 }: {
   recruit: Recruit;
@@ -147,26 +157,35 @@ function RecruitRow({
   label: string;
   disabled: boolean;
   dimmed?: boolean;
+  /** An effect playing over the portrait, not dimmed with the card. */
+  fx?: ReactNode;
   onHire: () => void;
 }) {
   const { hero } = recruit;
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
   return (
-    <View style={[styles.recruit, dimmed && styles.dimmed]}>
-      <View style={styles.portrait}>
-        <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={36} />
-      </View>
-      <View style={styles.lines}>
-        <Text style={styles.name}>{`${hero.name} · ${heroClass.name}, level ${hero.level}`}</Text>
-        <View style={styles.chipRow}>
-          <View style={styles.traitChip}>
-            <Text style={styles.traitChipText}>{trait.name}</Text>
-          </View>
+    <View>
+      <View style={[styles.recruit, dimmed && styles.dimmed]}>
+        <View style={styles.portrait}>
+          <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={36} />
         </View>
-        <Text style={styles.muted}>{trait.description}</Text>
+        <View style={styles.lines}>
+          <Text style={styles.name}>{`${hero.name} · ${heroClass.name}, level ${hero.level}`}</Text>
+          <View style={styles.chipRow}>
+            <View style={styles.traitChip}>
+              <Text style={styles.traitChipText}>{trait.name}</Text>
+            </View>
+          </View>
+          <Text style={styles.muted}>{trait.description}</Text>
+        </View>
+        <Button small title={button} disabled={disabled} onPress={onHire} accessibilityLabel={label} />
       </View>
-      <Button small title={button} disabled={disabled} onPress={onHire} accessibilityLabel={label} />
+      {fx ? (
+        <View pointerEvents="none" style={styles.portraitFx}>
+          {fx}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -182,6 +201,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, color: bronze.highlight },
   recruit: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.rim, padding: 8 },
   dimmed: { opacity: 0.45 },
+  portraitFx: { position: 'absolute', left: 8 + 25, top: 8 + 50 },
+  fxFoot: { left: 0, top: 0 },
   portrait: { width: 50, height: 50, backgroundColor: ui.surfaceSelected, alignItems: 'center', justifyContent: 'center' },
   lines: { flex: 1, gap: 3 },
   name: { fontSize: 15 },

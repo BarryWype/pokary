@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Animated, {
   Easing,
@@ -18,12 +18,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
 import { FamilyBonuses } from '@/components/FamilyBonuses';
+import { PixelFx } from '@/components/fx/PixelFx';
+import { useFxQueue } from '@/components/fx/useFxQueue';
+import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { IconLabel } from '@/components/IconLabel';
 import { InventoryGrid } from '@/components/InventoryGrid';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { familyById } from '@/content/families';
+import { guildFx } from '@/content/fx';
 import { gearRules, rarityNames } from '@/content/gear';
 import { heroClasses, xpToNextLevel } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
@@ -179,12 +183,16 @@ type DollSlotProps = {
   preview: Look | null;
   /** Bumped on each equip into this slot, to flash it. */
   flash: number;
+  /** A healing potion sits in it: a live flask in place of the icon. */
+  potion: boolean;
+  /** The effect playing over the slot (a burst as something is equipped into it). */
+  fx: ReactNode;
   reduceMotion: boolean;
   onPress: () => void;
 };
 
 /** One slot of the paper doll: its socket, framed in bronze when filled, with its label under it. */
-function DollSlot({ heroId, slot, look, count, active, dimmed, preview, flash, reduceMotion, onPress }: DollSlotProps) {
+function DollSlot({ heroId, slot, look, count, active, dimmed, preview, flash, potion, fx, reduceMotion, onPress }: DollSlotProps) {
   const bob = useSharedValue(0);
   const glow = useSharedValue(0);
 
@@ -209,7 +217,9 @@ function DollSlot({ heroId, slot, look, count, active, dimmed, preview, flash, r
   const shown = preview ?? look;
   const socket = (
     <Animated.View style={[styles.slot, !look && styles.slotEmpty, active && styles.slotActive, flashStyle]}>
-      {shown ? (
+      {potion && !preview ? (
+        <PixelFx name={guildFx.potion} mode="loop" style={styles.slotFxFoot} />
+      ) : shown ? (
         <Animated.View style={[preview ? styles.previewIcon : null, preview ? bobStyle : null]}>
           <GameIcon emoji={shown.emoji} icon={shown.icon} size={38} />
         </Animated.View>
@@ -228,6 +238,11 @@ function DollSlot({ heroId, slot, look, count, active, dimmed, preview, flash, r
         ) : (
           socket
         )}
+        {fx ? (
+          <View pointerEvents="none" style={styles.slotFx}>
+            {fx}
+          </View>
+        ) : null}
       </Pressable>
       <Text style={[styles.slotLabel, active && styles.slotLabelActive]} numberOfLines={1}>
         {slotNames[slot]}
@@ -252,6 +267,8 @@ export default function HeroSheet() {
   const [headerHeight, setHeaderHeight] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const progress = useSharedValue(0);
+  const fx = useFxQueue();
+  const focused = useScreenFocused();
 
   useEffect(() => {
     progress.value = reduceMotion ? (active ? 1 : 0) : withTiming(active ? 1 : 0, { duration: DURATION, easing: EASE });
@@ -309,6 +326,7 @@ export default function HeroSheet() {
     updateProfile((p) => equipFromBag(p, hero.id, active, entry));
     setSelected(null);
     setFlash((f) => ({ slot: active, n: (f?.n ?? 0) + 1 }));
+    fx.play(`s${active}`, guildFx.equip);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   };
 
@@ -331,6 +349,8 @@ export default function HeroSheet() {
         dimmed={active !== null && active !== slot}
         preview={preview}
         flash={flash?.slot === slot ? flash.n : 0}
+        potion={focused && isConsumableSlot(slot) && !!uid && 'heal' in itemById[uid] && !!itemById[uid].heal}
+        fx={fx.fxAt(`s${slot}`, { style: styles.slotBurst })}
         reduceMotion={reduceMotion}
         onPress={() => openSlot(slot)}
       />
@@ -562,6 +582,10 @@ const styles = StyleSheet.create({
   previewIcon: { opacity: 0.55 },
   slotCount: { position: 'absolute', right: 4, bottom: 1, fontSize: 13, color: ui.text, textShadowColor: ui.outline, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 },
   flashLight: { ...StyleSheet.absoluteFill, backgroundColor: bronze.highlight },
+  slotFx: { position: 'absolute', left: 0, top: 0, width: SLOT, height: SLOT },
+  slotBurst: { left: SLOT / 2, top: SLOT * 0.8 },
+  // The flask's foot, so it stands centred in the socket.
+  slotFxFoot: { left: SLOT / 2, top: SLOT / 2 + 13 },
   slotLabel: { fontSize: 12, color: ui.textMuted, textAlign: 'center' },
   slotLabelActive: { color: bronze.highlight },
   portrait: { width: '100%', alignItems: 'center', justifyContent: 'center' },

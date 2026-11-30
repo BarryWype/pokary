@@ -122,8 +122,10 @@ const report = [];
 for (const e of fxEffects) {
   if (names.has(e.name)) throw new Error(`${e.name}: listed twice`);
   names.add(e.name);
-  const fx = await loadEffect(e.id);
-  if (fx.meta.actor) throw new Error(`${e.id}: acted effects draw the stock dummy and are not baked`);
+  // `local/...` effects are the game's own, written in pixelfx's format under scripts/fx/effects.
+  const fx = e.id.startsWith('local/') ? await loadEffect(e.id.slice('local/'.length), path.join(root, 'scripts/fx/effects')) : await loadEffect(e.id);
+  // Acted effects draw on the stock dummy's body: one is baked only with a crop that leaves the body out.
+  if (fx.meta.actor && !e.crop) throw new Error(`${e.id}: acted effects draw the stock dummy; crop the body out to bake one`);
   // The brightness cap is the brightest colour of every palette the effect is drawn in.
   const palette = [e.palette, ...Object.values(e.ramps ?? {})].flatMap((name) => fxPalettes[name]);
   const fps = e.fps ?? FPS;

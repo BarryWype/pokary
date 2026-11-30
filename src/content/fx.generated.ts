@@ -344,6 +344,45 @@ export const bakedFx = {
       { source: require('../../assets/fx/boss-flame/boss-flame-0.png'), size: [468,392] },
     ],
   },
+  "potion": {
+    frame: [22,33],
+    pivot: [11,30],
+    frames: 29,
+    fps: 12,
+    columns: 7,
+    perSheet: 140,
+    loop: true,
+    still: 14,
+    sheets: [
+      { source: require('../../assets/fx/potion/potion-0.png'), size: [154,165] },
+    ],
+  },
+  "sleep": {
+    frame: [43,31],
+    pivot: [12,71],
+    frames: 29,
+    fps: 12,
+    columns: 5,
+    perSheet: 110,
+    loop: true,
+    still: 14,
+    sheets: [
+      { source: require('../../assets/fx/sleep/sleep-0.png'), size: [215,186] },
+    ],
+  },
+  "nav-glint": {
+    frame: [63,18],
+    pivot: [32,9],
+    frames: 11,
+    fps: 24,
+    columns: 2,
+    perSheet: 74,
+    loop: false,
+    still: 5,
+    sheets: [
+      { source: require('../../assets/fx/nav-glint/nav-glint-0.png'), size: [126,108] },
+    ],
+  },
 } satisfies Record<string, BakedFx>;
 
 export type FxName = keyof typeof bakedFx;

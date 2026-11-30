@@ -8,6 +8,7 @@ import { roomMarks } from '@/content/ui';
 import { GameIcon } from '@/components/GameIcon';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
+import { TavernPanel } from '@/components/village/TavernPanel';
 import { GlobalNav } from '@/components/village/GlobalNav';
 import { doorId, neighbours } from '@/game/dungeon/generate';
 import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
@@ -304,6 +305,54 @@ describe('the screens', () => {
       useGameStore.setState({ profile: { ...profile, squad: [] } });
     });
     expect(textOf(tree)).toContain('Pick heroes to see the families they carry.');
+  });
+
+  it('flashes brass on the hall’s gold counter when gold is spent, and lets injured heroes sleep on the roster', () => {
+    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 } };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, entered: true });
+    });
+    const tree = render(<Home />);
+    act(() => tree.root.findAll((n) => n.props.accessibilityLabel === 'Roster' && typeof n.props.onPress === 'function')[0].props.onPress());
+    const playing = () => tree.root.findAllByType(PixelFx).map((n) => n.props.name);
+    expect(playing().filter((name) => name === 'sleep')).toHaveLength(1);
+    expect(playing()).not.toContain('collect-burst');
+    act(() => {
+      useGameStore.setState({ profile: { ...hurt, gold: hurt.gold - 10 } });
+    });
+    expect(playing()).toContain('collect-burst');
+  });
+
+  it('puffs dust on a recruit’s card as they are hired', () => {
+    const recruit = startingOffer('tavern-fx')[0];
+    const withOffer = { ...profile, gold: 500, tavern: { offer: [recruit], hired: [false] } };
+    act(() => {
+      useGameStore.setState({ profile: withOffer, run: null, entered: true });
+    });
+    const tree = render(<TavernPanel onClose={() => {}} />);
+    act(() => tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith(`Hire ${recruit.hero.name}`))[0].props.onPress());
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toContain('enemy-down');
+  });
+
+  it('shows a healing potion live in its slot on the hero sheet', () => {
+    const hero = profile.roster.heroes[0];
+    const potioned = { ...profile, roster: { ...profile.roster, heroes: profile.roster.heroes.map((h) => (h.id === hero.id ? { ...h, equipment: { ...h.equipment, consumable: 'healingPotion' } } : h)) } };
+    act(() => {
+      useGameStore.setState({ profile: potioned, run: null });
+    });
+    mockRouteParams = { id: hero.id };
+    const tree = render(<HeroSheet />);
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toContain('potion');
+  });
+
+  it('glints brass on a bottom-nav tab as it becomes selected', () => {
+    const nav = (active: 'roster' | 'inventory') => <BottomNav active={active} canSetOut settingsReady onPress={() => {}} />;
+    const tree = render(nav('roster'));
+    expect(tree.root.findAllByType(PixelFx)).toHaveLength(0);
+    act(() => tree.update(nav('inventory')));
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toEqual(['nav-glint']);
+    act(() => jest.advanceTimersByTime(1000));
+    expect(tree.root.findAllByType(PixelFx)).toHaveLength(0);
   });
 
   it('burns two braziers by the menu title', () => {
@@ -843,6 +892,17 @@ describe('the screens', () => {
     expect(after.injured).toEqual({});
     expect(after.squad).toHaveLength(3);
     expect(textOf(tree)).toContain('patches up your heroes');
+  });
+
+  it('splashes rinse water over a plate as it comes clean', () => {
+    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
+    });
+    const tree = render(<Dishes />);
+    const splashed = () => tree.root.findAllByType(PixelFx).some((n) => n.props.name === 'water-hit');
+    for (let i = 0; i < 100 && !splashed(); i++) act(() => plateNode(tree).props.onAccessibilityAction({ nativeEvent: { actionName: 'Scrub' } }));
+    expect(splashed()).toBe(true);
   });
 
   it('leaving the kitchen midway heals nobody and keeps the injuries', () => {

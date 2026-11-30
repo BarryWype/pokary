@@ -8,11 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { dishesRules, dishesText, grimeColors, plateKinds } from '@/content/dishes';
+import { guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { villageNames } from '@/content/village';
 import { canWashUp, cleanliness, dealPlates, healInjured, isClean, onPlate, wipe, type GridPos, type Plate } from '@/game/taverns/dishes';
@@ -69,6 +71,7 @@ export default function Dishes() {
   const [healed, setHealed] = useState<string[]>([]);
   const [handingOff, setHandingOff] = useState(false);
   const [cloth, setCloth] = useState<{ x: number; y: number } | null>(null);
+  const fx = useFxQueue();
   // The plate's pixel size, snapped so a grid cell is a whole number of points.
   const cell = Math.max(2, Math.floor((width * 0.6) / dishesRules.grid));
   const platePx = cell * dishesRules.grid;
@@ -98,6 +101,8 @@ export default function Dishes() {
     store.handingOff = true;
     setHandingOff(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    // A splash of rinse water over the clean plate.
+    fx.play('plate', guildFx.plateDone);
     setTimeout(() => {
       store.handingOff = false;
       setHandingOff(false);
@@ -239,6 +244,10 @@ export default function Dishes() {
                 )}
                 {cloth ? <View style={[styles.cloth, { left: cloth.x - 9, top: cloth.y - 9 }]} pointerEvents="none" /> : null}
               </View>
+              {/* Over the plate, which clips its own contents. */}
+              <View pointerEvents="none" style={[styles.plateFx, { left: 14 + 34 + 12, width: platePx, height: platePx }]}>
+                {fx.fxAt('plate', { style: { left: platePx / 2, top: platePx * 0.7 } })}
+              </View>
               <View style={styles.rack}>
                 {plates.slice(0, index).map((p, i) => (
                   <View key={i} style={[styles.disc, { marginTop: i === 0 ? 0 : -18 }]}>{plateDisc(p.kind, 26)}</View>
@@ -277,6 +286,7 @@ const styles = StyleSheet.create({
   stack: { alignItems: 'center', width: 34 },
   rack: { alignItems: 'center', width: 34 },
   disc: { alignItems: 'center' },
+  plateFx: { position: 'absolute', top: 14 },
   plate: { backgroundColor: '#140D0D', borderWidth: 2, borderColor: ui.outline, overflow: 'hidden' },
   cloth: { position: 'absolute', width: 18, height: 18, backgroundColor: 'rgba(189,178,165,0.35)', borderWidth: 1, borderColor: 'rgba(189,178,165,0.5)' },
   plateOf: { fontSize: 18, textAlign: 'center' },
