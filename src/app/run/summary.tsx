@@ -5,6 +5,7 @@ import { Button } from '@/components/Button';
 import { IconLabel } from '@/components/IconLabel';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
+import { dishesText } from '@/content/dishes';
 import { runRules } from '@/content/locations';
 import { gearName, itemById } from '@/content/lookup';
 import { useRunRoute } from '@/hooks/useRunRoute';
@@ -38,7 +39,12 @@ export default function RunSummary() {
         {Object.entries(run.loot.consumables).map(([id, count]) => (
           <IconLabel key={id} emoji={itemById[id].emoji} icon={itemById[id].icon} label={`${count} ${itemById[id].name}`} labelStyle={!kept && styles.lost} />
         ))}
-        {!kept ? <Text style={styles.lost}>{`The squad sits out the next ${runRules.injuredRuns} run to heal. Levels and gear stay.`}</Text> : null}
+        {!kept ? (
+          <>
+            <Text style={styles.lost}>{`The squad sits out the next ${runRules.injuredRuns} run to heal. Levels and gear stay.`}</Text>
+            <Text style={styles.muted}>{dishesText.summaryHint}</Text>
+          </>
+        ) : null}
       </Panel>
       <Button
         title={kept ? 'Bank the loot' : 'Back to the guild'}
@@ -53,4 +59,5 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 12 },
   title: { fontSize: 22, color: ui.text, flexShrink: 1 },
   lost: { color: ui.danger, textDecorationLine: 'line-through' },
+  muted: { color: ui.textMuted, fontSize: 15 },
 });

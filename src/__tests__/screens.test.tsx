@@ -9,6 +9,7 @@ import { migrateSave } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 
+import Dishes from '@/app/dishes';
 import Home from '@/app/index';
 import HeroSheet from '@/app/hero';
 import Inventory from '@/app/inventory';
@@ -589,5 +590,67 @@ describe('the screens', () => {
       useGameStore.setState({ run: { ...run, status: 'left', loot: { ...run.loot, gold: 12 } } });
     });
     expect(textOf(render(<RunSummary />))).toContain('12 gold');
+  });
+
+  it('offers washing up at the tavern only while a hero is injured', () => {
+    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, entered: true });
+    });
+    let tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Help in the kitchen');
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Wash up' })[0].props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith('/dishes');
+    act(() => tree.unmount());
+    // Nobody injured: no offer.
+    act(() => {
+      useGameStore.setState({ profile, run: null, entered: true });
+    });
+    tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).not.toContain('Help in the kitchen');
+  });
+
+  /** The plate's node, by its accessibility label ("Plate 2 of 5, 63% clean"). */
+  const plateNode = (tree: ReactTestRenderer) =>
+    tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && /^Plate \d+ of \d+, \d+% clean$/.test(n.props.accessibilityLabel))[0];
+
+  it('washing up all five plates heals the injured heroes and refills the squad', () => {
+    const hurt = { ...profile, injured: Object.fromEntries(profile.roster.heroes.map((h) => [h.id, 1])), squad: [] };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
+    });
+    const tree = render(<Dishes />);
+    for (let i = 0; i < 500 && plateNode(tree); i++) {
+      act(() => plateNode(tree).props.onAccessibilityAction({ nativeEvent: { actionName: 'Scrub' } }));
+      act(() => jest.advanceTimersByTime(500));
+    }
+    const after = useGameStore.getState().profile!;
+    expect(after.injured).toEqual({});
+    expect(after.squad).toHaveLength(3);
+    expect(textOf(tree)).toContain('patches up your heroes');
+  });
+
+  it('leaving the kitchen midway heals nobody and keeps the injuries', () => {
+    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
+    });
+    const tree = render(<Dishes />);
+    act(() => plateNode(tree).props.onAccessibilityAction({ nativeEvent: { actionName: 'Scrub' } }));
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Leave the kitchen' })[0].props.onPress());
+    expect(mockRouter.back).toHaveBeenCalled();
+    expect(useGameStore.getState().profile!.injured).toEqual(hurt.injured);
   });
 });

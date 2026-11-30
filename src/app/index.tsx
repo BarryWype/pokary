@@ -19,6 +19,7 @@ import { ShopPanel } from '@/components/village/ShopPanel';
 import { SitePanel } from '@/components/village/SitePanel';
 import { TavernPanel } from '@/components/village/TavernPanel';
 import { VillageFrieze } from '@/components/village/VillageFrieze';
+import { dishesText } from '@/content/dishes';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
 import { hallOverview, villageNames, type VillageBuilding } from '@/content/village';
@@ -49,7 +50,7 @@ function NewGame() {
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < squadSize ? [...p, id] : p));
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
       <Text style={styles.lead}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
       {offer.map(({ hero }) => (
         <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
@@ -200,7 +201,7 @@ function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: strin
           </Pressable>
         );
       })}
-      <Text style={styles.hint}>{hallOverview.hint}</Text>
+      <Text style={styles.hint}>{profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => isInjured(profile, h.id)) ? dishesText.overviewHint : hallOverview.hint}</Text>
     </>
   );
 }
