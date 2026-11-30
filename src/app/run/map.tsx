@@ -1,13 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, ImageBackground, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { Image, ImageBackground, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
-import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
@@ -26,6 +25,9 @@ import { bronze, ui } from '@/theme';
 const LOW_TORCHES = 2;
 /** A room's tile fills this share of its map cell; the rest is corridor. */
 const TILE_SHARE = 0.74;
+/** The legend's width: this share of the screen, at most LEGEND_MAX dp. */
+const LEGEND_SHARE = 0.88;
+const LEGEND_MAX = 360;
 
 /** What a frontier room shows: only whether the way in is open or locked, and how to open it. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
@@ -35,7 +37,7 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
   const ways = door ? rules.openings(run, profile.roster, door, profile.lockpicks) : null;
   return (
     <BronzeFrame size="small" frameKey="map|sheet">
-      <Panel>
+      <View style={styles.card}>
         <Text style={styles.sheetTitle}>An unexplored room</Text>
         <View style={styles.row}>
           {rules.canEnter(run, id) ? (
@@ -58,7 +60,7 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
           ) : null}
           <Button small title="Close" onPress={onClose} />
         </View>
-      </Panel>
+      </View>
     </BronzeFrame>
   );
 }
@@ -116,8 +118,9 @@ function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: Par
   );
 }
 
-/** The map's legend: what the rooms, the torches and the Darkness mean. */
+/** The map's legend: what the rooms, the torches and the Darkness mean. A modal over the whole screen; tap outside or "Got it" to close. */
 function Legend({ onClose }: { onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
   const line = (icon: ImageSourcePropType | null, mark: string | null, text: string) => (
     <View style={styles.legendLine}>
       <View style={styles.legendMark}>
@@ -127,19 +130,24 @@ function Legend({ onClose }: { onClose: () => void }) {
     </View>
   );
   return (
-    <View style={styles.overlay}>
-      <BronzeFrame size="large" frameKey="map|legend">
-        <Panel style={styles.legend}>
-          <Text style={styles.sheetTitle}>Reading the map</Text>
-          {line(null, '?', 'An unexplored room: only its way in is known. Tap it to go in, or to see how to open its door.')}
-          {line(roomMarks.fight.icon, null, 'A cleared room shows what it was. Walk back through it freely.')}
-          {line(roomMarks.keyRoom.icon, null, 'A key holder guards a key; the boss door needs them all.')}
-          {line(mapArt.padlock, null, 'A locked door: Cunning or a lockpick opens a side door.')}
-          {line(mapArt.torch, null, `Each new room burns a torch. With none left, the Darkness threat rises by ${runRules.darknessPerRoom} for every new room.`)}
-          <Button title="Got it" onPress={onClose} />
-        </Panel>
-      </BronzeFrame>
-    </View>
+    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay} testID="map-legend">
+        <Pressable accessibilityLabel="Close the legend" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <BronzeFrame size="large" frameKey="map|legend" style={{ width: Math.min(width * LEGEND_SHARE, LEGEND_MAX) }}>
+          <View style={[styles.legend, { maxHeight: height * 0.8 }]}>
+            <Text style={styles.sheetTitle}>Reading the map</Text>
+            <ScrollView style={styles.legendList} contentContainerStyle={styles.legendEntries}>
+              {line(null, '?', 'An unexplored room: only its way in is known. Tap it to go in, or to see how to open its door.')}
+              {line(roomMarks.fight.icon, null, 'A cleared room shows what it was. Walk back through it freely.')}
+              {line(roomMarks.keyRoom.icon, null, 'A key holder guards a key; the boss door needs them all.')}
+              {line(mapArt.padlock, null, 'A locked door: Cunning or a lockpick opens a side door.')}
+              {line(mapArt.torch, null, `Each new room burns a torch. With none left, the Darkness threat rises by ${runRules.darknessPerRoom} for every new room.`)}
+            </ScrollView>
+            <Button title="Got it" onPress={onClose} />
+          </View>
+        </BronzeFrame>
+      </View>
+    </Modal>
   );
 }
 
@@ -322,13 +330,13 @@ export default function RunMap() {
 
         {leaving ? (
           <BronzeFrame size="small" frameKey="map|leave-confirm">
-            <Panel>
+            <View style={styles.card}>
               <Text style={styles.confirmText}>Leave the dungeon now and bank what you carry?</Text>
               <View style={styles.row}>
                 <Button title="Leave" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
                 <Button title="Stay" onPress={() => setLeaving(false)} />
               </View>
-            </Panel>
+            </View>
           </BronzeFrame>
         ) : (
           <BronzeFrame size="small" frameKey="map|leave">
@@ -389,6 +397,8 @@ const styles = StyleSheet.create({
   corridorAcross: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: bronze.shadow },
   corridorDown: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: bronze.shadow },
   padlock: { position: 'absolute' },
+  /** A framed card's face: the bronze frame hugs it, so it carries no margin of its own. */
+  card: { gap: 8, padding: 12, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
   sheetTitle: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   party: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
@@ -403,11 +413,13 @@ const styles = StyleSheet.create({
   warningIcon: { width: 22, height: 22 },
   warningText: { flex: 1, fontSize: 14, color: ui.danger },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  legend: { gap: 10, maxWidth: 360 },
-  legendLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  legend: { gap: 12, padding: 14, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
+  legendList: { flexGrow: 0 },
+  legendEntries: { gap: 12 },
+  legendLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   legendMark: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 1, borderColor: bronze.shadow },
   legendIcon: { width: 24, height: 24 },
   legendQ: { fontSize: 20, color: bronze.highlight },
-  legendText: { flex: 1, fontSize: 14 },
+  legendText: { flex: 1, fontSize: 16 },
   muted: { color: ui.textMuted },
 });
