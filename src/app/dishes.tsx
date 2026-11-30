@@ -203,11 +203,11 @@ export default function Dishes() {
             const stats = heroStats(profile.roster, h);
             return (
               <View key={h.id} style={styles.healedRow}>
-                <GameIcon emoji={heroClasses[h.classId].emoji} icon={heroClasses[h.classId].icon} size={28} />
-                <Text style={styles.healedName}>{h.name}</Text>
-                <View style={styles.healedBar}>
-                  <HpBar hp={stats.hp} maxHp={stats.hp} height={14} />
+                <View style={styles.healedHead}>
+                  <GameIcon emoji={heroClasses[h.classId].emoji} icon={heroClasses[h.classId].icon} size={28} />
+                  <Text style={styles.healedName}>{h.name}</Text>
                 </View>
+                <HpBar hp={stats.hp} maxHp={stats.hp} height={14} />
               </View>
             );
           })}
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   barTick: { position: 'absolute', top: -2, bottom: -2, left: `${dishesRules.cleanTarget * 100}%`, width: 2, backgroundColor: bronze.highlight },
   result: { gap: 10, padding: 14, marginTop: 8 },
   resultTitle: { fontSize: 20 },
-  healedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  healedName: { width: '38%', fontSize: 17 },
-  healedBar: { flex: 1 },
+  healedRow: { gap: 6 },
+  healedHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  healedName: { flexShrink: 1, fontSize: 17 },
 });
