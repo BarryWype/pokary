@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
-import { SettingsButton } from '@/components/SettingsButton';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
@@ -13,6 +12,7 @@ import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { mapArt, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
+import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
 import { roomMark } from '@/game/dungeon/marks';
 import * as rules from '@/game/dungeon/run';
 import type { RunHero, RunState } from '@/game/dungeon/types';
@@ -163,39 +163,45 @@ export default function RunMap() {
   const [selected, setSelected] = useState<string | null>(null);
   const [legend, setLegend] = useState(() => !!profile && !profile.seenMapLegend);
   const [leaving, setLeaving] = useState(false);
-  // The map viewport is pannable; it re-centres on the room the party stands in.
-  // `startX/startY` hold where the current drag began (gesture deltas are cumulative).
-  const [pan, setPan] = useState({ x: 0, y: 0, startX: 0, startY: 0 });
+  // The map scrolls natively both ways (a vertical scroller around a horizontal one), so a drag
+  // pans and a tap still opens a room. It recentres on the party's room when the party moves.
+  const vScroll = useRef<ScrollViewInstance>(null);
+  const hScroll = useRef<ScrollViewInstance>(null);
+  const [scrolled, setScrolled] = useState({ x: 0, y: 0 });
   const viewportW = width - 32;
   const cell = Math.floor(viewportW / 3);
-  const mapW = run ? cell * run.map.width : 0;
-  const mapH = run ? cell * run.map.height : 0;
-  // No taller than the map itself: a short map leaves no dead space under it.
-  const viewportH = Math.min(Math.floor(height * 0.5), mapH);
-  const clampPan = (x: number, y: number) => ({
-    x: Math.min(Math.max(0, mapW - viewportW), Math.max(0, x)),
-    y: Math.min(Math.max(0, mapH - viewportH), Math.max(0, y)),
-  });
-  // Re-centre the viewport when the party moves to another room or the zoom changes (render-time adjustment).
-  const focusKey = run ? `${run.at}@${cell},${viewportH},${width}` : null;
-  const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  if (run && focusKey && focusedKey !== focusKey) {
-    const here = run.map.rooms[run.at];
-    const c = clampPan(here.x * cell + cell / 2 - viewportW / 2, here.y * cell + cell / 2 - viewportH / 2);
-    setFocusedKey(focusKey);
-    setPan({ ...c, startX: c.x, startY: c.y });
-  }
-  const panResponder = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 || Math.abs(g.dy) > 10,
-    onPanResponderGrant: () => setPan((p) => ({ ...p, startX: p.x, startY: p.y })),
-    onPanResponderMove: (_, g) =>
-      setPan((p) => {
-        const c = clampPan(p.startX - g.dx, p.startY - g.dy);
-        return { x: c.x, y: c.y, startX: p.startX, startY: p.startY };
-      }),
-  });
+  const known = run ? rules.knowledge(run) : {};
+  const bounds = run ? knownBounds(run.map.rooms, known) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  // The scrollable area: the rooms the party knows of, half a cell of stone around them.
+  const margin = Math.round(cell / 2);
+  const contentW = (bounds.maxX - bounds.minX + 1) * cell + 2 * margin;
+  const contentH = (bounds.maxY - bounds.minY + 1) * cell + 2 * margin;
+  // No taller than what is known: a short map leaves no dead space under it.
+  const viewportH = Math.min(Math.floor(height * 0.5), contentH);
+  const innerW = Math.max(contentW, viewportW);
+  const innerH = Math.max(contentH, viewportH);
+  // Map cells to pixels; a known area narrower or shorter than the panel sits in its middle.
+  const originX = margin - bounds.minX * cell + (innerW - contentW) / 2;
+  const originY = margin - bounds.minY * cell + (innerH - contentH) / 2;
+  const recentre = useCallback(
+    (animated: boolean) => {
+      if (!run) return;
+      const here = run.map.rooms[run.at];
+      const to = scrollTarget({ x: originX + here.x * cell + cell / 2, y: originY + here.y * cell + cell / 2 }, { w: innerW, h: innerH }, { w: viewportW, h: viewportH });
+      hScroll.current?.scrollTo({ x: to.x, animated });
+      vScroll.current?.scrollTo({ y: to.y, animated });
+    },
+    [run, originX, originY, cell, innerW, innerH, viewportW, viewportH],
+  );
+  // Only when the party moves to another room: a re-render must not pull the player's scroll back.
+  const centredOn = useRef<string | null>(null);
+  const at = run?.at;
+  useEffect(() => {
+    if (!at || centredOn.current === at) return;
+    centredOn.current = at;
+    recentre(false);
+  }, [at, recentre]);
   if (!run || !profile) return null;
-  const known = rules.knowledge(run);
   const members = rules.runParty(run, profile.roster);
   const location = locationById[run.map.locationId];
   // The party strip: back row on the left, the frontline on the right.
@@ -208,8 +214,11 @@ export default function RunMap() {
   const tile = Math.round(cell * TILE_SHARE);
   const pad = (cell - tile) / 2;
   const corridor = Math.max(6, Math.round(cell * 0.14));
-  // A map narrower than the panel sits in its middle.
-  const offsetX = Math.max(0, (viewportW - mapW) / 2);
+  // The rooms the party can walk into now, as points: the edge hints show which way the off-screen ones lie.
+  const reachable = Object.values(run.map.rooms)
+    .filter((room) => known[room.id] === 'frontier' && rules.canEnter(run, room.id))
+    .map((room) => ({ x: originX + room.x * cell + cell / 2, y: originY + room.y * cell + cell / 2 }));
+  const hints = offscreen(reachable, scrolled, { w: viewportW, h: viewportH });
   const closeLegend = () => {
     setLegend(false);
     if (!profile.seenMapLegend) updateProfile((p) => ({ ...p, seenMapLegend: true }));
@@ -225,7 +234,6 @@ export default function RunMap() {
             </Text>
             <Text style={styles.subtitle}>{`Tier ${location.tier} dungeon`}</Text>
           </View>
-          <SettingsButton />
           <BronzeFrame size="small" frameKey="map|help">
             <Pressable accessibilityRole="button" accessibilityLabel="Map legend" onPress={() => setLegend(true)} style={styles.helpBtn}>
               <Text style={styles.helpText}>?</Text>
@@ -248,70 +256,98 @@ export default function RunMap() {
         </View>
 
         <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
-          <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport" {...panResponder.panHandlers}>
+          <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport">
             <Image source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
-            <View style={{ width: mapW, height: mapH, transform: [{ translateX: offsetX - pan.x }, { translateY: -pan.y }] }}>
-              {run.map.doors.map((door) => {
-                if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;
-                const [ax, ay] = door.a.split(',').map(Number);
-                const [bx, by] = door.b.split(',').map(Number);
-                const across = ay === by;
-                const locked = !rules.passable(run, door);
-                const x = across ? (Math.min(ax, bx) + 1) * cell - pad - 2 : ax * cell + (cell - corridor) / 2;
-                const y = across ? ay * cell + (cell - corridor) / 2 : (Math.min(ay, by) + 1) * cell - pad - 2;
-                const w = across ? 2 * pad + 4 : corridor;
-                const h = across ? corridor : 2 * pad + 4;
-                return (
-                  <View key={doorId(door)} style={[styles.corridor, { left: x, top: y, width: w, height: h }, across ? styles.corridorAcross : styles.corridorDown]}>
-                    {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
-                  </View>
-                );
-              })}
-              {Object.values(run.map.rooms).map((room) => {
-                const state = known[room.id];
-                // The dungeon is blind: unlit rooms and their doors are not drawn at all.
-                if (state === 'dark') return null;
-                const here = run.at === room.id;
-                const mark = roomMarks[roomMark(room)];
-                const place = { left: room.x * cell + pad, top: room.y * cell + pad, width: tile, height: tile };
-                if (state === 'visited') {
-                  return (
-                    <View key={room.id} accessibilityLabel={here ? `${mark.name}, the party is here` : mark.name} style={[styles.tileAt, place]}>
-                      <BronzeFrame size="small" frameKey={`map|${run.seed}|${room.id}`}>
-                        <View style={[styles.tile, { width: tile, height: tile }, here && styles.here]}>
-                          <Image source={mark.icon} style={[{ width: tile * 0.55, height: tile * 0.55 }, !here && styles.cleared]} />
-                        </View>
-                      </BronzeFrame>
-                      {here && leader ? (
-                        <View style={styles.marker}>
-                          <GameIcon emoji={heroClasses[leader.classId].emoji} icon={heroClasses[leader.classId].icon} size={Math.round(tile * 0.36)} />
-                        </View>
-                      ) : null}
-                    </View>
-                  );
-                }
-                const open = rules.canEnter(run, room.id);
-                const door = rules.lockedDoor(run, room.id);
-                return (
-                  <Pressable
-                    key={room.id}
-                    accessibilityRole="button"
-                    accessibilityLabel="Unexplored room"
-                    onPress={() => setSelected(room.id)}
-                    style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, (pressed || selected === room.id) && styles.pressed]}
-                  >
-                    <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
-                    {door ? (
-                      <View style={styles.lockBadge}>
-                        <Image source={mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
-                        {door.lock === 'boss' ? <Text style={styles.lockText}>{`${run.keys.length}/${runRules.keysForBoss}`}</Text> : null}
+            <ScrollView
+              ref={vScroll}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={32}
+              onScroll={(e) => setScrolled((p) => ({ ...p, y: e.nativeEvent.contentOffset.y }))}
+            >
+              <ScrollView
+                ref={hScroll}
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={32}
+                onScroll={(e) => setScrolled((p) => ({ ...p, x: e.nativeEvent.contentOffset.x }))}
+              >
+                <View style={{ width: innerW, height: innerH }}>
+                  {run.map.doors.map((door) => {
+                    if (known[door.a] === 'dark' || known[door.b] === 'dark') return null;
+                    const [ax, ay] = door.a.split(',').map(Number);
+                    const [bx, by] = door.b.split(',').map(Number);
+                    const across = ay === by;
+                    const locked = !rules.passable(run, door);
+                    const x = originX + (across ? (Math.min(ax, bx) + 1) * cell - pad - 2 : ax * cell + (cell - corridor) / 2);
+                    const y = originY + (across ? ay * cell + (cell - corridor) / 2 : (Math.min(ay, by) + 1) * cell - pad - 2);
+                    const w = across ? 2 * pad + 4 : corridor;
+                    const h = across ? corridor : 2 * pad + 4;
+                    return (
+                      <View key={doorId(door)} style={[styles.corridor, { left: x, top: y, width: w, height: h }, across ? styles.corridorAcross : styles.corridorDown]}>
+                        {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
                       </View>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
+                    );
+                  })}
+                  {Object.values(run.map.rooms).map((room) => {
+                    const state = known[room.id];
+                    // The dungeon is blind: unlit rooms and their doors are not drawn at all.
+                    if (state === 'dark') return null;
+                    const here = run.at === room.id;
+                    const mark = roomMarks[roomMark(room)];
+                    const place = { left: originX + room.x * cell + pad, top: originY + room.y * cell + pad, width: tile, height: tile };
+                    if (state === 'visited') {
+                      return (
+                        <View key={room.id} accessibilityLabel={here ? `${mark.name}, the party is here` : mark.name} style={[styles.tileAt, place]}>
+                          <BronzeFrame size="small" frameKey={`map|${run.seed}|${room.id}`}>
+                            <View style={[styles.tile, { width: tile, height: tile }, here && styles.here]}>
+                              <Image source={mark.icon} style={[{ width: tile * 0.55, height: tile * 0.55 }, !here && styles.cleared]} />
+                            </View>
+                          </BronzeFrame>
+                          {here && leader ? (
+                            <View style={styles.marker}>
+                              <GameIcon emoji={heroClasses[leader.classId].emoji} icon={heroClasses[leader.classId].icon} size={Math.round(tile * 0.36)} />
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    }
+                    const open = rules.canEnter(run, room.id);
+                    const door = rules.lockedDoor(run, room.id);
+                    return (
+                      <Pressable
+                        key={room.id}
+                        accessibilityRole="button"
+                        accessibilityLabel="Unexplored room"
+                        onPress={() => setSelected(room.id)}
+                        style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, (pressed || selected === room.id) && styles.pressed]}
+                      >
+                        <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
+                        {door ? (
+                          <View style={styles.lockBadge}>
+                            <Image source={mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
+                            {door.lock === 'boss' ? <Text style={styles.lockText}>{`${run.keys.length}/${runRules.keysForBoss}`}</Text> : null}
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </ScrollView>
             <View pointerEvents="none" style={styles.vignette} />
+            {hints.left ? <View pointerEvents="none" style={[styles.hint, styles.hintLeft]} /> : null}
+            {hints.right ? <View pointerEvents="none" style={[styles.hint, styles.hintRight]} /> : null}
+            {hints.up ? <View pointerEvents="none" style={[styles.hint, styles.hintUp]} /> : null}
+            {hints.down ? <View pointerEvents="none" style={[styles.hint, styles.hintDown]} /> : null}
+            <View style={styles.recentre}>
+              <BronzeFrame size="small" frameKey="map|recentre">
+                <Pressable accessibilityRole="button" accessibilityLabel="Back to the party" onPress={() => recentre(true)} style={styles.recentreBtn}>
+                  {leader ? <GameIcon emoji={heroClasses[leader.classId].emoji} icon={heroClasses[leader.classId].icon} size={22} /> : null}
+                </Pressable>
+              </BronzeFrame>
+            </View>
           </View>
         </BronzeFrame>
 
@@ -382,6 +418,14 @@ const styles = StyleSheet.create({
   meterLow: { backgroundColor: ui.danger },
   panelFrame: { marginTop: 4 },
   viewport: { overflow: 'hidden', alignSelf: 'stretch', borderWidth: 2, borderColor: ui.outline, backgroundColor: ui.background },
+  /** A faint bronze glow on an edge with a room to walk into beyond it. */
+  hint: { position: 'absolute' },
+  hintLeft: { left: 0, top: 0, bottom: 0, width: 18, backgroundImage: 'linear-gradient(to right, rgba(181,143,90,0.45), rgba(181,143,90,0))' },
+  hintRight: { right: 0, top: 0, bottom: 0, width: 18, backgroundImage: 'linear-gradient(to left, rgba(181,143,90,0.45), rgba(181,143,90,0))' },
+  hintUp: { top: 0, left: 0, right: 0, height: 18, backgroundImage: 'linear-gradient(to bottom, rgba(181,143,90,0.45), rgba(181,143,90,0))' },
+  hintDown: { bottom: 0, left: 0, right: 0, height: 18, backgroundImage: 'linear-gradient(to top, rgba(181,143,90,0.45), rgba(181,143,90,0))' },
+  recentre: { position: 'absolute', right: 8, bottom: 8 },
+  recentreBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
   vignette: { ...StyleSheet.absoluteFill, backgroundImage: 'radial-gradient(ellipse closest-side at 50% 50%, rgba(7,5,5,0) 55%, rgba(7,5,5,0.7) 100%)' },
   tileAt: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   tile: { alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
