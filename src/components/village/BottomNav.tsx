@@ -1,4 +1,5 @@
-import { Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, View, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
@@ -23,6 +24,10 @@ type Props = {
  */
 export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) {
   const insets = useSafeAreaInsets();
+  const [width, setWidth] = useState(0);
+  // The worn bar art is a tile: render enough copies to span the measured width
+  // (resizeMode="repeat" is unreliable with absoluteFill on some densities).
+  const tiles = Math.max(1, Math.ceil(width / hallNav.barTilePt));
   const item = (entry: Entry, icon: ImageSourcePropType, disabled = false) => {
     const primary = entry === 'setOut';
     const on = active === entry;
@@ -47,8 +52,12 @@ export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) 
   };
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom }]} testID="hall-nav">
-      <View style={styles.bar}>
-        <Image source={hallNav.art.bar} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+      <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tiles]}>
+          {Array.from({ length: tiles }, (_, i) => (
+            <Image key={i} source={hallNav.art.bar} fadeDuration={0} resizeMode="stretch" style={{ width: hallNav.barTilePt, height: hallNav.heightPt }} />
+          ))}
+        </View>
         {item('inventory', hallNav.art.inventory)}
         {item('setOut', hallNav.art.setOut, !canSetOut)}
         {item('settings', hallNav.art.settings, !settingsReady)}
@@ -60,10 +69,11 @@ export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) 
 
 const styles = StyleSheet.create({
   wrap: { backgroundColor: nav.under },
-  bar: { height: hallNav.heightPt, flexDirection: 'row', overflow: 'hidden' },
+  bar: { height: hallNav.heightPt, flexDirection: 'row', overflow: 'hidden', backgroundColor: nav.under },
+  tiles: { flexDirection: 'row', overflow: 'hidden' },
   item: { alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 4 },
   pressed: { opacity: 0.75 },
-  plate: { position: 'absolute', top: 8, bottom: 8, left: 4, right: 4, backgroundColor: nav.plate, borderWidth: 1, borderColor: nav.plateEdge, borderRadius: 4 },
+  plate: { position: 'absolute', top: 10, bottom: 10, left: 4, right: 4, backgroundColor: nav.plate, borderWidth: 1, borderColor: nav.plateEdge, borderRadius: 4 },
   tick: { position: 'absolute', top: 0, left: 14, right: 14, height: 3, backgroundColor: nav.tick },
   icon: { width: 24, height: 24 },
   iconDim: { opacity: 0.8 },
