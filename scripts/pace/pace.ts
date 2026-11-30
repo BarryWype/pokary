@@ -37,10 +37,10 @@ for (const d of dungeons) {
   rooms.push({ kind: 'boss', enemies: [d.boss], isBoss: true });
 }
 const pct = (sorted: number[], p: number) => sorted[Math.floor(p * (sorted.length - 1))];
-for (const level of [1, 3]) {
+for (const level of [1, 3, 5]) {
   const r = roster(level);
   for (const kind of ['fight', 'boss']) {
-    const seconds: number[] = []; const shares: number[] = []; let wins = 0; let n = 0; let hpLost = 0;
+    const seconds: number[] = []; const shares: number[] = []; let wins = 0; let deaths = 0; let timeouts = 0; let n = 0; let hpLost = 0;
     for (const room of rooms.filter((x) => x.kind === kind)) for (const trio of trios) for (let s = 0; s < 20; s++) {
       const party = trio.map((i) => { const m = partyMember(r, r.heroes[i]); return { member: m, row: 'front' as const, auto: true, consumableCharges: 1, potionLeft: false }; });
       const state = createFight(party, { name: 'x', enemies: room.enemies, isBoss: room.isBoss, threats: [], tier: 1 }, `pace${s}`, undefined, rules);
@@ -55,7 +55,10 @@ for (const level of [1, 3]) {
         prev = now;
       }
       const o = outcome(state)!;
-      n++; if (o.result === 'won') {
+      n++;
+      if (o.result === 'lost') deaths++;
+      else if (o.result !== 'won') timeouts++;
+      if (o.result === 'won') {
         wins++;
         seconds.push((o.ticks * fightRules.tickMs) / 1000);
         const total = actions.reduce((a, b) => a + b, 0);
@@ -64,6 +67,6 @@ for (const level of [1, 3]) {
       hpLost += party.reduce((sum, p, i) => sum + (p.member.maxHp - o.heroes[i].hp) / p.member.maxHp, 0) / 3;
     }
     seconds.sort((a, b) => a - b); shares.sort((a, b) => a - b);
-    console.log(`L${level} ${kind}: win ${(100 * wins / n).toFixed(0)}%  seconds p10 ${pct(seconds, 0.1).toFixed(0)} p50 ${pct(seconds, 0.5).toFixed(0)} p90 ${pct(seconds, 0.9).toFixed(0)}  hp lost ${(100 * hpLost / n).toFixed(0)}%  max action share x${pct(shares, 0.5).toFixed(2)} p90 x${pct(shares, 0.9).toFixed(2)}`);
+    console.log(`L${level} ${kind}: win ${(100 * wins / n).toFixed(0)}% (lost ${(100 * deaths / n).toFixed(0)}%, timed out ${(100 * timeouts / n).toFixed(0)}%)  won in seconds p10 ${pct(seconds, 0.1).toFixed(0)} p50 ${pct(seconds, 0.5).toFixed(0)} p90 ${pct(seconds, 0.9).toFixed(0)}  hp lost ${(100 * hpLost / n).toFixed(0)}%  max action share x${pct(shares, 0.5).toFixed(2)} p90 x${pct(shares, 0.9).toFixed(2)}`);
   }
 }

@@ -16,13 +16,14 @@ export const fightRules = {
   /**
    * Enemy HP and damage against PQ's. Measured on the clock (scripts/pace,
    * tier 1 rooms, level 1 parties of the base classes in common tier 1 gear):
-   * fights run 20–46 s (median 31), bosses 42–91 s (median 57), about a third
-   * of the party's HP lost per fight.
+   * fights run 22–46 s (median 29), about a third of the party's HP lost per
+   * fight; bosses 31–81 s (median 49), none running out the clock
+   * (doc/design/per-character-clocks-balance.md).
    */
   enemyHpScale: 1.35,
   enemyDamageScale: 0.15,
-  /** Bosses (and mini-bosses) on top of that. */
-  bossHpScale: 1.25,
+  /** Bosses (and mini-bosses) on top of that: at 1.25 a quarter of level 1 boss fights ran out the 100 s clock. */
+  bossHpScale: 0.85,
   bossDamageScale: 0.32,
   /** Charges a hero's consumable slot holds: healing potions, every other consumable. */
   consumableCharges: { potion: 2, other: 1 },
