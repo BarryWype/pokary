@@ -9,7 +9,7 @@ import { GameIcon } from '@/components/GameIcon';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
 import { GlobalNav } from '@/components/village/GlobalNav';
-import { neighbours } from '@/game/dungeon/generate';
+import { doorId, neighbours } from '@/game/dungeon/generate';
 import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
 import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
 import { migrateSave } from '@/game/migrations';
@@ -304,6 +304,40 @@ describe('the screens', () => {
       useGameStore.setState({ profile: { ...profile, squad: [] } });
     });
     expect(textOf(tree)).toContain('Pick heroes to see the families they carry.');
+  });
+
+  it('burns two braziers by the menu title', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Menu />);
+    expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toEqual(['brazier', 'brazier']);
+  });
+
+  it('on the map, burns the torch chip (dimmer when torches run low), raises dust on a room walked into and glints a key on a door that opens', () => {
+    const run = fresh();
+    act(() => {
+      useGameStore.setState({ profile, run });
+    });
+    const tree = render(<RunMap />);
+    const playing = () => tree.root.findAllByType(PixelFx).map((n) => n.props.name);
+    expect(playing()).toContain('torch');
+    act(() => {
+      useGameStore.setState({ run: { ...run, torches: 1 } });
+    });
+    expect(playing()).toContain('torch-low');
+    expect(playing()).not.toContain('torch');
+    const next = neighbours(run.map.doors, run.map.start)[0];
+    act(() => {
+      useGameStore.setState({ run: { ...run, at: next, visited: [...run.visited, next] } });
+    });
+    expect(playing()).toContain('enemy-down');
+    const side = run.map.doors.find((door) => door.lock === 'side')!;
+    act(() => {
+      const now = useGameStore.getState().run!;
+      useGameStore.setState({ run: { ...now, opened: [...now.opened, doorId(side)] } });
+    });
+    expect(playing()).toContain('key-glint');
   });
 
   it('draws the map, and sends a fight in progress to the fight screen', () => {

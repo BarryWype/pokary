@@ -279,6 +279,71 @@ export const bakedFx = {
       { source: require('../../assets/fx/bat/bat-0.png'), size: [250,186] },
     ],
   },
+  "brazier": {
+    frame: [56,67],
+    pivot: [28,61],
+    frames: 24,
+    fps: 8,
+    columns: 6,
+    perSheet: 60,
+    loop: true,
+    still: 12,
+    sheets: [
+      { source: require('../../assets/fx/brazier/brazier-0.png'), size: [336,268] },
+    ],
+  },
+  "torch": {
+    frame: [20,37],
+    pivot: [11,45],
+    frames: 24,
+    fps: 12,
+    columns: 7,
+    perSheet: 126,
+    loop: true,
+    still: 12,
+    sheets: [
+      { source: require('../../assets/fx/torch/torch-0.png'), size: [140,148] },
+    ],
+  },
+  "torch-low": {
+    frame: [20,37],
+    pivot: [11,45],
+    frames: 24,
+    fps: 12,
+    columns: 7,
+    perSheet: 126,
+    loop: true,
+    still: 12,
+    sheets: [
+      { source: require('../../assets/fx/torch-low/torch-low-0.png'), size: [140,148] },
+    ],
+  },
+  "key-glint": {
+    frame: [46,43],
+    pivot: [20,41],
+    frames: 24,
+    fps: 12,
+    columns: 5,
+    perSheet: 75,
+    loop: true,
+    still: 12,
+    sheets: [
+      { source: require('../../assets/fx/key-glint/key-glint-0.png'), size: [230,215] },
+    ],
+  },
+  "boss-flame": {
+    frame: [78,98],
+    pivot: [39,70],
+    frames: 24,
+    fps: 8,
+    columns: 6,
+    perSheet: 36,
+    loop: true,
+    still: 12,
+    sheets: [
+      { source: require('../../assets/fx/boss-flame/boss-flame-0.png'), size: [468,392] },
+    ],
+  },
 } satisfies Record<string, BakedFx>;
 
 export type FxName = keyof typeof bakedFx;

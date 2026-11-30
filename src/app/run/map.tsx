@@ -5,9 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
+import { useFxQueue } from '@/components/fx/useFxQueue';
+import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
+import { mapFx } from '@/content/fx';
+import { bakedFx, type FxName } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { mapArt, roomMarkHints, roomMarks } from '@/content/ui';
@@ -24,6 +29,10 @@ import { bronze, ui } from '@/theme';
 
 /** Torches at or under this many show the Darkness warning. */
 const LOW_TORCHES = 2;
+/** A key's glint stands this far below the corridor's middle, so the key itself sits on it. */
+const KEY_RISE = 20;
+/** The chips' icon side. */
+const CHIP_ICON = 22;
 /** A room's tile fills this share of its map cell; the rest is corridor. */
 const TILE_SHARE = 0.74;
 /** The legend's width: this share of the screen, at most LEGEND_MAX dp. */
@@ -59,11 +68,34 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
 }
 
 /** A small bronze-framed count in the header: an icon, a value, and whatever else it needs. */
-function Chip({ frameKey, icon, label, accessibilityLabel, warn, children }: { frameKey: string; icon: ImageSourcePropType; label: string; accessibilityLabel: string; warn?: boolean; children?: ReactNode }) {
+function Chip({
+  frameKey,
+  icon,
+  fx,
+  label,
+  accessibilityLabel,
+  warn,
+  children,
+}: {
+  frameKey: string;
+  icon: ImageSourcePropType;
+  /** A looping effect in place of the icon, its foot on the icon's bottom edge. */
+  fx?: FxName;
+  label: string;
+  accessibilityLabel: string;
+  warn?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <BronzeFrame size="small" frameKey={frameKey}>
       <View accessible accessibilityLabel={accessibilityLabel} style={styles.chip}>
-        <Image source={icon} style={styles.chipIcon} />
+        {fx ? (
+          <View style={styles.chipIcon}>
+            <PixelFx name={fx} mode="loop" style={{ left: CHIP_ICON / 2, top: CHIP_ICON + bakedFx[fx].pivot[1] - bakedFx[fx].frame[1] }} />
+          </View>
+        ) : (
+          <Image source={icon} style={styles.chipIcon} />
+        )}
         <View style={styles.chipBody}>
           <Text style={[styles.chipText, warn && styles.warnText]}>{label}</Text>
           {children}
@@ -196,6 +228,25 @@ export default function RunMap() {
     centredOn.current = at;
     recentre(false);
   }, [at, recentre]);
+
+  const fx = useFxQueue();
+  const playFx = fx.play;
+  const focused = useScreenFocused();
+  // Dust rises on a room as the party walks into it.
+  const enteredAt = useRef(at);
+  useEffect(() => {
+    if (!at || enteredAt.current === at) return;
+    enteredAt.current = at;
+    playFx(`r${at}`, mapFx.enter);
+  }, [at, playFx]);
+  // A key glints where a padlock was, when its door opens (a lockpick, the boss keys).
+  const lockedKey = run ? run.map.doors.filter((door) => !rules.passable(run, door)).map(doorId).join(' ') : '';
+  const wasLocked = useRef<string[] | null>(null);
+  useEffect(() => {
+    const now = lockedKey ? lockedKey.split(' ') : [];
+    if (wasLocked.current) for (const id of wasLocked.current) if (!now.includes(id)) playFx(`d${id}`, mapFx.doorOpens);
+    wasLocked.current = now;
+  }, [lockedKey, playFx]);
   if (!run || !profile) return null;
   const members = rules.runParty(run, profile.roster);
   const location = locationById[run.map.locationId];
@@ -214,6 +265,8 @@ export default function RunMap() {
     .filter((room) => known[room.id] === 'frontier' && rules.canEnter(run, room.id))
     .map((room) => ({ x: originX + room.x * cell + cell / 2, y: originY + room.y * cell + cell / 2 }));
   const hints = offscreen(reachable, scrolled, { w: viewportW, h: viewportH });
+  /** The boss room burns with a cold flame once it's known, while the map is shown. */
+  const bossFlame = (type: string) => (type === 'boss' && focused ? <PixelFx name={mapFx.boss} mode="loop" style={{ left: tile / 2, top: tile * 0.85 }} /> : null);
   const closeLegend = () => {
     setLegend(false);
     if (!profile.seenMapLegend) updateProfile((p) => ({ ...p, seenMapLegend: true }));
@@ -240,7 +293,7 @@ export default function RunMap() {
         </View>
 
         <View style={styles.chips}>
-          <Chip frameKey="map|torches" icon={mapArt.torch} label={`${run.torches}/${runRules.torches}`} accessibilityLabel={`Torches: ${run.torches} of ${runRules.torches}`} warn={lowTorches}>
+          <Chip frameKey="map|torches" icon={mapArt.torch} fx={focused ? (lowTorches ? mapFx.torchLow : mapFx.torch) : undefined} label={`${run.torches}/${runRules.torches}`} accessibilityLabel={`Torches: ${run.torches} of ${runRules.torches}`} warn={lowTorches}>
             <View style={styles.meter}>
               <View style={[styles.meterFill, { width: `${(Math.min(run.torches, runRules.torches) / runRules.torches) * 100}%` }, lowTorches && styles.meterLow]} />
             </View>
@@ -300,6 +353,8 @@ export default function RunMap() {
                               <Image source={mark.icon} style={[{ width: tile * 0.55, height: tile * 0.55 }, !here && styles.cleared]} />
                             </View>
                           </BronzeFrame>
+                          {bossFlame(room.type)}
+                          {fx.fxAt(`r${room.id}`, { style: { left: tile / 2, top: tile * 0.9 } })}
                         </View>
                       );
                     }
@@ -325,8 +380,20 @@ export default function RunMap() {
                             {door.lock === 'boss' ? <Text style={styles.lockText}>{`${run.keys.length}/${runRules.keysForBoss}`}</Text> : null}
                           </View>
                         ) : null}
+                        {bossFlame(room.type)}
                       </Pressable>
                     );
+                  })}
+                  {/* Keys glinting on the doors that just opened, at the corridor's middle. */}
+                  {run.map.doors.map((door) => {
+                    const [ax, ay] = door.a.split(',').map(Number);
+                    const [bx, by] = door.b.split(',').map(Number);
+                    const glint = fx.fxAt(`d${doorId(door)}`, { style: { left: originX + ((ax + bx) / 2) * cell + cell / 2, top: originY + ((ay + by) / 2) * cell + cell / 2 + KEY_RISE } });
+                    return glint ? (
+                      <View key={doorId(door)} pointerEvents="none" style={StyleSheet.absoluteFill}>
+                        {glint}
+                      </View>
+                    ) : null;
                   })}
                 </View>
               </ScrollView>
@@ -408,7 +475,7 @@ const styles = StyleSheet.create({
   helpText: { fontSize: 20, color: bronze.highlight },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
-  chipIcon: { width: 22, height: 22 },
+  chipIcon: { width: CHIP_ICON, height: CHIP_ICON },
   chipBody: { gap: 2 },
   chipText: { fontSize: 15, color: ui.text },
   warnText: { color: ui.danger },

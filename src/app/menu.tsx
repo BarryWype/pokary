@@ -6,11 +6,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
+import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { Text } from '@/components/Text';
+import { menuFx } from '@/content/fx';
 import { mapArt } from '@/content/ui';
 import { hasProgress, menuLead } from '@/game/menu';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, ui } from '@/theme';
+
+/** How far past the title's sides the braziers stand (their foot, in pt). */
+const BRAZIER_OUT = 30;
 
 /** A menu button in its own small bronze frame. */
 function Item({ frameKey, children }: { frameKey: string; children: ReactNode }) {
@@ -39,6 +45,7 @@ export default function Menu() {
   const beginOffer = useGameStore((s) => s.beginOffer);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const [confirming, setConfirming] = useState(false);
+  const focused = useScreenFocused();
   const [note, setNote] = useState<string | null>(null);
   const save = { profile, run, offer };
   const lead = menuLead(save, fromGame);
@@ -63,7 +70,16 @@ export default function Menu() {
       <Image source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={styles.vignette} />
       <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
-        <Text style={styles.title}>Pocket Mercenaries</Text>
+        <View>
+          {/* Two braziers burn at the title's sides, behind it. */}
+          {focused ? (
+            <View pointerEvents="none" style={styles.braziers}>
+              <PixelFx name={menuFx.brazier} mode="loop" style={styles.foot} />
+              <PixelFx name={menuFx.brazier} mode="loop" style={[styles.foot, styles.right]} />
+            </View>
+          ) : null}
+          <Text style={styles.title}>Pocket Mercenaries</Text>
+        </View>
         <Text style={styles.tagline}>Hire a squad of three, then take them into the dark.</Text>
 
         <BronzeFrame size="large" frameKey="menu|panel" style={styles.panelFrame}>
@@ -137,6 +153,9 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 18 },
   title: { fontSize: 42, textAlign: 'center', color: ui.text, textShadowColor: ui.outline, textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 },
   tagline: { fontSize: 15, color: ui.textMuted, textAlign: 'center' },
+  braziers: { position: 'absolute', left: -BRAZIER_OUT, right: -BRAZIER_OUT, bottom: 0 },
+  foot: { left: 0, top: 0 },
+  right: { left: '100%' },
   panelFrame: { alignSelf: 'stretch', maxWidth: 360, width: '100%' },
   panel: { gap: 14, padding: 18, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
   item: { alignSelf: 'stretch' },

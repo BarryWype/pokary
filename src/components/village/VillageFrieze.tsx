@@ -6,6 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
+import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { villageFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 
@@ -56,7 +57,7 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const [frameWidth, setFrameWidth] = useState(windowWidth);
   const [day, setDay] = useState(isDay);
-  const [focused, setFocused] = useState(true);
+  const focused = useScreenFocused();
   const fx = useFxQueue();
   const playFx = fx.play;
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -64,13 +65,7 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   const layout = useMemo(() => (frameWidth > 0 ? computeLayout(frameWidth / P, tier) : null), [frameWidth, tier]);
 
   // Day or night follows the device clock, re-checked when the screen gains focus; the sky's life rests while it's away.
-  useFocusEffect(
-    useCallback(() => {
-      setDay(isDay());
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
+  useFocusEffect(useCallback(() => setDay(isDay()), []));
 
   // The starting offset, without animation or a visible jump: contentOffset on iOS, a scrollTo once the
   // content is laid out on Android. The player's pan position from earlier in the session wins.

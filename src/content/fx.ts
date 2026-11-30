@@ -29,6 +29,8 @@ export const fxPalettes = {
   ember: [ui.blood, ui.bloodLight, ui.danger, bronze.body, bronze.highlight, mix(bronze.highlight, ui.text, 0.5), ui.text],
   /** Soot, tarnished brass, pale gold. */
   brass: [ui.background, bronze.shadow, bronze.body, ui.gild, bronze.highlight, mix(bronze.highlight, nav.tick, 0.5), mix(nav.tick, ui.text, 0.4)],
+  /** Fire: old blood, rust, brass, pale gold (ember's bone would turn a flame's heart to ash). */
+  flame: [ui.blood, ui.bloodLight, ui.danger, bronze.body, bronze.highlight, mix(bronze.highlight, nav.tick, 0.5), mix(nav.tick, ui.text, 0.4)],
   /** Charcoal, ash, bone. */
   ash: [ui.background, ui.surfaceRaised, ui.rim, ui.textMuted, mix(ui.textMuted, ui.text, 0.5), ui.text],
   /** Muted slate blues. */
@@ -108,6 +110,15 @@ export const fxEffects: FxEntry[] = [
   // A bird by day and a bat by night cross the sky, halved: at full size either is a quarter of the inn's width.
   { name: 'bird', id: 'critters/bird', palette: 'ash', ramps: { breast: 'ember' }, seed: 1, ptPerPx: 1, downsample: 2 },
   { name: 'bat', id: 'critters/bat', palette: 'ash', ramps: { eyes: 'ember' }, seed: 1, ptPerPx: 1, downsample: 2 },
+
+  // The main menu and the map.
+  // Braziers flank the menu's title, halved to fit beside it.
+  { name: 'brazier', id: 'fire/brazier', palette: 'flame', ramps: { iron: 'ash' }, seed: 1, ptPerPx: 1, fps: 8, downsample: 2 },
+  // The torch chip's flame and its wrap, without the bracket, halved to sit on the chip's icon.
+  { name: 'torch', id: 'fire/torch', palette: 'flame', ramps: { wood: 'ash', iron: 'ash' }, seed: 1, ptPerPx: 1, options: { light: 0 }, crop: [14, 0, 44, 78], downsample: 2 },
+  { name: 'torch-low', id: 'fire/torch', palette: 'ash', ramps: { wood: 'ash', iron: 'ash' }, seed: 1, ptPerPx: 1, options: { light: 0 }, crop: [14, 0, 44, 78], downsample: 2 },
+  { name: 'key-glint', id: 'pickups/key-glint', palette: 'brass', seed: 1, ptPerPx: 1 },
+  { name: 'boss-flame', id: 'fire/spirit-flame', palette: 'ember', seed: 1, ptPerPx: 1, fps: 8 },
 ];
 
 /** One baked effect, as the bake writes it into fx.generated.ts. Sizes and the pivot are in points. */
@@ -179,3 +190,12 @@ export const villageFx = {
   skyWu: [number, number];
   renovate: { dust: FxName; burst: FxName; burstWu: number };
 };
+
+/** The main menu's braziers. */
+export const menuFx = { brazier: 'brazier' } satisfies Record<'brazier', FxName>;
+
+/** The map's effects: the torch chip's flame (dimmer when torches run low), dust on a room as the party enters it, a key's glint where a padlock was when its door opens, and a flame over the boss room once revealed. */
+export const mapFx = { torch: 'torch', torchLow: 'torch-low', enter: 'enemy-down', doorOpens: 'key-glint', boss: 'boss-flame' } satisfies Record<
+  'torch' | 'torchLow' | 'enter' | 'doorOpens' | 'boss',
+  FxName
+>;

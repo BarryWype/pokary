@@ -136,12 +136,16 @@ for (const e of fxEffects) {
     if (e.quantize) quantize(f.clear, palette);
     return f.clear;
   });
-  // A crop (in the effect's canvas pixels) keeps part of it: a candle's flame without its wax and dish.
+  // A crop (in the effect's canvas pixels) keeps part of it: a torch's flame without its bracket. Alpha eases
+  // out over the last few pixels inside it, so a glow cut by the crop leaves no hard-edged box.
   if (e.crop) {
-    const [cx, cy, cw, ch] = e.crop;
+    const m = e.margin ?? 0, [x0, y0, cw, ch] = e.crop, FADE = 6;
     for (const f of raw)
       for (let y = 0; y < r.h; y++)
-        for (let x = 0; x < r.w; x++) if (x < cx + (e.margin ?? 0) || y < cy + (e.margin ?? 0) || x >= cx + cw + (e.margin ?? 0) || y >= cy + ch + (e.margin ?? 0)) f[(y * r.w + x) * 4 + 3] = 0;
+        for (let x = 0; x < r.w; x++) {
+          const inside = Math.min(x - (x0 + m), y - (y0 + m), x0 + m + cw - 1 - x, y0 + m + ch - 1 - y);
+          if (inside < FADE) f[(y * r.w + x) * 4 + 3] *= Math.max(0, (inside + 1) / (FADE + 1));
+        }
   }
   // Halving an effect too big for its place (a bird far off in the sky): each 2×2 block keeps its most opaque pixel.
   let W = r.w, H = r.h;
