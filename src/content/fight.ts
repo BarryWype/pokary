@@ -64,6 +64,15 @@ export const fightRules = {
     quicksilverHaste: 1.25,
     /** While underwater (a water dungeon), the party's fill is multiplied by this. */
     underwaterSlow: 0.8,
+    /** The Stagger keyword knocks the target's gauge back by this share. */
+    staggerKnockback: 0.5,
+    /**
+     * Gauges at the start of a fight: Reach, Volley 1 and Watch 3 strike
+     * first (strong Reach carries the rest into the next fill); Watch 1 and Far
+     * sight are partial head starts; a turned ambush (Watch 2) starts the party
+     * halfway and an ambush (Darkness missed) starts the enemies full.
+     */
+    headStart: { firstStrike: 1, strongReach: 1.3, watch: 0.4, farSight: 0.3, turnedAmbush: 0.5, ambush: 1 },
   },
   /** One round, in ms, for effects that count rounds (1 round = 4 s in clock mode). */
   roundMs: 4000,

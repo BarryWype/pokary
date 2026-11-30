@@ -307,7 +307,7 @@ export type Ability =
   | { kind: 'statAdd'; stat: keyof Stats; add: number }
   /** Fill multiplier while in the back row (clock mode; Fleet-footed). */
   | { kind: 'backRowHaste'; multiplier: number }
-  /** −Speed, and the hit out of a full gauge deals ×`damageMultiplier` (clock mode; Patient). */
+  /** −Speed, and the first hit of each fight deals ×`damageMultiplier` (clock mode; Patient). */
   | { kind: 'patient'; speedAdd: number; damageMultiplier: number }
   // Class signatures (see threats/signatures.ts and expeditions/simulate.ts).
   /** The party's penalties from this threat are multiplied by this. */

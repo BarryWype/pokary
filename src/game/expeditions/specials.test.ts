@@ -3,6 +3,7 @@ import { mobById } from '@/content/enemies';
 
 import type { BossDef, MobDef, SpecialId } from '../types';
 import { createFight, outcome, step, view, type FightHero, type FightState, type FightView, type RoomFight } from '../fight/fight';
+import { fillPerTick } from '../fight/speed';
 import type { FightEvent, PartyMember, PlayerAction } from './simulate';
 
 // Specials fire only when the player plays them, so every test plays the
@@ -93,6 +94,9 @@ function findSeed(party: PartyMember[], room: RoomFight, actions: Record<number,
   throw new Error('no seed where the special plays as wanted');
 }
 
+/** The tick a hero of `speed` takes their `n`th action, from an empty gauge. */
+const actionTick = (speed: number, n: number) => Math.ceil(n / fillPerTick(speed, 'hero') - 1e-9);
+
 const fired = (state: FightState, special: SpecialId) =>
   outcome(state)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === special);
 const specialEvent = (events: FightEvent[][], special: SpecialId) =>
@@ -109,7 +113,7 @@ describe('specials, played by the player', () => {
     expect(b.events).toEqual(a.events);
     const idle = playOut(party, room, 'seed');
     expect(idle.events.flat().filter((e) => e.kind === 'special')).toEqual([]);
-    expect(outcome(playOut(party, room, 'other', actions).state)).not.toEqual(outcome(a.state));
+    expect(playOut(party, room, 'other', actions).events).not.toEqual(a.events);
   });
 
   it('keeps the use when the effect finds no target', () => {
@@ -125,8 +129,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([RAT, RAT, RAT]);
     const result = playOut([hero('cleave', { power: 12 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }], 2: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { power: 12 })], room, 's');
-    // 45% of a hit of 12 on every rat up front: each takes one blow fewer to fell.
-    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
+    // 45% of a hit of 12 on every rat up front: each takes two blows instead of three, so the fight ends on the 6th action, not the 9th.
+    expect(outcome(result.state)!.ticks).toBe(actionTick(7, 6));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(7, 9));
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'cleave', count: 3 });
     // The second play found no use left.
     expect(specialEvent(result.events, 'cleave')).toHaveLength(1);
@@ -137,8 +142,11 @@ describe('specials, played by the player', () => {
     const caster = hero('elementalBlast', { damageStat: 'magic', magic: 13, weaponElement: 'fire' });
     const result = playOut([caster], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { damageStat: 'magic', magic: 13, weaponElement: 'fire' })], room, 's');
-    // Fire beats the boglings' grass, and the blast lands 45% of a hit on each: the fight ends sooner.
-    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
+    // Fire beats the boglings' grass: a hit is 13 at the wheel's 1.5, and the blast lands 45% of one on each,
+    // so each bogling falls in 6 hits instead of 7.
+    const hit = 13 * 1.5;
+    expect(outcome(result.state)!.ticks).toBe(actionTick(7, 3 * Math.ceil((BOGLING.hp - 0.45 * hit) / hit)));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(7, 3 * Math.ceil(BOGLING.hp / hit)));
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'elementalBlast', count: 3 });
   });
 
@@ -156,8 +164,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([RAT]);
     const result = playOut([hero('flurry')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a')], room, 's');
-    // Three full hits fell the 29 HP rat before the hero's own first attack.
-    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
+    // Three full hits fell the 29 HP rat on the hero's first action; without them it takes three.
+    expect(outcome(result.state)!.ticks).toBe(actionTick(7, 1));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(7, 3));
     expect(outcome(result.state)!.encounter.dealt.a).toBe(30);
     expect(outcome(result.state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'flurry', count: 3 });
   });
@@ -166,8 +175,10 @@ describe('specials, played by the player', () => {
     const room = roomOf([{ ...RAT, id: 'boss', hp: 69, damage: 0, speed: 7 } as BossDef], true);
     const result = playOut([hero('poison')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a')], room, 's');
-    // 60% of a hit every 4 s over three rounds shortens the fight.
-    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
+    // 6 a tick of poison, three times (every 4 s), saves a hit: 6 hits fell the 69 HP boss instead of 7.
+    expect(outcome(result.state)!.ticks).toBe(actionTick(7, 6));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(7, 7));
+    expect(outcome(result.state)!.encounter.dealt.a).toBe(78);
     expect(fired(result.state, 'poison')).toBe(true);
   });
 
@@ -175,7 +186,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([BONES]);
     const result = playOut([hero('smite', { speed: BONES.speed })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { speed: BONES.speed })], room, 's');
-    expect(outcome(result.state)!.ticks).toBeLessThan(outcome(plain.state)!.ticks);
+    // ×4 on the first hit fells the 29 HP bones at once; without it, three hits.
+    expect(outcome(result.state)!.ticks).toBe(actionTick(BONES.speed, 1));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(BONES.speed, 3));
     expect(fired(result.state, 'smite')).toBe(true);
   });
 
@@ -358,8 +371,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([RAT, RAT]);
     const result = playWhen([hero('vanish', { maxHp: 100, hp: 40 })], room, 's', (v) => v.heroes[0].hp < 40, [{ kind: 'special', heroId: 'a' }]);
     const plain = playOut([member('a', { maxHp: 100, hp: 40 })], room, 's');
-    // The first rat's blow brings the hero under 40%; three phases of misses buy rounds before the hero falls.
-    expect(outcome(result)!.encounter.rounds).toBeGreaterThan(outcome(plain.state)!.encounter.rounds);
+    // The first rat's blow brings the hero under 40%; 12 s of misses (three rounds) keep them up 10.8 s longer.
+    expect(outcome(result)!.ticks).toBe(162);
+    expect(outcome(plain.state)!.ticks).toBe(54);
     expect(fired(result, 'vanish')).toBe(true);
   });
 
@@ -367,8 +381,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([{ id: 'boss', name: 'boss', hp: 120, damage: 5, damageType: 'power', speed: 7, tags: [] }], true);
     const result = playWhen([hero('riposte')], room, 's', (v) => v.heroes[0].hp < 1_000_000, [{ kind: 'special', heroId: 'a' }]);
     const plain = playOut([member('a')], room, 's');
-    // Two counters of a full hit shorten the fight.
-    expect(outcome(result)!.encounter.rounds).toBeLessThan(outcome(plain.state)!.encounter.rounds);
+    // Two counters of a full hit save two of the twelve hits the 120 HP boss takes.
+    expect(outcome(result)!.ticks).toBe(actionTick(7, 10));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(7, 12));
     expect(fired(result, 'riposte')).toBe(true);
   });
 
@@ -448,7 +463,9 @@ describe('specials, played by the player', () => {
     const room = roomOf([BONES, BONES]);
     const result = playOut([hero('banish', { speed: BONES.speed })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a', { speed: BONES.speed })], room, 's');
-    expect(outcome(result.state)!.encounter.rounds).toBeLessThan(outcome(plain.state)!.encounter.rounds);
+    // One bones banished: three hits for the other instead of six for both.
+    expect(outcome(result.state)!.ticks).toBe(actionTick(BONES.speed, 3));
+    expect(outcome(plain.state)!.ticks).toBe(actionTick(BONES.speed, 6));
     expect(fired(result.state, 'banish')).toBe(true);
   });
 

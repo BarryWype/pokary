@@ -117,7 +117,7 @@ Flat sources read as "+2 Speed"; buffs and debuffs read as "+30% / −30% speed"
 |---|---|---|
 | **Swift** passive | +2 Speed | New trait |
 | **Fleet-footed** passive | Haste ×1.15 while in the back row | New trait |
-| **Patient** passive | −1 Speed; a full gauge's first hit +25% | New trait |
+| **Patient** passive | −1 Speed; the first hit of each fight +25% | New trait |
 | **Haste** | Fill ×1.3 for 8 s | Specials (e.g. the Troubadour), an elixir |
 | **Slow / Chill** | Fill ×0.7 for 8 s | Frost and water hits (a chance), enemy casters, specials |
 | **Rouse** | Every ally's gauge +25% (instant) | Specials, Inspire keyword (strong) |

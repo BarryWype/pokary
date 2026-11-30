@@ -66,7 +66,9 @@ function linesOf(events: FightEvent[], names: string[], enemyNames: string[]) {
             ? [`${names[e.hero]} is back up`]
             : e.kind === 'windUp'
               ? [`${enemyNames[e.enemy]} winds up: ${e.name}`]
-              : [],
+              : e.kind === 'roar'
+                ? [`${enemyNames[e.enemy]} roars`]
+                : [],
   );
 }
 

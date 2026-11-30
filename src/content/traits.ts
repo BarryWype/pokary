@@ -21,7 +21,7 @@ export const traits: TraitDef[] = [
   {
     id: 'patient',
     name: 'Patient',
-    description: '−1 Speed; the hit out of a full gauge is 25% stronger.',
+    description: '−1 Speed; the first hit of each fight is 25% stronger.',
     positive: true,
     effects: [{ kind: 'patient', speedAdd: -1, damageMultiplier: 1.25 }],
   },

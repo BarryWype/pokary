@@ -386,7 +386,7 @@ describe('intent and wind-ups', () => {
     return out;
   };
 
-  it('commits an intent at fight start, from the combat stream, and keeps it until it acts', () => {
+  it('commits an intent at fight start, from the enemy’s intent stream, and keeps it until it acts', () => {
     const h = () => [
       hero(member('a', { maxHp: 1e6, power: 0, speed: 2, threat: 0 })),
       hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 10 })),
@@ -407,7 +407,7 @@ describe('intent and wind-ups', () => {
   it('re-rolls the intent at the strike when the committed target fell', () => {
     // a carries all the threat, so the soldier commits to a; once a falls, the blows move to b.
     const h = () => [
-      hero(member('a', { maxHp: 9, power: 0, speed: 2, threat: 10 })), // 5 damage a blow: a falls on the second
+      hero(member('a', { maxHp: 1, power: 0, speed: 2, threat: 10 })), // a falls on the first blow
       hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 0 })),
     ];
     const s = createFight(h(), soldier(), 'downed', undefined, slowRules);
@@ -415,8 +415,8 @@ describe('intent and wind-ups', () => {
     const out = runTicks(s, 130);
     const atk = out.filter((o) => o.e.kind === 'attack');
     expect(atk.length).toBeGreaterThanOrEqual(3);
-    expect(atk.slice(0, 2).every((o) => o.e.kind === 'attack' && o.e.hero === 0)).toBe(true); // a falls on the second blow
-    expect(atk.slice(2).every((o) => o.e.kind === 'attack' && o.e.hero === 1)).toBe(true); // re-rolled onto b
+    expect(atk[0].e).toMatchObject({ kind: 'attack', hero: 0 });
+    expect(atk.slice(1).every((o) => o.e.kind === 'attack' && o.e.hero === 1)).toBe(true); // re-rolled onto b
   });
 
   it('a taunt started after the roll redirects the strike to the taunter', () => {
@@ -441,6 +441,52 @@ describe('intent and wind-ups', () => {
     const atk = out.filter((o) => o.e.kind === 'attack');
     expect(atk.length).toBeGreaterThanOrEqual(2);
     expect(new Set(atk.map((o) => (o.e as { hero: number }).hero))).toEqual(new Set([0, 1]));
+  });
+
+  it('a wind-up keeps the committed target: the blow lands on the hero shown while the gauge filled', () => {
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 2, threat: 1 })),
+      hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 1 })),
+    ];
+    for (const seed of ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']) {
+      const s = createFight(h(), brute(), seed, undefined, slowRules);
+      let shown = view(s).enemies[0].intent;
+      for (let t = 0; t < 200 && !s.done; t++) {
+        const { events } = step(s, []);
+        if (events.some((e) => e.kind === 'windUp')) expect(view(s).enemies[0].intent).toEqual(shown);
+        const blow = events.find((e) => e.kind === 'attack');
+        if (blow) {
+          expect(shown).toEqual({ hero: blow.kind === 'attack' ? blow.hero : -1 });
+          break;
+        }
+        shown = view(s).enemies[0].intent;
+      }
+    }
+  });
+
+  it('rolls intents from their own stream: an interrupt leaves the combat rolls of that tick as they were', () => {
+    // b acts at tick 40 (4 s); a's Entangle on the second enemy lands at the start of that same tick.
+    const party = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 6, special: 'entangle' })),
+      hero(member('b', { maxHp: 1e6, power: 10, speed: 6 })),
+    ];
+    const foes = () => room([mob('x', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] }), mob('y', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
+    const rules = { ...fightRules, maxSeconds: 10 };
+    const hitsAt = (s: ReturnType<typeof createFight>, order: PlayerAction[]) => {
+      for (let t = 1; t < 40; t++) step(s, []);
+      return step(s, order).events.filter((e) => e.kind === 'hit' && e.hero === 1);
+    };
+    let checked = 0;
+    for (let i = 0; i < 40 && checked < 3; i++) {
+      const order: PlayerAction[] = [{ kind: 'special', heroId: 'a', target: { side: 'enemy', index: 1 } }];
+      const played = createFight(party(), foes(), `ent${i}`, undefined, rules);
+      const hits = hitsAt(played, order);
+      if (view(played).enemies[1].gauge > 0.05) continue; // the 75% roll missed
+      checked++;
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits).toEqual(hitsAt(createFight(party(), foes(), `ent${i}`, undefined, rules), []));
+    }
+    expect(checked).toBe(3);
   });
 
   it('a brute telegraphs a wind-up of 1.5 s, then strikes', () => {
@@ -591,7 +637,10 @@ describe('speed effects and traits on the clock', () => {
     step(s, []);
     expect(view(s).heroes[0].gauge).toBeLessThan(0.1);
     const { events } = step(s, [{ kind: 'special', heroId: 'a' } as PlayerAction]);
-    expect(events.some((e) => e.kind === 'hit' && e.hero === 0)).toBe(true);
+    expect(events.filter((e) => e.kind === 'hit' && e.hero === 0)).toHaveLength(1);
+    // Exactly one extra action: the next tick starts a fresh fill.
+    expect(step(s, []).events.filter((e) => e.kind === 'hit' && e.hero === 0)).toHaveLength(0);
+    expect(view(s).heroes[0].gauge).toBeLessThan(0.1);
   });
 
   it('Tremor knocks every enemy’s gauge back 30%', () => {
@@ -638,7 +687,7 @@ describe('speed effects and traits on the clock', () => {
     expect(view(front).heroes[0].gauge).toBeCloseTo(2 * 0.025, 5);
   });
 
-  it('Patient’s hit out of a full gauge is 25% stronger', () => {
+  it('Patient’s first hit of the fight is 25% stronger', () => {
     const h = (abilities: PartyMember['abilities']) => [hero(member('a', { maxHp: 1e6, power: 10, speed: 20, damageStat: 'power', abilities }))];
     const foe = () => room([mob('wall', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })]);
     const patient = playOut(h([{ kind: 'patient', speedAdd: -1, damageMultiplier: 1.25 }]), foe(), 'pat', {}, fxRules);
@@ -646,6 +695,9 @@ describe('speed effects and traits on the clock', () => {
     const hitOf = (r: typeof patient) => r.events.flat().find((e) => e.kind === 'hit' && e.hero === 0);
     expect(hitOf(patient)).toBeDefined();
     expect((hitOf(patient) as { amount: number }).amount).toBeCloseTo((hitOf(plain) as { amount: number }).amount * 1.25, 3);
+    // Only the fight's first hit: the second is a normal one.
+    const secondOf = (r: typeof patient) => r.events.flat().filter((e) => e.kind === 'hit' && e.hero === 0)[1] as { amount: number };
+    expect(secondOf(patient).amount).toBeCloseTo(secondOf(plain).amount, 3);
   });
 });
 
@@ -661,6 +713,29 @@ describe('bosses on the clock', () => {
   };
   const enrageBoss = () =>
     room([{ id: 'boss', name: 'boss', hp: 2000, damage: 0, damageType: 'power', speed: 5, tags: ['humanoid'], effect: 'enrage' } as const], { isBoss: true });
+
+  it('a roaring boss (the Rat King) restarts every hero’s gauge once, when it first drops below half HP', () => {
+    const king = () => room([{ id: 'ratKing', name: 'rat king', hp: 100, damage: 0, damageType: 'power', speed: 5, tags: ['vermin'] } as const], { isBoss: true });
+    const party = () => [hero(member('a', { maxHp: 1e6, power: 30, speed: 6 })), hero(member('b', { maxHp: 1e6, power: 0, speed: 2 }))];
+    const s = createFight(party(), king(), 'roar', undefined, bossRules);
+    const roars: number[] = [];
+    let before = 0;
+    for (let t = 0; t < 200 && !s.done; t++) {
+      before = view(s).heroes[1].gauge;
+      if (step(s, []).events.some((e) => e.kind === 'roar')) {
+        roars.push(s.tick);
+        expect(view(s).enemies[0].hp).toBeLessThan(50);
+        // b's gauge restarted: it holds at most one tick's fill, though it had more before.
+        expect(view(s).heroes[1].gauge).toBeLessThan(before);
+      }
+    }
+    expect(roars).toHaveLength(1);
+    // A boss without a roar never roars.
+    const plain = createFight(party(), room([{ id: 'other', name: 'other', hp: 100, damage: 0, damageType: 'power', speed: 5, tags: ['vermin'] } as const], { isBoss: true }), 'roar', undefined, bossRules);
+    let anyRoar = false;
+    for (let t = 0; t < 200 && !plain.done; t++) anyRoar ||= step(plain, []).events.some((e) => e.kind === 'roar');
+    expect(anyRoar).toBe(false);
+  });
 
   it('an enraged boss (below half HP) hastes ×1.25 and acts sooner', () => {
     // The hero (speed 6) lands 1100 at tick 40, putting the 2000 HP boss below half.

@@ -373,4 +373,9 @@ export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {
 };
 
 /** Boss levers on the clock (doc section 5): enrage adds haste below half HP; the boss's allies catch its speed aura. */
-export const bossClockRules = { enrageHaste: 1.25, auraHaste: 1.15 };
+export const bossClockRules = {
+  enrageHaste: 1.25,
+  auraHaste: 1.15,
+  /** Bosses that roar once when they first drop below `atHpShare` of their HP: every hero's gauge restarts from 0. */
+  roar: { bosses: ['ratKing', 'goblinChief'] as string[], atHpShare: 0.5 },
+};
