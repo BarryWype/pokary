@@ -76,8 +76,10 @@ export const nav = {
   ink: '#2A1F12',
   inkOn: '#F0D8A8',
   tick: '#FFD27A',
-  plate: 'rgba(7,5,5,0.82)',
-  plateEdge: 'rgba(255,210,122,0.5)',
+  /** The Set out slot, pressed into the bar: recessed fill, dark top/left bevel, light bottom/right. */
+  plate: 'rgba(7,5,5,0.55)',
+  plateBevelDark: 'rgba(0,0,0,0.65)',
+  plateBevelLight: 'rgba(255,240,225,0.22)',
   /** The safe-area strip under the bar. */
   under: '#4A3520',
 };
