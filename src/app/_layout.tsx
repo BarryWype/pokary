@@ -41,7 +41,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack screenOptions={screenOptions}>
         <Stack.Screen name="menu" options={{ headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="index" options={{ title: 'The Guild Hall' }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="location" options={{ title: 'Set out' }} />
         <Stack.Screen name="squad" options={{ title: 'The Squad' }} />
         <Stack.Screen name="hero" options={{ title: 'Mercenary', headerShown: false }} />

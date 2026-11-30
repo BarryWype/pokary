@@ -5,6 +5,7 @@ import { gearName, itemById } from '@/content/lookup';
 import { GameIcon } from '@/components/GameIcon';
 import { neighbours } from '@/game/dungeon/generate';
 import { enterRoom, startRun } from '@/game/dungeon/run';
+import { migrateSave } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import { useGameStore } from '@/store/gameStore';
 
@@ -27,6 +28,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockRouteParams,
   usePreventRemove: () => {},
+  useFocusEffect: (cb: () => void | (() => void)) => jest.requireActual('react').useEffect(cb, []),
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
 }));
 
@@ -135,6 +137,94 @@ describe('the screens', () => {
       useGameStore.setState({ profile, offer: null });
     });
     expect(textOf(render(<Home />))).toContain('Set out');
+  });
+
+  it('has a bottom nav on the hall: Inventory, Set out, Settings, Roster', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Home />);
+    const nav = tree.root.find((n) => n.props.testID === 'hall-nav');
+    const entry = (label: string) => nav.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label)[0];
+    expect(['Inventory', 'Set out', 'Settings', 'Roster'].map((l) => !!entry(l))).toEqual([true, true, true, true]);
+    // The default panel is the guild overview, with the squad at a glance.
+    expect(textOf(tree)).toContain('The Guild Hall');
+    expect(textOf(tree)).toContain('The squad');
+    // Roster swaps in the hero list (no Squad button any more), and a second tap goes back.
+    act(() => entry('Roster').props.onPress());
+    expect(entry('Roster').props.accessibilityState).toMatchObject({ selected: true });
+    expect(tree.root.findAllByProps({ title: 'Squad' })).toHaveLength(0);
+    expect(textOf(tree)).not.toContain('The squad');
+    act(() => entry('Roster').props.onPress());
+    expect(textOf(tree)).toContain('The squad');
+    act(() => entry('Inventory').props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith('/inventory');
+    act(() => entry('Set out').props.onPress());
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/location');
+    // Settings waits for the main menu route; Set out waits for a squad.
+    expect(entry('Settings').props.disabled).toBe(true);
+    act(() => tree.unmount());
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, squad: [] } });
+    });
+    const empty = render(<Home />);
+    const setOut = empty.root.find((n) => n.props.testID === 'hall-nav').findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === 'Set out')[0];
+    expect(setOut.props.disabled).toBe(true);
+  });
+
+  it('opens the hall’s building panels from the frieze and renovates the inn', () => {
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, gold: 100 }, run: null });
+    });
+    const tree = render(<Home />);
+    expect(textOf(tree)).toContain('Set out');
+    expect(textOf(tree)).toContain('Hollowmere');
+    // The frieze measures its width on layout; feed it a 390 pt phone.
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Looking for work');
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Renovate: Patch the roof' })[0].props.onPress());
+    const after = useGameStore.getState().profile!;
+    expect(after.innTier).toBe(1);
+    expect(after.gold).toBe(20);
+    // Tapping the open building again closes back to the guild overview.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('The Guild Hall');
+    // The shop building opens the store panel, the site a locked one.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
+    expect(textOf(tree)).toContain("Marrow's Goods");
+    expect(textOf(tree)).toContain('Tap an item to see what it does.');
+    act(() => screen!.unmount());
+    const tree2 = render(<Home />);
+    act(() => {
+      for (const node of tree2.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree2.root.findAllByProps({ accessibilityLabel: 'Empty site' })[0].props.onPress());
+    expect(textOf(tree2)).toContain('Could become');
+  });
+
+  it('opens the tavern for a version 4 save (no tavern field) after migration — no crash', () => {
+    // A v4 save as the guild-village build wrote it: innTier present, no tavern.
+    const { tavern: _tavern, ...v4profile } = profile;
+    const migrated = migrateSave({ offer: null, profile: v4profile, run: null }, 4);
+    expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
+    act(() => {
+      useGameStore.setState({ profile: migrated.profile, run: null });
+    });
+    const tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Looking for work');
   });
 
   it('sends a run in progress back to the map when the app opens', () => {
@@ -463,6 +553,9 @@ describe('the screens', () => {
     });
     const tree = render(<Shop />);
     expect(textOf(tree)).toContain('40 gold');
+    // The stock is a grid; tapping the firebomb cell opens its tooltip with the Buy button.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Fire damage to every enemy');
     const firebomb = tree.root.findAllByProps({ accessibilityLabel: 'Buy Firebomb' })[0];
     act(() => firebomb.props.onPress());
     const after = useGameStore.getState().profile!;

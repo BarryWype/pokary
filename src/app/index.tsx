@@ -1,26 +1,39 @@
-import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
+import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
-import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
+import { BottomNav } from '@/components/village/BottomNav';
+import { ShopPanel } from '@/components/village/ShopPanel';
+import { SitePanel } from '@/components/village/SitePanel';
+import { TavernPanel } from '@/components/village/TavernPanel';
+import { VillageFrieze } from '@/components/village/VillageFrieze';
+import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { claimRecruit, isInjured } from '@/game/profile';
+import { hallOverview, villageNames, type VillageBuilding } from '@/content/village';
+import { isInjured, rosterCap } from '@/game/profile';
+import { heroStats } from '@/game/team/team';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
 /** A new player picks their first three heroes from the offer. */
 function NewGame() {
+  const insets = useSafeAreaInsets();
   const offer = useGameStore((s) => s.offer);
   const beginOffer = useGameStore((s) => s.beginOffer);
   const startGame = useGameStore((s) => s.startGame);
   const [picked, setPicked] = useState<string[]>([]);
   if (!offer) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.title}>Pocket Mercenaries</Text>
         <Text style={styles.lead}>Hire a squad of three, then take them into the dark.</Text>
         <Button title="New game" onPress={beginOffer} />
@@ -41,40 +54,151 @@ function NewGame() {
   );
 }
 
-/** Between runs: the roster, the free recruit, and the way out. */
+type HallPanel = 'overview' | 'roster' | 'tavern' | 'shop' | 'site';
+const panelOf = (open: VillageBuilding | null, roster: boolean): HallPanel =>
+  open === 'inn' ? 'tavern' : open === 'shop' ? 'shop' : open ? 'site' : roster ? 'roster' : 'overview';
+
+/** The main menu route (`/menu`, from the main-menu branch) is merged: Settings opens it. */
+const SETTINGS_READY = true;
+
+/**
+ * Between runs: the village frieze up top (tap the inn, the shop or a rubble
+ * site to open its panel), the guild overview or a building's or the roster's
+ * panel below, and the bottom nav bar.
+ */
 function Hall() {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  // No nav header on this route: keep the top bar clear of the status bar.
+  const insets = useSafeAreaInsets();
   const profile = useGameStore((s) => s.profile)!;
-  const updateProfile = useGameStore((s) => s.updateProfile);
-  const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
+  const [open, setOpen] = useState<VillageBuilding | null>(null);
+  const [roster, setRoster] = useState(false);
+  const panel = panelOf(open, roster);
+  const hero = (id: string) => router.push({ pathname: '/hero', params: { id } });
+  /** Back to the guild overview, the default panel. */
+  const home = useCallback(() => {
+    setOpen(null);
+    setRoster(false);
+  }, []);
+
+  // Re-entering the hall from another route lands on the overview; Android back closes a panel first.
+  useFocusEffect(home);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (open || roster) {
+          home();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [open, roster, home]),
+  );
+
   return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <View style={styles.row}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <View style={styles.topBar}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.villageName}>{villageNames.village}</Text>
+          <Text style={styles.guildLine}>{`${villageNames.guild} · ${profile.runsPlayed} runs`}</Text>
+        </View>
         <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
-        <Text style={styles.muted}>{`Runs: ${profile.runsPlayed}`}</Text>
       </View>
-      <Button title="Set out" emoji="🗺️" disabled={profile.squad.length === 0} onPress={() => router.navigate('/location')} />
-      <Button title="Store" emoji="🛒" onPress={() => router.push('/shop')} />
-      <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
-      {offer ? (
-        <Panel>
-          <Text style={styles.heading}>The tavern’s free recruit</Text>
-          <Text style={styles.muted}>Your squad lacked these families. Take one for free.</Text>
-          {offer.map(({ hero, gear }, i) => (
-            <HeroCard key={hero.id} hero={hero} roster={{ gear }} onPress={() => updateProfile((p) => claimRecruit(p, i))} />
-          ))}
-        </Panel>
-      ) : null}
-      <View style={styles.row}>
+      <VillageFrieze
+        tier={profile.innTier}
+        open={open}
+        onSelect={(b) => {
+          setRoster(false);
+          setOpen(open === b ? null : b);
+        }}
+      />
+      <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
+        <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
+          <Animated.View key={panel} entering={reduceMotion ? undefined : FadeIn.duration(150)}>
+            {panel === 'overview' ? <GuildOverview profile={profile} onHero={hero} /> : null}
+            {panel === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
+            {panel === 'tavern' ? <TavernPanel onClose={home} /> : null}
+            {panel === 'shop' ? <ShopPanel onClose={home} /> : null}
+            {panel === 'site' ? <SitePanel onClose={home} /> : null}
+          </Animated.View>
+        </ScrollView>
+      </BronzeFrame>
+      <BottomNav
+        active={panel === 'roster' ? 'roster' : null}
+        canSetOut={profile.squad.length > 0}
+        settingsReady={SETTINGS_READY}
+        onPress={(entry) => {
+          if (entry === 'inventory') router.push('/inventory');
+          else if (entry === 'setOut') router.navigate('/location');
+          else if (entry === 'roster') {
+            // Roster toggles: a second tap goes back to the overview.
+            setOpen(null);
+            setRoster(panel !== 'roster');
+          }
+          else if (entry === 'settings') router.push({ pathname: '/menu', params: { from: 'game' } });
+        }}
+      />
+    </View>
+  );
+}
+
+type Guild = NonNullable<ReturnType<typeof useGameStore.getState>['profile']>;
+
+/** The default panel: the guild at a glance (gold, heroes, runs), the squad, and where to tap next. */
+function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: string) => void }) {
+  const squad = profile.squad.flatMap((s) => profile.roster.heroes.filter((h) => h.id === s.heroId));
+  const stat = (value: string, label: string) => (
+    <View style={styles.stat}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+  return (
+    <>
+      <Text style={styles.heading}>{hallOverview.title}</Text>
+      <View style={styles.stats}>
+        {stat(String(profile.gold), 'gold banked')}
+        {stat(`${profile.roster.heroes.length} / ${rosterCap(profile)}`, 'heroes')}
+        {stat(String(profile.runsPlayed), profile.runsPlayed === 1 ? 'run' : 'runs')}
+      </View>
+      <Text style={styles.subHeading}>The squad</Text>
+      {squad.length === 0 ? <Text style={styles.muted}>No one in the squad: pick it when you set out.</Text> : null}
+      {squad.map((h) => {
+        const heroClass = heroClasses[h.classId];
+        const maxHp = heroStats(profile.roster, h).hp;
+        return (
+          <Pressable key={h.id} accessibilityRole="button" accessibilityLabel={`Sheet: ${h.name}`} onPress={() => onHero(h.id)} style={styles.member}>
+            <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={32} />
+            <View style={styles.memberLines}>
+              <Text style={styles.memberName}>{`${h.name} · ${heroClass.name}, level ${h.level}`}</Text>
+              <HpBar hp={isInjured(profile, h.id) ? 0 : maxHp} maxHp={maxHp} />
+            </View>
+            {isInjured(profile, h.id) ? <Text style={styles.bad}>Injured</Text> : null}
+          </Pressable>
+        );
+      })}
+      <Text style={styles.hint}>{hallOverview.hint}</Text>
+    </>
+  );
+}
+
+/** The roster panel: the guild's heroes, with their squad mark and injuries. */
+function RosterPanel({ profile, onHero }: { profile: Guild; onHero: (id: string) => void }) {
+  return (
+    <>
+      <View style={styles.header}>
         <Text style={styles.heading}>Roster</Text>
-        <Button small title="Squad" onPress={() => router.navigate('/squad')} />
+        <Text style={styles.muted}>{`${profile.roster.heroes.length} / ${rosterCap(profile)}`}</Text>
       </View>
       {profile.roster.heroes.map((hero) => (
-        <HeroCard key={hero.id} hero={hero} roster={profile.roster} onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })}>
+        <HeroCard key={hero.id} hero={hero} roster={profile.roster} onPress={() => onHero(hero.id)}>
+          {profile.squad.some((s) => s.heroId === hero.id) ? <Text style={styles.squadMark}>In the squad</Text> : null}
           {isInjured(profile, hero.id) ? <IconLabel emoji="🩹" label="Injured: sits out the next run" labelStyle={styles.bad} /> : null}
         </HeroCard>
       ))}
-    </ScrollView>
+    </>
   );
 }
 
@@ -90,12 +214,30 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: ui.background },
   page: { padding: 16, gap: 10 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   title: { fontSize: 36 },
   lead: { fontSize: 18, textAlign: 'center' },
-  heading: { fontSize: 22 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  muted: { color: ui.textMuted },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8 },
+  titleBlock: { flex: 1 },
+  villageName: { fontSize: 22 },
+  guildLine: { fontSize: 12, color: ui.textMuted },
+  lower: { flex: 1, marginHorizontal: 12, marginTop: 10, marginBottom: 10 },
+  lowerScroll: { flex: 1 },
+  lowerContent: { padding: 10, gap: 8 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  heading: { fontSize: 22, flex: 1 },
+  muted: { color: ui.textMuted, fontSize: 14 },
+  squadMark: { fontSize: 13, color: ui.gild },
+  subHeading: { fontSize: 16, color: ui.textMuted },
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, alignItems: 'center', paddingVertical: 6, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.rim },
+  statValue: { fontSize: 20 },
+  statLabel: { fontSize: 12, color: ui.textMuted },
+  member: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.rim },
+  memberLines: { flex: 1, gap: 4 },
+  memberName: { fontSize: 14 },
+  hint: { fontSize: 13, color: ui.textMuted, marginTop: 4 },
   bad: { color: ui.danger },
 });

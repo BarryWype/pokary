@@ -1,14 +1,15 @@
 import { heroClasses } from '@/content/heroes';
 import { runRules } from '@/content/locations';
 import { itemById } from '@/content/lookup';
-import { baseClasses, squadSize } from '@/content/roster';
+import { baseClasses, rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
 
 import type { SquadSlot } from './dungeon/run';
+import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
 import { addXp, healingPotion } from './team/team';
-import type { GearDef, Roster } from './types';
+import type { GearDef, InnTier, Roster } from './types';
 
 // The player's guild between runs: the roster, its gear and consumables, the
 // gold banked, the squad they last set up.
@@ -26,8 +27,12 @@ export type Profile = {
   squad: SquadSlot[];
   /** The tavern's free recruit after the first run: its offer, until one is taken. */
   freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
+  /** The tavern's new faces since the last run, hired for gold; a fresh set after every run. */
+  tavern: { offer: Recruit[]; hired: boolean[] };
   /** Whether the first-fight tutorial has been shown. */
   seenTutorial: boolean;
+  /** The guild inn's look on the village frieze: 0 run down, 1 patched, 2 restored. */
+  innTier: InnTier;
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
   seenMapLegend?: boolean;
   /** The seed the next run's map and the free recruit draw from. */
@@ -49,7 +54,9 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     injured: {},
     squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back' })),
     freeRecruit: null,
+    tavern: { offer: [], hired: [] },
     seenTutorial: false,
+    innTier: 0,
     seed,
   };
 }
@@ -138,6 +145,7 @@ export function bankRun(profile: Profile, run: RunState): Profile {
     squad: profile.squad.filter((s) => !(injured[s.heroId] > 0)),
     runsPlayed,
     freeRecruit: profile.freeRecruit ?? (runsPlayed === 1 ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
+    tavern: { offer: tavernOffer(profile.seed, runsPlayed), hired: Array(tavernRules.offerSize).fill(false) },
     seed: `${profile.seed}+`,
   };
 }
@@ -150,10 +158,44 @@ export function freeRecruitOffer(profile: Profile, squad: string[]): Recruit[] {
   return lacking.slice(0, 3).map((classId, i) => recruit(`h${n + i + 1}`, classId, `${profile.seed}|tavern`));
 }
 
+/** The tavern's new faces after the `runsPlayed`th run: different base classes, drawn from the guild's seed. */
+export function tavernOffer(seed: string, runsPlayed: number): Recruit[] {
+  const rng = createRng(`${seed}|tavern|${runsPlayed}`);
+  const classes = [...baseClasses];
+  return Array.from({ length: Math.min(tavernRules.offerSize, classes.length) }, (_, i) => {
+    const classId = classes.splice(rng.int(0, classes.length - 1), 1)[0];
+    return recruit(`r${runsPlayed}x${i}`, classId, `${seed}|tavern|${runsPlayed}`);
+  });
+}
+
+/** What hiring a new face costs: dearer for each hero beyond the starting squad. */
+export const recruitCost = (profile: Pick<Profile, 'roster'>) =>
+  tavernRules.base + tavernRules.perExtraHero * Math.max(0, profile.roster.heroes.length - squadSize);
+
+/** Hires one of the tavern's new faces for gold; refused when gold is short, the roster full, or they are already hired. */
+export function hireRecruit(profile: Profile, index: number): Profile {
+  const pick = profile.tavern.offer[index];
+  const cost = recruitCost(profile);
+  if (!pick || profile.tavern.hired[index] || rosterFull(profile) || profile.gold < cost) return profile;
+  return {
+    ...profile,
+    gold: profile.gold - cost,
+    roster: { heroes: [...profile.roster.heroes, pick.hero], gear: [...profile.roster.gear, ...pick.gear] },
+    tavern: { ...profile.tavern, hired: profile.tavern.hired.map((h, i) => h || i === index) },
+  };
+}
+
+/** How many heroes the guild can house: the inn's renovations make room. */
+export const rosterCap = (profile: Pick<Profile, 'innTier'>) => rosterCapByInnTier[Math.min(profile.innTier, rosterCapByInnTier.length - 1)];
+
+/** Whether the roster has no room left: a full guild can't hire, but keeps whoever it has, even over the cap. */
+export const rosterFull = (profile: Profile) => profile.roster.heroes.length >= rosterCap(profile);
+
+/** Hires one of the free recruits; refused while the roster is full, and the offer waits for room. */
 export function claimRecruit(profile: Profile, index: number): Profile {
   const offer = profile.freeRecruit;
   const pick = offer && !offer.claimed ? offer.offer[index] : undefined;
-  if (!pick) return profile;
+  if (!pick || rosterFull(profile)) return profile;
   return {
     ...profile,
     roster: { heroes: [...profile.roster.heroes, pick.hero], gear: [...profile.roster.gear, ...pick.gear] },

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 
 import { pixel, ui } from '@/theme';
 
@@ -16,12 +16,13 @@ type Props = {
   small?: boolean;
   /** Overrides the accessibility label (defaults to `title`, e.g. when several buttons share a title). */
   accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
 };
 
 /** A pixel-art button: square, outlined, bevelled; the bevel flips while pressed. */
-export function Button({ title, onPress, disabled, color = ui.surfaceRaised, emoji, icon, small, accessibilityLabel }: Props) {
+export function Button({ title, onPress, disabled, color = ui.surfaceRaised, emoji, icon, small, accessibilityLabel, style }: Props) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.outline, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.outline, disabled && styles.disabled, style]}>
       {({ pressed }) => (
         <View style={[styles.face, small && styles.small, { backgroundColor: color }, pressed && styles.pressed]}>
           {emoji ? (

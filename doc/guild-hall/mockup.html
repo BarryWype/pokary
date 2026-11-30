@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guild hall mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jacquarda+Bastarda+9&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a game studio's UI comp; three live phones on a dark table.
+   IDEA: a frieze of the village carved along the top, the guild's people below.
+   PICTURE: the pixel village itself: a sagging inn between two rubble sites, fog beyond.
+   COLOUR and TYPE: the game's browns and greys, worn bronze frames, one warm lamp glow. Pixelify Sans + blackletter titles.
+   LAYOUT: title, three phones (village, scrolled to rubble, tavern open), then notes. */
+:root{color-scheme:dark;--bg:#161010;--panel:#1e1918;--deep:#070505;--btn:#29221f;--slot:#31211d;--ink:#bdb2a5;--dim:#7a6f67;
+ --bz:#8a6a3f;--bzd:#4a3520;--bzl:#b58f5a;--pat:#4f7d68;--hp:#8e2a22;--hpl:#c0453a;--lamp:#e0a04a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0f0b0b;color:var(--ink);font:16px/1.5 "Pixelify Sans",system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(4vw,16px) 4px;max-width:1000px}
+h1{font:400 42px/1.05 "Jacquarda Bastarda 9",serif;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;color:var(--dim);max-width:72ch}
+.row{display:flex;flex-wrap:wrap;gap:28px;padding:22px max(4vw,16px) 20px;align-items:flex-start}
+.col{width:352px;max-width:100%}
+.col h2{font:600 17px/1.2 "Pixelify Sans";margin:0 0 4px}.col .sub{color:var(--dim);font-size:13px;margin:0 0 10px;min-height:2.6em}
+.notes{padding:0 max(4vw,16px) 40px;max-width:860px;color:var(--dim)}
+.notes h3{font:400 26px/1.1 "Jacquarda Bastarda 9";color:var(--ink);margin:18px 0 6px}
+.notes b{color:var(--ink);font-weight:600}.notes li{margin:5px 0}
+button{font:inherit;color:inherit}button:focus-visible{outline:2px solid var(--bzl);outline-offset:2px}
+svg{display:block}.fr{position:absolute;pointer-events:none;overflow:visible;z-index:3}
+
+.phone{width:352px;max-width:100%;border-radius:30px;padding:12px;background:#000;box-shadow:0 0 0 2px #2a2422,0 30px 60px #000c}
+.scr{position:relative;height:740px;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 50% 60%,transparent 50%,#000a),var(--bg);display:flex;flex-direction:column}
+
+/* top bar */
+.tb{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;position:relative;z-index:4}
+.tb .vn{flex:1;line-height:1.05}.tb .vn b{font:400 22px/1 "Jacquarda Bastarda 9"}.tb .vn small{display:block;font-size:11.5px;color:var(--dim)}
+.chip{display:flex;align-items:center;gap:5px;font-size:13px;background:var(--btn);border:2px solid var(--deep);padding:2px 8px;height:30px;position:relative}
+.chip svg{width:14px;height:14px}
+.cog{width:32px;height:32px;display:grid;place-items:center;background:var(--btn);border:2px solid var(--deep);position:relative;cursor:pointer}
+.cog svg{width:18px;height:18px}
+
+/* frieze */
+.friezeWrap{position:relative;height:214px;flex:none}
+.frieze{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab}
+.frieze::-webkit-scrollbar{display:none}
+.frieze .world{position:relative;width:960px;height:100%}
+.frieze .world>svg{position:absolute;inset:0;width:960px;height:214px}
+.snap{position:absolute;top:0;width:1px;height:1px;scroll-snap-align:center}
+.hot{position:absolute;background:none;border:0;cursor:pointer;padding:0}
+.hot:hover .tag,.hot:focus-visible .tag,.hot.show .tag{opacity:1;transform:translate(-50%,0)}
+.tag{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translate(-50%,4px);opacity:0;transition:.2s;white-space:nowrap;font-size:11.5px;background:var(--deep);border:1px solid var(--bz);color:var(--bzl);padding:1px 7px;pointer-events:none}
+.hot.inn .tag,.hot.on .tag{opacity:1;transform:translate(-50%,0)}.hot.on .tag{background:#2a1f12;color:#ffd27a;border-color:var(--bzl)}.frieze.grab{cursor:grabbing}
+.edge{position:absolute;top:0;bottom:0;width:26px;pointer-events:none;z-index:2;display:grid;place-items:center;color:var(--bzl);font-size:14px;opacity:.7}
+.edge.l{left:0;background:linear-gradient(90deg,#0d0909cc,transparent)}.edge.r{right:0;background:linear-gradient(-90deg,#0d0909cc,transparent)}
+.edge.off{opacity:0}
+.rail{position:relative;height:0}
+
+/* actions */
+.acts{display:grid;grid-template-columns:1.6fr 1fr;gap:8px;padding:12px 12px 6px}
+.ab{height:44px;background:var(--btn);border:2px solid var(--deep);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;position:relative;font-size:14px}
+.ab.main{background:#3a2a1e;color:#f0d8a8}
+.ab svg{width:16px;height:16px}
+
+/* lower area */
+.low{flex:1;display:flex;flex-direction:column;margin:6px 12px 12px;position:relative;min-height:0}
+.lowIn{position:relative;flex:1;background:var(--panel);border:2px solid var(--deep);display:flex;flex-direction:column;min-height:0}
+.lh{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+.lh b{font:400 22px/1 "Jacquarda Bastarda 9";flex:1}
+.lh small{font-size:12px;color:var(--dim)}
+.sq{height:30px;padding:0 10px;background:var(--btn);border:2px solid var(--deep);cursor:pointer;font-size:13px;position:relative}
+.x{width:32px;height:32px;background:var(--btn);border:2px solid var(--deep);cursor:pointer;position:relative}
+.list{overflow-y:auto;padding:4px 10px 10px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:#3a3230 transparent}
+.hero{display:grid;grid-template-columns:50px 1fr auto;gap:2px 10px;align-items:center;justify-items:start;text-align:left;background:#191413;border:1px solid #2e2624;padding:8px;cursor:pointer;width:100%}
+.hero:active{background:#221b19}
+.hero .pf{grid-column:1;grid-row:1/4;width:50px;height:50px;background:var(--slot);display:grid;place-items:center;position:relative}
+.hero .pf svg{width:36px;height:36px}
+.hero .nm{grid-column:2;grid-row:1;font-weight:600;font-size:15px;line-height:1.1}.hero .nm small{font-weight:400;color:var(--dim);font-size:12px;margin-left:5px}
+.hero .ln{grid-column:2;grid-row:2;font-size:12px;color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
+.hero .ln i{font-style:normal;color:var(--bzl)}
+.hero .go{grid-column:3;grid-row:1/4;color:var(--dim);font-size:13px}
+.hero .bar{grid-column:2;grid-row:3;width:100%;height:4px;background:var(--deep);position:relative;margin-top:3px}.hero .bar i{position:absolute;inset:0;right:auto;background:var(--hp)}
+.hero.inj .pf{filter:grayscale(.6) brightness(.7)}.hero .st{font-size:11px;color:#e0907a}
+.inSquad{position:absolute;top:-5px;left:-5px;font-size:9.5px;background:var(--bzd);color:#f0d8a8;padding:0 4px;line-height:14px}
+
+/* tavern */
+.free{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#ffd27a;background:#2a1f12;border:1px solid var(--bz);padding:1px 8px;margin:0 12px 6px;align-self:flex-start}
+.rec .hire{grid-column:3;grid-row:1/4}.rec .traits{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:4px}.rec{display:grid;justify-items:start;grid-template-columns:50px 1fr auto;gap:3px 10px;align-items:center;background:#191413;border:1px solid #2e2624;padding:8px}
+.rec .pf{grid-column:1;grid-row:1/4;width:50px;height:50px;background:var(--slot);display:grid;place-items:center;position:relative}.rec .pf svg{width:36px;height:36px}
+.rec .nm{grid-column:2;grid-row:1;font-weight:600;font-size:15px;line-height:1.1}.rec .nm small{font-weight:400;color:var(--dim);font-size:12px;margin-left:5px}
+.traits{display:flex;gap:4px;flex-wrap:wrap}
+.tr{font-size:10.5px;padding:0 6px;border:1px solid #3a3230;color:var(--ink);line-height:16px}.tr.g{border-color:#4f6a3a;color:#a8d08a}
+.rec .ln{grid-column:2;grid-row:3;font-size:11.5px;color:var(--dim)}
+.hire{grid-row:1/4;width:72px;height:54px;background:var(--btn);border:2px solid var(--deep);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;position:relative;font-size:13px}
+.hire small{font-size:11px;color:#ffd27a}
+.hire.done{opacity:.45;cursor:default}
+.foot{font-size:11.5px;color:var(--dim);padding:4px 12px 10px;display:flex;justify-content:space-between}
+.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);border:1px solid var(--bz);color:var(--bzl);font-size:12.5px;padding:6px 12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;white-space:nowrap}
+.toast.on{opacity:1}
+.smoke{animation:smoke 4s linear infinite;opacity:0;transform-box:fill-box}
+.smoke.s1{animation-delay:1.3s}.smoke.s2{animation-delay:2.6s}
+.lights,.glow{animation:flick 2.6s steps(3) infinite}
+@keyframes smoke{0%{opacity:0;transform:translate(0,0)}20%{opacity:.5}100%{opacity:0;transform:translate(6px,-26px)}}
+.flick{animation:flick 2.4s steps(3) infinite}
+@keyframes flick{50%{opacity:.75}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.smoke{opacity:.3}}
+@media(max-width:600px){h1{font-size:34px}.row{justify-content:center}}
+
+.sec{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin:4px 2px -2px}
+.reno,.ware{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;background:#191413;border:1px solid #2e2624;padding:8px}
+.reno .pf,.ware .pf{width:40px;height:40px;background:var(--slot);display:grid;place-items:center;position:relative}.reno .pf svg,.ware .pf svg{width:26px;height:26px}
+.reno b,.ware b{display:block;font-weight:600;font-size:14px;line-height:1.15}.reno small,.ware small{display:block;font-size:11.5px;color:var(--dim);line-height:1.3}
+.reno.lock,.reno.done{opacity:.6}
+.buy{min-width:62px;height:36px;padding:0 8px;background:var(--btn);border:2px solid var(--deep);display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;position:relative;font-size:13px;color:#ffd27a}
+.buy svg{width:12px;height:12px}.buy:disabled{color:var(--dim);cursor:default}
+.tabs{display:flex;gap:8px;padding:0 12px 6px}.tab{flex:1;height:30px;background:var(--btn);border:2px solid var(--deep);position:relative;cursor:pointer;font-size:13px;color:var(--dim)}.tab.on{background:#3a2a1e;color:#f0d8a8}
+.lore{margin:2px 2px 4px;font-size:12.5px;color:var(--dim);line-height:1.4}
+.ghost{display:flex;justify-content:space-between;border:1px dashed #3a3230;padding:8px 10px;font-size:13px;color:#5e5650}.ghost small{font-size:11px}
+.rec.gone{opacity:.45}
+.toggle{display:inline-flex;gap:0;margin-top:14px;border:2px solid var(--deep);background:var(--btn)}.toggle button{background:none;border:0;padding:5px 14px;cursor:pointer;color:var(--dim);font-size:14px}.toggle button[aria-pressed=true]{background:#3a2a1e;color:#f0d8a8}
+.stages{display:flex;flex-wrap:wrap;gap:24px;padding:4px max(4vw,16px) 24px}
+.stage{width:240px}.stage div{background:#1a1312;border:2px solid #2a2422;padding:8px 8px 0;image-rendering:pixelated}.stage b{display:block;margin-top:8px;font-weight:600}.stage small{color:var(--dim);font-size:13px}
+.stagesH{padding:10px max(4vw,16px) 0}.stagesH h3{font:400 26px/1.1 "Jacquarda Bastarda 9";margin:0}.stagesH p{margin:4px 0 8px;color:var(--dim);max-width:72ch}
+</style></head><body>
+<header>
+<h1>The guild hall, as a village</h1>
+<p>The village is one long strip across the top that you pan freely left and right. The inn sits in the middle, small and run down, with the shop just peeking in at the right edge to show the strip goes on. Empty rubble sites wait past both, and fog hides the rest. Tap the inn, the shop or a site and the lower half swaps to it. All four phones work: drag the frieze, tap things, renovate the inn.</p>
+<div class="toggle" role="group" aria-label="Time of day"><button data-mode="night" aria-pressed="true">Night</button><button data-mode="day" aria-pressed="false">Day</button></div>
+</header>
+<div class="row">
+ <div class="col"><h2>Landing</h2><p class="sub">The inn is centred. About 15% of the shop shows on the right as a hint that the strip pans.</p><div class="phone"><div class="scr" data-start="inn"></div></div></div>
+ <div class="col"><h2>Tavern open</h2><p class="sub">Tap the inn. Renovation sits at the top, then the free recruit. ✕ or the inn again brings the roster back.</p><div class="phone"><div class="scr" data-start="tavern"></div></div></div>
+ <div class="col"><h2>Shop open</h2><p class="sub">Tap the shop. The frieze glides to centre it, and the store replaces the roster.</p><div class="phone"><div class="scr" data-start="shop"></div></div></div>
+ <div class="col"><h2>Panned to a site</h2><p class="sub">The rubble is as far as you can see. Tapping it opens a build panel, locked for now.</p><div class="phone"><div class="scr" data-start="site"></div></div></div>
+</div>
+<div class="stagesH"><h3>The inn grows with the guild</h3><p>Three stages, each a separate sprite on the same footprint. Stage 1 is what a new guild starts with.</p></div>
+<div class="stages">
+ <div class="stage"><div data-stage="0"></div><b>1. Run down</b><small>Hole in the roof, boarded window, broken fence.</small></div>
+ <div class="stage"><div data-stage="1"></div><b>2. Patched</b><small>Roof patched, both windows lit, fence mended, a flower box.</small></div>
+ <div class="stage"><div data-stage="2"></div><b>3. Restored</b><small>An upper floor, a dormer, two chimneys and the guild's banner.</small></div>
+</div>
+<div class="notes">
+<h3>What changed and what's in the plan</h3>
+<ul>
+<li><b>A free-panning strip:</b> no cells or snapping. It glides with momentum and stops at the fog. Tapping a building glides it to the centre.</li>
+<li><b>The shop</b> is a building to the right of the inn. It replaces the Store button, so the rail keeps only Set out and Inventory.</li>
+<li><b>Layout follows the screen width:</b> on any phone the inn starts centred, the west site sits just out of view, and about 15% of the shop peeks in on the right.</li>
+<li><b>The inn is smaller</b> and has three renovation stages, bought from the tavern panel. Prices here are placeholders.</li>
+<li><b>Rubble sites</b> open a build panel that is locked for now. Each future building pushes the fog back and widens the strip.</li>
+<li><b>Set out could later become the village gate</b> at the end of the strip, once there is room for it.</li>
+<li><b>Atmosphere:</b> chimney smoke, flickering windows and lamps, all off under reduced motion. Day or night follows the device clock.</li>
+<li><b>The tavern</b> keeps today's rule: one free recruit after a run, pick one of the offer. Hiring has no gold cost in the game today, so none is shown.</li>
+</ul>
+<p>The village name, shop name, renovation prices and the pixel art are placeholders.</p>
+</div>
+<script>
+/* Pocket Mercenaries: guild hall village frieze art.
+   All art is drawn in world units (wu). The frieze is 107 wu tall and shown at 2 points per wu.
+   Each building is drawn around a local x = 0 (its centre); y is absolute (ground line at y = 80). */
+const ART = (() => {
+const H = 107, GROUND = 80;
+const R = (x, y, w, h, c, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" ${extra}/>`;
+const rot = (x, y, w, h, c, deg, cx, cy) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" transform="rotate(${deg} ${cx} ${cy})"/>`;
+const C = {
+  timber: '#3a2a1e', timberD: '#2a1a10', plaster: '#6a5a48', plasterD: '#5e4f3e', stone: '#4a4440', stoneL: '#5f5752',
+  roof: '#5a3a2a', roofD: '#4a2e22', roofL: '#6a4632', patch: '#7a5a40', hole: '#120c0b', lamp: '#e0a04a', lampL: '#ffd27a',
+  wood: '#5a4030', woodD: '#4a3424', bronze: '#8a6a3f', bronzeL: '#b58f5a', cloth: '#6a2a20', clothL: '#8a7a5a', smoke: '#6a5f58'
+};
+
+/* a stepped gable roof: rows from yBase upwards, base width w0, shrinking by k per row */
+function roof(yBase, w0, rows, k, holeAt) {
+  let s = '';
+  for (let i = 0; i < rows; i++) { const w = w0 - i * k; s += R(Math.round(-w / 2), yBase - i, Math.round(w), 1, i % 3 ? C.roof : C.roofD); }
+  for (let i = 2; i < rows - 2; i += 3) { const w = w0 - i * k; for (let x = Math.round(-w / 2) + 2; x < w / 2 - 2; x += 6) s += R(x, yBase - i, 3, 1, C.roofL); }
+  return s;
+}
+function windowLit(x, y, w, h) { return R(x, y, w, h, C.timber) + R(x + 1, y + 1, w - 2, h - 2, C.lamp) + R(x + Math.floor(w / 2), y + 1, 1, h - 2, C.timber) + R(x + 1, y + Math.floor(h / 2), w - 2, 1, C.timber); }
+function windowLight(x, y, w, h) { return R(x + 1, y + 1, w - 2, h - 2, C.lampL) + R(x + Math.floor(w / 2), y + 1, 1, h - 2, C.timber) + R(x + 1, y + Math.floor(h / 2), w - 2, 1, C.timber); }
+
+/* ---------- the inn, three stages ---------- */
+function inn(tier) {
+  let s = '', l = '';
+  if (tier < 2) {
+    s += R(-24, 76, 48, 4, C.stone) + R(-24, 76, 48, 1, C.stoneL);
+    s += R(-22, 56, 44, 20, C.plaster);
+    for (let y = 58; y < 76; y += 5) for (let x = -21; x < 21; x += 9) s += R(x + (y % 10 ? 0 : 4), y, 3, 1, C.plasterD);
+    [-22, -9, 7, 19].forEach(x => s += R(x, 56, 3, 20, C.timber)); s += R(-22, 56, 44, 2, C.timber) + R(-22, 66, 44, 1, C.timber);
+    s += roof(55, 54, 15, 3.4);
+    if (tier === 0) s += R(-13, 45, 6, 3, C.hole) + R(-12, 44, 4, 1, C.hole) + R(-7, 47, 2, 1, C.timber) + R(-15, 48, 3, 1, C.roofL); // hole in the roof
+    else s += R(-14, 44, 8, 4, C.patch) + R(-14, 46, 8, 1, '#6a4a34') + R(-11, 44, 1, 4, '#6a4a34'); // patched
+    s += R(8, 36, 5, 13, C.stone) + R(8, 36, 5, 1, C.stoneL) + R(9, 40, 2, 1, '#3a3230') + R(11, 44, 1, 1, '#3a3230'); // chimney
+    s += R(-5, 63, 10, 13, C.timber) + R(-4, 64, 8, 12, C.timberD) + R(0, 64, 1, 12, '#1a1008') + R(2, 70, 1, 2, C.bronzeL); // door
+    s += windowLit(-18, 59, 8, 7); l += windowLight(-18, 59, 8, 7);
+    if (tier === 0) s += R(10, 59, 8, 7, C.timber) + R(11, 60, 6, 5, C.hole) + rot(9, 61, 10, 2, '#7a5530', 18, 14, 62) + rot(9, 61, 10, 2, '#6a4a2a', -20, 14, 62);
+    else { s += windowLit(10, 59, 8, 7); l += windowLight(10, 59, 8, 7); s += R(10, 66, 8, 2, C.wood) + R(11, 65, 2, 1, '#8a3a2a') + R(15, 65, 2, 1, '#c0a040'); }
+    // lantern by the door
+    s += R(-8, 62, 2, 1, C.timber) + R(-8, 63, 2, 3, C.lamp); l += R(-8, 63, 2, 3, C.lampL);
+    // hanging sign
+    s += R(21, 57, 9, 1, C.timber) + R(22, 58, 1, 2, C.timber) + R(28, 58, 1, tier ? 2 : 1, C.timber);
+    s += `<g transform="rotate(${tier ? 0 : 8} 26 63)">${R(20, 60, 12, 7, '#7a5530')}${R(21, 61, 10, 5, C.bronze)}${R(23, 62, 4, 3, '#d9c08a')}${R(27, 63, 2, 1, '#d9c08a')}${R(22, 64, 1, 1, '#d9c08a')}</g>`;
+    // barrel
+    s += R(-30, 70, 6, 7, '#5a3a22') + R(-30, 72, 6, 1, C.timber) + R(-30, 75, 6, 1, C.timber);
+    // fence
+    if (tier === 0) {
+      [[-42, 72], [-38, 71], [-34, 73], [32, 72], [37, 74]].forEach(([x, y], i) => s += R(x, y, 2, GROUND - y + 1, C.wood) + (i % 2 ? '' : R(x, y + 3, i ? 6 : 9, 1, C.woodD)));
+      s += rot(39, 77, 8, 1, C.woodD, 25, 43, 77);
+    } else {
+      [-42, -38, -34, 32, 36, 40].forEach(x => s += R(x, 72, 2, 9, C.wood)); s += R(-42, 74, 10, 1, C.woodD) + R(-42, 77, 10, 1, C.woodD) + R(32, 74, 10, 1, C.woodD) + R(32, 77, 10, 1, C.woodD);
+    }
+    return { base: s, lights: l, smoke: [[10.5, 34]], glow: { x: 0, y: 64, rx: 40, ry: 26 } };
+  }
+  // tier 2: a full two-storey inn with a wing
+  s += R(-32, 76, 64, 4, C.stone) + R(-32, 76, 64, 1, C.stoneL);
+  s += R(-30, 58, 60, 18, C.plaster);
+  for (let y = 60; y < 76; y += 5) for (let x = -29; x < 29; x += 9) s += R(x + (y % 10 ? 0 : 4), y, 3, 1, C.plasterD);
+  [-30, -15, 12, 27].forEach(x => s += R(x, 58, 3, 18, C.timber)); s += R(-30, 58, 60, 2, C.timber);
+  s += R(-33, 42, 66, 2, C.timber) + R(-32, 44, 64, 14, C.plaster) + R(-33, 57, 66, 2, C.timber);
+  [-32, -18, -4, 10, 24, 29].forEach(x => s += R(x, 44, 3, 13, C.timber));
+  for (let i = 0; i < 6; i++) s += R(-31 + i * 11, 46, 1, 9, C.timber);
+  s += roof(41, 72, 18, 3.4);
+  s += R(-12, 26, 5, 14, C.stone) + R(-12, 26, 5, 1, C.stoneL) + R(14, 30, 5, 12, C.stone) + R(14, 30, 5, 1, C.stoneL);
+  // dormer
+  s += R(-4, 30, 8, 7, C.plaster) + R(-5, 29, 10, 1, C.roofD) + R(-4, 28, 8, 1, C.roof) + R(-3, 27, 6, 1, C.roof);
+  s += windowLit(-3, 31, 6, 5); l += windowLight(-3, 31, 6, 5);
+  s += R(-6, 63, 12, 13, C.timber) + R(-5, 64, 10, 12, C.timberD) + R(0, 64, 1, 12, '#1a1008') + R(3, 70, 1, 2, C.bronzeL);
+  [[-26, 62], [-14, 62], [14, 62]].forEach(([x, y]) => { s += windowLit(x, y, 9, 7); l += windowLight(x, y, 9, 7); });
+  [[-28, 47], [-14, 47], [0, 47], [14, 47]].forEach(([x, y]) => { s += windowLit(x + 2, y, 8, 7); l += windowLight(x + 2, y, 8, 7); s += R(x + 2, y + 7, 8, 2, C.wood) + R(x + 3, y + 6, 2, 1, '#8a3a2a') + R(x + 7, y + 6, 2, 1, '#c0a040'); });
+  s += R(-9, 62, 2, 1, C.timber) + R(-9, 63, 2, 3, C.lamp) + R(7, 62, 2, 1, C.timber) + R(7, 63, 2, 3, C.lamp); l += R(-9, 63, 2, 3, C.lampL) + R(7, 63, 2, 3, C.lampL);
+  // banner
+  s += R(30, 46, 1, 14, C.timber) + R(31, 47, 6, 10, C.cloth) + R(31, 57, 2, 2, C.cloth) + R(35, 57, 2, 1, C.cloth) + R(33, 50, 2, 3, C.bronzeL);
+  s += R(32, 60, 9, 1, C.timber) + `${R(31, 62, 12, 7, '#7a5530')}${R(32, 63, 10, 5, C.bronze)}${R(34, 64, 4, 3, '#d9c08a')}${R(38, 65, 2, 1, '#d9c08a')}`;
+  s += R(-38, 70, 6, 7, '#5a3a22') + R(-38, 72, 6, 1, C.timber) + R(-38, 75, 6, 1, C.timber) + R(-44, 71, 5, 6, '#5a3a22') + R(-44, 73, 5, 1, C.timber);
+  [-46, 36, 40, 44].forEach(x => s += R(x, 72, 2, 9, C.wood)); s += R(36, 74, 10, 1, C.woodD) + R(36, 77, 10, 1, C.woodD);
+  return { base: s, lights: l, smoke: [[-9.5, 24], [16.5, 28]], glow: { x: 0, y: 60, rx: 52, ry: 32 } };
+}
+const INN_BOX = { x: -48, y: 22, w: 96, h: 60 };
+
+/* ---------- the shop ---------- */
+function shop() {
+  let s = '', l = '';
+  s += R(-24, 76, 48, 4, C.stone) + R(-24, 76, 48, 1, C.stoneL);
+  s += R(-22, 58, 44, 18, C.plaster);
+  for (let y = 60; y < 76; y += 5) for (let x = -21; x < 21; x += 9) s += R(x + (y % 10 ? 0 : 4), y, 3, 1, C.plasterD);
+  [-22, 19].forEach(x => s += R(x, 58, 3, 18, C.timber));
+  // upper floor, overhanging, weathered planks
+  s += R(-25, 57, 50, 2, C.timber) + R(-24, 44, 48, 13, '#5a4a3a');
+  for (let x = -24; x < 24; x += 4) s += R(x, 44, 1, 13, '#4a3a2c');
+  s += R(-25, 43, 50, 1, C.timber);
+  s += roof(42, 54, 13, 3.6);
+  s += R(4, 36, 7, 2, C.hole) + R(5, 38, 4, 1, C.hole) + R(-18, 39, 3, 1, C.hole); // missing shingles
+  s += R(-14, 30, 4, 10, C.stone) + R(-14, 30, 4, 1, C.stoneL);
+  // upper windows: one lit, one with a hanging shutter
+  s += windowLit(-16, 47, 8, 7); l += windowLight(-16, 47, 8, 7);
+  s += R(8, 47, 8, 7, C.timber) + R(9, 48, 6, 5, C.hole) + R(6, 47, 2, 7, '#6a4a2a') + rot(16, 48, 3, 7, '#6a4a2a', 24, 17, 48);
+  // shop counter window and door
+  s += R(-18, 63, 22, 10, C.timber) + R(-17, 64, 20, 8, '#2a1a10') + R(-17, 70, 20, 2, C.wood);
+  s += R(-15, 66, 3, 4, '#7a5a30') + R(-11, 67, 2, 3, '#4f7d68') + R(-8, 65, 3, 5, '#8a6a3f') + R(-3, 67, 4, 3, '#a07050') + R(1, 66, 2, 4, '#5e4380');
+  s += R(8, 62, 10, 14, C.timber) + R(9, 63, 8, 13, C.timberD) + R(15, 69, 1, 2, C.bronzeL);
+  // tattered striped awning
+  for (let x = -28; x < 6; x += 1) {
+    const stripe = Math.floor((x + 28) / 4) % 2 ? C.clothL : C.cloth; const drop = Math.round((x + 28) / 12);
+    const rag = [0, 1, 2, 1, 0, 2, 1, 0][(x + 40) % 8];
+    if (x === -10 || x === -9) { s += R(x, 58, 1, 2, stripe); continue; } // a tear
+    s += R(x, 58, 1, 3 + rag + (drop % 2), stripe);
+  }
+  s += R(-28, 58, 34, 1, '#4a2018');
+  s += R(-28, 58, 1, 18, C.wood); // awning pole
+  // sign with scales, hanging from the left of the upper floor (visible in the peek)
+  s += R(-31, 48, 7, 1, C.timber) + R(-30, 49, 1, 1, C.timber) + R(-26, 49, 1, 1, C.timber);
+  s += R(-32, 50, 9, 7, '#7a5530') + R(-31, 51, 7, 5, C.bronze) + R(-28, 51, 1, 4, '#d9c08a') + R(-30, 52, 5, 1, '#d9c08a') + R(-30, 53, 1, 1, '#d9c08a') + R(-26, 53, 1, 1, '#d9c08a');
+  // crates and a sack out front (also in the peek)
+  s += R(-33, 69, 8, 8, '#6a4a2a') + R(-33, 69, 8, 1, '#7a5a34') + R(-33, 72, 8, 1, C.woodD) + R(-30, 69, 1, 8, C.woodD);
+  s += R(-32, 63, 6, 6, '#5e4228') + R(-32, 63, 6, 1, '#7a5a34') + R(-29, 63, 1, 6, C.woodD);
+  s += R(-24, 72, 5, 5, '#8a7a5a') + R(-23, 71, 3, 1, '#8a7a5a') + R(-22, 70, 1, 1, '#6a5a40');
+  // lantern by the door
+  s += R(20, 61, 2, 1, C.timber) + R(20, 62, 2, 3, C.lamp); l += R(20, 62, 2, 3, C.lampL);
+  return { base: s, lights: l, smoke: [], glow: { x: 0, y: 66, rx: 34, ry: 20 } };
+}
+const SHOP_BOX = { x: -34, y: 28, w: 68, h: 54 };
+
+/* ---------- rubble sites ---------- */
+function rubble(seed) {
+  let s = ''; let k = seed; const rnd = () => (k = (k * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 42; i++) {
+    const w = 2 + Math.floor(rnd() * 5), h = 2 + Math.floor(rnd() * 4); const dx = (rnd() - .5) * (46 - i * .7), y = 79 - h - Math.floor(rnd() * (18 - i * .38));
+    const c = ['#4a4440', '#5f5752', '#3a3230', '#6a5f58', '#544b47'][Math.floor(rnd() * 5)];
+    s += R(Math.round(dx), Math.max(58, y), w, h, c) + R(Math.round(dx), Math.max(58, y), w, 1, '#7a6f67');
+  }
+  s += rot(-14, 66, 24, 3, C.woodD, seed % 2 ? -22 : 18, 0, 68);
+  s += R(11, 58, 2, 22, C.wood) + R(13, 58, 8, 6, C.cloth) + R(13, 64, 5, 2, C.cloth) + R(19, 64, 1, 1, C.cloth); // stake + tattered flag
+  return { base: s, lights: '', smoke: [], glow: null };
+}
+const RUBBLE_BOX = { x: -28, y: 54, w: 52, h: 28 };
+
+/* ---------- street lamp ---------- */
+function lamp() {
+  let s = R(-1, 52, 2, 28, '#3a3230') + R(-2, 78, 4, 2, '#3a3230') + R(-1, 52, 6, 1, '#3a3230') + R(4, 53, 1, 1, '#3a3230') + R(3, 54, 3, 4, C.timber) + R(4, 55, 1, 2, C.lamp);
+  return { base: s, lights: R(4, 55, 1, 2, C.lampL), smoke: [], glow: { x: 4.5, y: 56, rx: 10, ry: 8 } };
+}
+const LAMP_BOX = { x: -3, y: 50, w: 10, h: 32 };
+
+/* ---------- backdrop: sky, hills, ground, as one long tileable-free strip ---------- */
+function backdrop(W, mode) {
+  const day = mode === 'day';
+  let s = `<defs><linearGradient id="sky-${mode}" x1="0" y1="0" x2="0" y2="1">${day
+    ? '<stop offset="0" stop-color="#3a3436"/><stop offset=".7" stop-color="#5e4e46"/><stop offset="1" stop-color="#6e5a4c"/>'
+    : '<stop offset="0" stop-color="#0d0909"/><stop offset=".7" stop-color="#2a1d1a"/><stop offset="1" stop-color="#3a2820"/>'}</linearGradient></defs>`;
+  s += R(0, 0, W, H, `url(#sky-${mode})`);
+  if (!day) { for (let x = 13; x < W; x += 47) s += R(x, 5 + (x * 13 % 17), 1, 1, '#7a6f67'); s += R(Math.round(W * .62), 10, 6, 6, '#5a5048') + R(Math.round(W * .62) + 1, 11, 4, 4, '#8a7f70'); }
+  else { s += `<circle cx="${Math.round(W * .62)}" cy="16" r="14" fill="#8a7462" opacity=".35"/>` + R(Math.round(W * .62) - 3, 13, 6, 6, '#a08a72'); }
+  for (let x = 0; x < W; x += 4) { const h = Math.round(14 + 8 * Math.sin(x / 37) + 5 * Math.sin(x / 13)); s += R(x, 70 - h, 4, h + 10, day ? '#2e2624' : '#1c1514'); }
+  for (let x = 0; x < W; x += 3) { const h = Math.round(8 + 6 * Math.sin(x / 23 + 2)); s += R(x, 80 - h, 3, h, day ? '#3a2e28' : '#231a18'); }
+  s += R(0, 80, W, 27, day ? '#3a2c22' : '#2a1f1a');
+  for (let x = 0; x < W; x += 5) s += R(x, 80 + (x * 7 % 3), 3, 1, day ? '#4a3a2c' : '#3a2c22');
+  for (let x = 2; x < W; x += 9) s += R(x, 88 + (x % 5), 2, 1, day ? '#2a1f1a' : '#1e1613');
+  return s;
+}
+function pathStrip(x0, x1, mode) { let s = R(x0, 83, x1 - x0, 5, mode === 'day' ? '#46362a' : '#33261e'); for (let x = x0 + 3; x < x1; x += 7) s += R(x, 84 + (x % 3), 2, 1, mode === 'day' ? '#56443a' : '#3e2f24'); return s; }
+
+/* ---------- the scene layout, in world units, computed from the visible width ----------
+   viewWu = frieze viewport width in points / 2. With the inn centred:
+   - the west rubble site sits just out of view, so it is only found by panning;
+   - the shop's left 15% shows at the right edge, as a hint that the strip pans. */
+const SHOP_ART = { left: -33, right: 24 };        // the shop's drawn extent around its centre
+function layoutFor(viewWu = 164, tier = 0) {
+  const MARGIN = 56, SITE_HALF = 26;
+  const westCx = MARGIN;
+  const innCx = westCx + SITE_HALF + Math.max(viewWu / 2, 60) + 4;      // west site just past the left edge
+  const shopW = SHOP_ART.right - SHOP_ART.left;
+  let shopLeft = innCx + viewWu / 2 - 0.15 * shopW;                       // 15% of the shop in view
+  shopLeft = Math.max(shopLeft, innCx + 52);                              // never closer than the grown inn allows
+  shopLeft = Math.min(shopLeft, innCx + 120);                             // tablets: do not drift too far away
+  const shopCx = Math.round(shopLeft - SHOP_ART.left);
+  const eastCx = shopCx + SHOP_ART.right + 48;
+  const width = Math.round(eastCx + SITE_HALF + MARGIN - 20);
+  return {
+    width, height: H, ground: GROUND, pointsPerWu: 2, viewWu,
+    inn: { cx: Math.round(innCx), tier }, shop: { cx: shopCx }, lamp: { cx: Math.round((innCx + 30 + shopLeft) / 2) },
+    sites: [{ id: 'west', cx: westCx, seed: 7 }, { id: 'east', cx: eastCx, seed: 12 }],
+    fog: { left: [0, 42], right: [width - 42, width] },
+    path: [westCx + 30, eastCx - 24]
+  };
+}
+const LAYOUT = layoutFor(164);
+
+function scene({ tier = 0, mode = 'night', layout } = {}) {
+  const L = layout || layoutFor(164, tier), W = L.width; const day = mode === 'day';
+  const g = (o, cx, part) => `<g transform="translate(${cx} 0)">${o[part]}</g>`;
+  const glow = (o, cx) => o.glow ? `<ellipse class="glow" cx="${cx + o.glow.x}" cy="${o.glow.y}" rx="${o.glow.rx}" ry="${o.glow.ry}" fill="url(#glow)" opacity="${day ? .35 : 1}"/>` : '';
+  const I = inn(tier), S = shop(), Lp = lamp();
+  let s = backdrop(W, mode) + pathStrip(L.path[0], L.path[1], mode);
+  s += `<defs><radialGradient id="glow"><stop offset="0" stop-color="#e0a04a" stop-opacity=".5"/><stop offset="1" stop-color="#e0a04a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fogL" x1="0" x2="1"><stop offset="0" stop-color="${day ? '#3a3230' : '#0d0909'}"/><stop offset=".5" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity=".92"/><stop offset="1" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fogR" x1="1" x2="0"><stop offset="0" stop-color="${day ? '#3a3230' : '#0d0909'}"/><stop offset=".5" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity=".92"/><stop offset="1" stop-color="${day ? '#3a3230' : '#0d0909'}" stop-opacity="0"/></linearGradient></defs>`;
+  s += glow(I, L.inn.cx) + glow(S, L.shop.cx) + glow(Lp, L.lamp.cx);
+  L.sites.forEach(t => s += g(rubble(t.seed), t.cx, 'base'));
+  s += g(Lp, L.lamp.cx, 'base') + g(S, L.shop.cx, 'base') + g(I, L.inn.cx, 'base');
+  s += `<g class="lights" opacity="${day ? .45 : 1}">${g(I, L.inn.cx, 'lights')}${g(S, L.shop.cx, 'lights')}${g(Lp, L.lamp.cx, 'lights')}</g>`;
+  I.smoke.forEach(([x, y], i) => [0, 1, 2].forEach(j => s += `<circle class="smoke s${j}" cx="${L.inn.cx + x}" cy="${y}" r="${3 - j * .4}" fill="${C.smoke}"/>`));
+  s += R(L.fog.left[0], 0, L.fog.left[1] - L.fog.left[0], H, 'url(#fogL)') + R(L.fog.right[0], 0, L.fog.right[1] - L.fog.right[0], H, 'url(#fogR)');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges">${s}</svg>`;
+}
+
+/* a single asset as its own SVG, cropped to its box (used for the inn stages strip and the PNG export) */
+function assetSvg(name) {
+  const A = {
+    inn_0: [inn(0), INN_BOX], inn_1: [inn(1), INN_BOX], inn_2: [inn(2), INN_BOX], shop_0: [shop(), SHOP_BOX],
+    rubble_west: [rubble(7), RUBBLE_BOX], rubble_east: [rubble(12), RUBBLE_BOX], lamp: [lamp(), LAMP_BOX]
+  };
+  const [name0, part = 'base'] = name.split(':');
+  const [o, b] = A[name0];
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" shape-rendering="crispEdges">${o[part]}</svg>`, box: b, obj: o };
+}
+
+return { LAYOUT, layoutFor, SHOP_ART, scene, assetSvg, backdrop, pathStrip, inn, shop, rubble, lamp, BOX: { inn: INN_BOX, shop: SHOP_BOX, rubble: RUBBLE_BOX, lamp: LAMP_BOX } };
+})();
+if (typeof module !== 'undefined') module.exports = ART;
+
+const S={
+ ranger:{p:{h:'#2f5a2a',H:'#4f8a3a',d:'#120d0a',e:'#cfe8a0',b:'#6a4422'},m:['....hhhh....','...hHHHHh...','..hHHHHHHh..','..hHddddHh..','..hdeddedh..','..hHddddHh..','...hHHHHh...','..hHHHHHHh..','.hHHbbbbHHh.','.hHHHHHHHHh.','hHHHHHHHHHHh','hhhhhhhhhhhh']},
+ warrior:{p:{k:'#2a2a30',M:'#9a9ca6',L:'#c8cad2',d:'#120d0a',e:'#e0c080',r:'#6a2a20'},m:['...kkkkkk...','..kLLMMMMk..','.kLMMMMMMMk.','.kMkkkkkkMk.','.kMdeddedMk.','.kMMMMMMMMk.','..kkkkkkkk..','.krrrrrrrrk.','krrMMMMMMrrk','krrMMLLMMrrk','krrMMMMMMrrk','kkkkkkkkkkkk']},
+ cleric:{p:{h:'#7a5a10',H:'#d9a520',d:'#1a1410',e:'#ffe9a0',R:'#5e4380'},m:['....hhhh....','..hhHHHHhh..','.hHHhhhhHHh.','.hHhddddhHh.','.hHhdeedhHh.','.hHhddddhHh.','.hHHhhhhHHh.','..hHHHHHHh..','.RRhHHHHhRR.','RRRRhHHhRRRR','RRRRRhhRRRRR','RRRRRRRRRRRR']},
+ scholar:{p:{y:'#d9a520',Y:'#ffe08a',k:'#2a1a08',w:'#fff4c0',b:'#3a6aa0'},m:['....yyyy....','..yyYYYYyy..','.yYYkkkkYYy.','yYYkwwwwkYYy','yYkwwbbwwkYy','yYkwbkkbwkYy','yYkwbkkbwkYy','yYkwwbbwwkYy','yYYkwwwwkYYy','.yYYkkkkYYy.','..yyYYYYyy..','....yyyy....']},
+ thief:{p:{k:'#1a1a1e',g:'#3a3a42',G:'#5a5a64',e:'#e0e0a0',r:'#6a2a20'},m:['....kkkk....','..kkggggkk..','.kggGGGGggk.','.kgGkkkkGgk.','.kgkekkekgk.','.kgGkkkkGgk.','..kgggggg k.','.krrrrrrrrk.','kggggggggggk','kgGGgggGGggk','kggggggggggk','kkkkkkkkkkkk']},
+ druid:{p:{g:'#2a4a20',G:'#4f8a3a',l:'#8ac060',b:'#6a4422',d:'#120d0a',e:'#d0f0a0'},m:['.l..gggg..l.','..lgGGGGgl..','..gGGGGGGg..','..gGddddGg..','..gdeddedg..','..gGddddGg..','...gGGGGg...','..bbbGGbbb..','.bbGGGGGGbb.','.bGGlGGlGGb.','bGGGGGGGGGGb','bbbbbbbbbbbb']},
+ potion:{p:{k:'#3a2a1e',g:'#c0453a',G:'#e07060',w:'#bdb2a5'},m:['...kk...','...ww...','..kwwk..','.kggGgk.','kgggGGgk','kgggggGk','kgggggGk','.kkkkkk.']},
+ pick:{p:{m:'#9a9ca6',L:'#c8cad2',b:'#6a4422'},m:['......LL','.....Lm.','....Lm..','...Lm...','..bm....','.bb.....','bbb.....','bb......']},
+ bomb:{p:{k:'#1a1a1e',g:'#3a3a42',y:'#e0a04a',w:'#8a7a5a'},m:['.....wy.','....w...','..kkkk..','.kgggkk.','kggkkkkk','kgkkkkkk','.kkkkkk.','..kkkk..']},
+ hammer:{p:{m:'#9a9ca6',L:'#c8cad2',b:'#6a4422'},m:['.LLLLm..','.Lmmmm..','...b....','...b....','...b....','...b....','...b....','...b....']},
+ coin:{p:{y:'#d9a520',Y:'#ffe08a',k:'#7a5a10'},m:['..kkkk..','.kYYYYk.','kYyyyyYk','kYyYYyYk','kYyYYyYk','kYyyyyYk','.kYYYYk.','..kkkk..']},
+ cog:{p:{b:'#8a6a3f',l:'#b58f5a',d:'#4a3520'},m:['...bb...','.b.bb.b.','..bllb..','bbldd lbb','bbl dd lbb'.slice(0,8),'..bllb..','.b.bb.b.','...bb...']},
+ map:{p:{p:'#c8b48a',d:'#7a6a4a',r:'#a03020'},m:['pppppppp','pdppdppp','ppdpppdp','pppprppp','pdpprrpp','pppppdpp','pdpppppp','pppppppp']},
+ bag:{p:{b:'#7a4f26',B:'#a06a34',k:'#3a2410'},m:['..kkkk..','.k....k.','kBBBBBBk','kBbbbbBk','kBBkkBBk','kBBBBBBk','kBBBBBBk','.kkkkkk.']},
+ scale:{p:{y:'#b58f5a',d:'#4a3520'},m:['...yy...','yyyyyyyy','y..yy..y','yy.yy.yy','yy.yy.yy','...yy...','..yyyy..','.dddddd.']}
+};
+const px=n=>{const {p,m}=S[n];const w=Math.max(...m.map(r=>r.length));let r='';m.forEach((row,y)=>[...row].forEach((c,x)=>{if(p[c])r+=`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${p[c]}"/>`}));return `<svg viewBox="0 0 ${w} ${m.length}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`};
+
+
+
+
+const HEROES=[
+ {n:'Garrick',c:'Warrior',lv:2,ic:'warrior',sp:'Stagger',hp:62,mx:62,stat:'Power 13 · Armour 8',sq:1},
+ {n:'Corin',c:'Ranger',lv:2,ic:'ranger',sp:'Poison',hp:38,mx:38,stat:'Power 9 · Speed 11',sq:1},
+ {n:'Mercy',c:'Cleric',lv:2,ic:'cleric',sp:'Resurrection',hp:50,mx:50,stat:'Magic 15 · Armour 6',sq:1},
+ {n:'Elspeth',c:'Scholar',lv:1,ic:'scholar',sp:'Focus',hp:14,mx:38,stat:'Magic 15 · Speed 7',inj:1}];
+const RECRUITS=[
+ {n:'Wren',c:'Thief',ic:'thief',tr:['Swift','Light-fingered'],fam:'Cunning · Shadow'},
+ {n:'Bram',c:'Druid',ic:'druid',tr:['Patient'],fam:'Nature · Ward'},
+ {n:'Ysolde',c:'Warrior',ic:'warrior',tr:['Stout','Fleet-footed'],fam:'Guard · Steel'}];
+const WARES=[{n:'Lockpick',ic:'pick',p:10,d:'Opens one locked door'},{n:'Healing potion',ic:'potion',p:15,d:'Heals a hero in a fight'},{n:'Firebomb',ic:'bomb',p:25,d:'Burns every enemy'}];
+const RENO=[{t:'Patch the roof',d:'Fixes the roof, the boarded window and the fence.',p:80},{t:'Raise an upper floor',d:'A second storey, a wing and more rooms.',p:250}];
+const PAGE={mode:'night'};
+const P=2; // points per world unit
+const TAGS={inn:'The Sleeping Boar',shop:"Marrow's Goods",west:'Empty site',east:'Empty site'};
+
+function mount(scr){
+ const st={panel:{inn:'roster',tavern:'tavern',shop:'shop',site:'site'}[scr.dataset.start],site:'west',focus:{inn:null,tavern:'inn',shop:'shop',site:'west'}[scr.dataset.start],claimed:null,gold:136,tier:0,toast:'',bag:{}};
+ let fz,L;
+ const focusX=key=>key==='inn'?L.inn.cx:key==='shop'?L.shop.cx:L.sites.find(t=>t.id===key).cx;
+ function heroCard(h){return `<button class="hero ${h.inj?'inj':''}" data-h="${h.n}"><span class="pf fx">${px(h.ic)}${h.sq?'<span class="inSquad">Squad</span>':''}</span><span class="nm">${h.n}<small>${h.c}, level ${h.lv}</small></span><span class="go">›</span><span class="ln"><i>${h.sp}</i><span>${h.stat}</span>${h.inj?'<span class="st">Injured: 1 run</span>':''}</span><span class="bar"><i style="width:${h.hp/h.mx*100}%"></i></span></button>`}
+ function recCard(r,i){const mine=st.claimed===i,gone=st.claimed!=null&&!mine;return `<div class="rec ${gone?'gone':''}"><span class="pf fx">${px(r.ic)}</span><span class="nm">${r.n}<small>${r.c}, level 1</small></span><button class="hire fx ${st.claimed!=null?'done':''}" data-r="${i}" ${st.claimed!=null?'disabled':''}>${mine?'Hired':gone?'Moved on':'Hire'}<small>${st.claimed!=null?'':'Free'}</small></button><span class="traits">${r.tr.map(t=>`<span class="tr ${['Swift','Fleet-footed','Patient'].includes(t)?'g':''}">${t}</span>`).join('')}</span><span class="ln">${r.fam}</span></div>`}
+ function reno(){const r=RENO[st.tier];if(!r)return `<div class="reno done"><span class="pf fx">${px('hammer')}</span><span><b>The inn is restored</b><small>Nothing left to repair, for now.</small></span></div>`;
+  return `<div class="reno"><span class="pf fx">${px('hammer')}</span><span><b>${r.t}</b><small>${r.d}</small></span><button class="buy fx" data-reno>${px('coin')}${r.p}</button></div>`}
+ function lower(){
+  if(st.panel==='roster')return `<div class="lh"><b>Roster</b><small>4 / 6</small><button class="sq fx">Squad</button></div><div class="list">${HEROES.map(heroCard).join('')}</div>`;
+  if(st.panel==='tavern')return `<div class="lh"><b>The Sleeping Boar</b><button class="x fx" data-close aria-label="Back to roster">✕</button></div><div class="list">${reno()}<div class="sec">Recruits</div>${st.claimed==null?'<span class="free">One free recruit after your last run: pick one</span>':''}${RECRUITS.map(recCard).join('')}</div><div class="foot"><span>Roster ${4+(st.claimed!=null?1:0)} / 6</span><span>New faces after your next run</span></div>`;
+  if(st.panel==='shop')return `<div class="lh"><b>Marrow's Goods</b><button class="x fx" data-close aria-label="Back to roster">✕</button></div><div class="tabs"><button class="tab on fx">Buy</button><button class="tab fx" data-sell>Sell</button></div><div class="list">${WARES.map((w,i)=>`<div class="ware"><span class="pf fx">${px(w.ic)}</span><span><b>${w.n}</b><small>${w.d}${st.bag[i]?` · you have ${st.bag[i]}`:''}</small></span><button class="buy fx" data-w="${i}">${px('coin')}${w.p}</button></div>`).join('')}</div><div class="foot"><span>Today's shop, as now</span><span>New stock after each run</span></div>`;
+  return `<div class="lh"><b>An empty site</b><button class="x fx" data-close aria-label="Back to roster">✕</button></div><div class="list"><p class="lore">Rubble from the old village. Clear it, and something new can rise here.</p>
+   <div class="reno lock"><span class="pf fx">${px('hammer')}</span><span><b>Clear the rubble</b><small>Unlocks with a later guild rank</small></span><button class="buy fx" disabled>Locked</button></div>
+   <div class="sec">Could become</div>${['Forge','Chapel','Training yard'].map(b=>`<div class="ghost"><span>${b}</span><small>Later</small></div>`).join('')}</div><div class="foot"><span>Each new building pushes the fog back</span></div>`}
+ function render(){
+  const keep=fz?fz.scrollLeft:null;
+  const viewWu=(scr.clientWidth)/P; L=ART.layoutFor(viewWu,st.tier);
+  const ib=st.tier<2?{l:-30,t:34,w:60,h:46}:{l:-38,t:24,w:76,h:56};
+  const hot=(key,l,t,w,h)=>`<button class="hot ${st.focus===key?'on':''} ${key==='inn'?'inn':''}" data-k="${key}" style="left:${l*P}px;top:${t*P}px;width:${w*P}px;height:${h*P}px" aria-label="${TAGS[key]}"><span class="tag">${TAGS[key]}</span></button>`;
+  scr.innerHTML=`<div class="tb"><div class="vn"><b>Hollowmere</b><small>Guild of the Ashen Lamp · 2 runs</small></div><span class="chip fx">${px('coin')}${st.gold}</span><button class="cog fx" aria-label="Menu">${px('cog')}</button></div>
+  <div class="friezeWrap"><div class="frieze"><div class="world" style="width:${L.width*P}px">${ART.scene({tier:st.tier,mode:PAGE.mode,layout:L})}
+   ${hot('west',L.sites[0].cx-26,54,52,27)}${hot('inn',L.inn.cx+ib.l,ib.t,ib.w,ib.h)}${hot('shop',L.shop.cx-33,30,57,50)}${hot('east',L.sites[1].cx-26,54,52,27)}
+  </div></div><div class="fx-bar" style="position:absolute;left:0;right:0;top:0;height:214px;pointer-events:none"></div></div>
+  <div class="acts"><button class="ab main fx">${px('map')}Set out</button><button class="ab fx">${px('bag')}Inventory</button></div>
+  <div class="low"><div class="lowIn fx-big">${lower()}</div></div><div class="toast ${st.toast?'on':''}">${st.toast}</div>`;
+  frames();fz=scr.querySelector('.frieze');fz.querySelector('svg').style.width=L.width*P+'px';
+  const start={inn:'inn',tavern:'inn',shop:'shop',site:'west'}[scr.dataset.start];
+  fz.scrollLeft=keep??(focusX(start)*P-fz.clientWidth/2);
+  drag(fz);
+ }
+ /* free panning: native scroll for touch, drag with momentum for a mouse */
+ let moved=false;
+ function drag(el){let d=null,v=0,raf;
+  el.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;cancelAnimationFrame(raf);d={x:e.clientX,s:el.scrollLeft,t:performance.now(),lx:e.clientX};v=0;moved=false;el.classList.add('grab')});
+  el.addEventListener('pointermove',e=>{if(!d||!e.buttons)return;const now=performance.now();const dx=e.clientX-d.lx;v=dx/Math.max(1,now-d.t)*16;d.t=now;d.lx=e.clientX;if(Math.abs(e.clientX-d.x)>4)moved=true;el.scrollLeft=d.s-(e.clientX-d.x)});
+  const up=()=>{if(!d)return;d=null;el.classList.remove('grab');const glide=()=>{if(Math.abs(v)<.3)return;el.scrollLeft-=v;v*=.93;raf=requestAnimationFrame(glide)};glide()};
+  window.addEventListener('pointerup',up);el.addEventListener('pointerleave',up)}
+ const pan=key=>fz.scrollTo({left:focusX(key)*P-fz.clientWidth/2,behavior:'smooth'});
+ let tt;function toast(t){st.toast=t;render();clearTimeout(tt);tt=setTimeout(()=>{st.toast='';const el=scr.querySelector('.toast');el&&el.classList.remove('on')},1600)}
+ scr.addEventListener('click',e=>{const g=e.target;let b;
+  if(moved){moved=false;return}
+  if(b=g.closest('[data-k]')){const k=b.dataset.k;const want=k==='inn'?'tavern':k==='shop'?'shop':'site';
+   if(st.panel===want&&(want!=='site'||st.site===k)){st.panel='roster';st.focus=null;render();return}
+   st.panel=want;st.site=k;st.focus=k;render();pan(k);return}
+  if(g.closest('[data-close]')){st.panel='roster';st.focus=null;return render()}
+  if(g.closest('[data-reno]')){const r=RENO[st.tier];if(st.gold<r.p)return toast('Not enough gold');st.gold-=r.p;st.tier++;return toast(st.tier===1?'The roof is patched':'The inn grows a floor')}
+  if(b=g.closest('[data-w]')){const w=WARES[+b.dataset.w];if(st.gold<w.p)return toast('Not enough gold');st.gold-=w.p;st.bag[+b.dataset.w]=(st.bag[+b.dataset.w]||0)+1;return toast(`Bought a ${w.n.toLowerCase()}`)}
+  if(g.closest('[data-sell]'))return toast('Sell tab, as the store has today');
+  if(b=g.closest('[data-h]'))return toast(`Opens ${b.dataset.h}'s character sheet`);
+  if(b=g.closest('[data-r]')){st.claimed=+b.dataset.r;return toast(`${RECRUITS[st.claimed].n} joins the guild`)}
+  if(g.closest('.ab.main'))return toast('Opens the dungeon picker');
+  if(g.closest('.ab'))return toast('Opens the inventory');
+  if(g.closest('.cog'))return toast('Opens the menu');
+  if(g.closest('.sq'))return toast('Opens the squad screen')});
+ scr._render=()=>render();
+ render();
+ /* bronze frames */
+ function rng(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+ function frames(){let n=0;scr.querySelectorAll('.fx,.fx-bar,.fx-big').forEach(el=>{n++;const r=rng(n*7919+13),w=el.offsetWidth+8,h=el.offsetHeight+8,big=el.classList.contains('fx-big'),bar=el.classList.contains('fx-bar'),T=big||bar?3:2;
+  let o='';const seg=(x,y,len,hz)=>{let p=0;while(p<len){const L=Math.min(len-p,4+Math.floor(r()*10));const off=r()<.25?(r()<.5?-1:1):0;const broke=r()<.035;
+   if(!broke){const c=r()<.12?'var(--pat)':'var(--bz)';
+    o+=hz?`<rect x="${x+p}" y="${y+off}" width="${L}" height="${T}" fill="${c}"/><rect x="${x+p}" y="${y+off}" width="${L}" height="1" fill="${r()<.6?'var(--bzl)':'var(--bz)'}"/><rect x="${x+p}" y="${y+off+T}" width="${L}" height="1" fill="var(--bzd)"/>`
+      :`<rect x="${x+off}" y="${y+p}" width="${T}" height="${L}" fill="${c}"/><rect x="${x+off}" y="${y+p}" width="1" height="${L}" fill="${r()<.6?'var(--bzl)':'var(--bz)'}"/><rect x="${x+off+T}" y="${y+p}" width="1" height="${L}" fill="var(--bzd)"/>`}
+   p+=L}};
+  const c=T+1;if(bar){seg(0,1,w-8,1);seg(0,h-T-2,w-8,1)}else{seg(c,1,w-2*c,1);seg(c,h-T-2,w-2*c,1);seg(1,c,h-2*c,0);seg(w-T-2,c,h-2*c,0)}
+  if(big)[[0,0],[w-6,0],[0,h-6],[w-6,h-6]].forEach(([x,y])=>{o+=`<rect x="${x}" y="${y}" width="6" height="6" fill="var(--bzd)"/><rect x="${x+1}" y="${y+1}" width="4" height="4" fill="${r()<.3?'var(--pat)':'var(--bz)'}"/><rect x="${x+2}" y="${y+2}" width="1" height="1" fill="var(--bzl)"/>`});
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','fr');s.setAttribute('viewBox',`0 0 ${bar?w-8:w} ${h}`);s.setAttribute('shape-rendering','crispEdges');s.style.left=bar?'0':'-4px';s.style.top='-4px';s.style.width=(bar?w-8:w)+'px';s.style.height=h+'px';s.innerHTML=o;
+  if(getComputedStyle(el).position==='static')el.style.position='relative';el.appendChild(s)})}
+}
+document.querySelectorAll('.scr').forEach(mount);
+/* inn stages strip */
+document.querySelectorAll('[data-stage]').forEach(el=>{const a=ART.assetSvg('inn_'+el.dataset.stage);el.innerHTML=a.svg.replace('<svg ','<svg style="width:100%;height:auto" ');});
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{PAGE.mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('.scr').forEach(s=>s._render())}));
+
+</script>
+</body></html>

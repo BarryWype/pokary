@@ -1,9 +1,12 @@
 import { runRules } from '@/content/locations';
+import { rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
-import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, newProfile, setSquad, startingOffer } from './profile';
+import { migrateSave } from './migrations';
+import { bankRun, buyItem, claimRecruit, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
+import { renovateInn } from './village/renovate';
 
 const offer = startingOffer('profile');
 const picked = [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id];
@@ -50,6 +53,84 @@ describe('the guild', () => {
     expect(claimed.roster.heroes).toHaveLength(4);
     expect(claimRecruit(claimed, 1).roster.heroes).toHaveLength(4);
     expect(bankRun(claimed, finished('left')).freeRecruit!.claimed).toBe(true);
+  });
+
+  it('fills the tavern with new faces after every run, the same ones for the same guild', () => {
+    expect(profile().tavern.offer).toEqual([]);
+    const once = bankRun(profile(), finished('left'));
+    expect(once.tavern.offer).toHaveLength(tavernRules.offerSize);
+    expect(once.tavern.hired).toEqual([false, false, false]);
+    // Different classes, ids that can't clash with the roster.
+    expect(new Set(once.tavern.offer.map((r) => r.hero.classId)).size).toBe(tavernRules.offerSize);
+    expect(once.tavern.offer.every((r) => !once.roster.heroes.some((h) => h.id === r.hero.id))).toBe(true);
+    // Deterministic per seed and run; a fresh set after the next run.
+    expect(tavernOffer(profile().seed, 1)).toEqual(once.tavern.offer);
+    const twice = bankRun(once, finished('left'));
+    expect(twice.tavern.offer.map((r) => r.hero.id)).not.toEqual(once.tavern.offer.map((r) => r.hero.id));
+    // A wipe brings new faces too.
+    expect(bankRun(once, finished('wiped')).tavern.offer).toHaveLength(tavernRules.offerSize);
+  });
+
+  it('prices a hire by the heroes beyond the starting squad', () => {
+    const p = profile();
+    expect(recruitCost(p)).toBe(tavernRules.base);
+    const extra = { ...p, roster: { ...p.roster, heroes: [...p.roster.heroes, { ...p.roster.heroes[0], id: 'x1' }, { ...p.roster.heroes[0], id: 'x2' }] } };
+    expect(recruitCost(extra)).toBe(tavernRules.base + 2 * tavernRules.perExtraHero);
+    expect(p.roster.heroes).toHaveLength(squadSize);
+  });
+
+  it('hires new faces for gold: not twice, not when short, not when full', () => {
+    const p = { ...bankRun(profile(), finished('left')), gold: 1000 };
+    const cost = recruitCost(p);
+    const one = hireRecruit(p, 0);
+    expect(one.gold).toBe(1000 - cost);
+    expect(one.roster.heroes.map((h) => h.id)).toContain(p.tavern.offer[0].hero.id);
+    expect(one.roster.gear).toEqual(expect.arrayContaining(p.tavern.offer[0].gear));
+    expect(one.tavern.hired).toEqual([true, false, false]);
+    // The same face can't be hired twice; another one can, at the next price.
+    expect(hireRecruit(one, 0)).toBe(one);
+    const two = hireRecruit(one, 1);
+    expect(two.gold).toBe(one.gold - recruitCost(one));
+    expect(recruitCost(one)).toBeGreaterThan(cost);
+    // Short of gold, or a full roster: refused.
+    const poor = { ...p, gold: cost - 1 };
+    expect(hireRecruit(poor, 0)).toBe(poor);
+    const filler = Array.from({ length: rosterCap(p) - p.roster.heroes.length }, (_, i) => ({ ...p.roster.heroes[0], id: `f${i}` }));
+    const full = { ...p, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler] } };
+    expect(hireRecruit(full, 0)).toBe(full);
+  });
+
+  it('houses more heroes with each renovation of the inn', () => {
+    expect([0, 1, 2].map((innTier) => rosterCap({ innTier: innTier as 0 | 1 | 2 }))).toEqual([...rosterCapByInnTier]);
+    expect(rosterCapByInnTier[0]).toBeLessThan(rosterCapByInnTier[1]);
+    expect(rosterCapByInnTier[1]).toBeLessThan(rosterCapByInnTier[2]);
+  });
+
+  it('caps the roster: a full guild can’t hire, the free recruit waits, and renovating makes room', () => {
+    const p = bankRun(profile(), finished('left'));
+    const cap = rosterCap(p);
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
+    const full = { ...p, gold: 1000, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
+    expect(rosterFull(full)).toBe(true);
+    expect(claimRecruit(full, 0)).toBe(full);
+    expect(full.freeRecruit).toMatchObject({ claimed: false });
+    // Renovating the inn makes room: the same offer is still there to take.
+    const renovated = renovateInn(full);
+    expect(rosterCap(renovated)).toBeGreaterThan(cap);
+    const hired = claimRecruit(renovated, 0);
+    expect(hired.roster.heroes).toHaveLength(cap + 1);
+    expect(hired.freeRecruit).toMatchObject({ claimed: true });
+    // A new guild starts well under the cap.
+    expect(profile().roster.heroes.length).toBeLessThanOrEqual(rosterCap(profile()));
+  });
+
+  it('keeps every hero of a save already over the cap; it just can’t hire', () => {
+    const p = bankRun(profile(), finished('left'));
+    const extra = Array.from({ length: rosterCap(p) }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
+    const crowded = { ...p, roster: { ...p.roster, heroes: [...p.roster.heroes, ...extra] } };
+    const loaded = migrateSave({ offer: null, profile: crowded, run: null } as never, 3).profile!;
+    expect(loaded.roster.heroes).toHaveLength(crowded.roster.heroes.length);
+    expect(claimRecruit(loaded, 0)).toBe(loaded);
   });
 
   it('equips a stash piece to a hero’s slot, and only one that fits and is free', () => {

@@ -6,6 +6,20 @@ export const baseClasses: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cle
 /** A new player's squad, picked from the offer of one hero per base class. */
 export const squadSize = 3;
 
+/** The hall's roster panel shows "n / max" against this (hiring is not capped by it yet). */
+/**
+ * How many heroes the guild can house, by the inn's renovation tier (0 is the
+ * run-down inn). Placeholder numbers, to tune.
+ */
+export const rosterCapByInnTier = [6, 8, 10] as const;
+
+/**
+ * The tavern after each run: this many new faces, hired for gold. A hire costs
+ * `base`, plus `perExtraHero` for each hero beyond the starting squad.
+ * Placeholder numbers, to tune.
+ */
+export const tavernRules = { offerSize: 3, base: 40, perExtraHero: 20 };
+
 /** The recruit roll (see taverns/roll.ts). */
 export const recruitRules = {
   roll: {

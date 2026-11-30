@@ -1,0 +1,288 @@
+{
+  "units": "wu (world units). 1 wu = 2 points on screen. PNG files: name.png = 2 px/wu, @2x = 4 px/wu, @3x = 6 px/wu.",
+  "frieze": {
+    "heightWu": 107,
+    "groundY": 80,
+    "backdropTileWu": 240,
+    "backdropTiles": 4
+  },
+  "inn": {
+    "tier0": {
+      "sprite": "inn_0",
+      "lights": "inn_0_lights",
+      "boxWu": {
+        "x": -48,
+        "y": 22,
+        "w": 96,
+        "h": 60
+      },
+      "smokeEmittersWu": [
+        [
+          10.5,
+          34
+        ]
+      ],
+      "glowWu": {
+        "x": 0,
+        "y": 64,
+        "rx": 40,
+        "ry": 26
+      }
+    },
+    "tier1": {
+      "sprite": "inn_1",
+      "lights": "inn_1_lights",
+      "boxWu": {
+        "x": -48,
+        "y": 22,
+        "w": 96,
+        "h": 60
+      },
+      "smokeEmittersWu": [
+        [
+          10.5,
+          34
+        ]
+      ],
+      "glowWu": {
+        "x": 0,
+        "y": 64,
+        "rx": 40,
+        "ry": 26
+      }
+    },
+    "tier2": {
+      "sprite": "inn_2",
+      "lights": "inn_2_lights",
+      "boxWu": {
+        "x": -48,
+        "y": 22,
+        "w": 96,
+        "h": 60
+      },
+      "smokeEmittersWu": [
+        [
+          -9.5,
+          24
+        ],
+        [
+          16.5,
+          28
+        ]
+      ],
+      "glowWu": {
+        "x": 0,
+        "y": 60,
+        "rx": 52,
+        "ry": 32
+      }
+    }
+  },
+  "shop": {
+    "tier0": {
+      "sprite": "shop_0",
+      "lights": "shop_0_lights",
+      "boxWu": {
+        "x": -34,
+        "y": 28,
+        "w": 68,
+        "h": 54
+      },
+      "artExtentWu": {
+        "left": -33,
+        "right": 24
+      },
+      "glowWu": {
+        "x": 0,
+        "y": 66,
+        "rx": 34,
+        "ry": 20
+      }
+    }
+  },
+  "lamp": {
+    "sprite": "lamp",
+    "lights": "lamp_lights",
+    "boxWu": {
+      "x": -3,
+      "y": 50,
+      "w": 10,
+      "h": 32
+    },
+    "glowWu": {
+      "x": 4.5,
+      "y": 56,
+      "rx": 10,
+      "ry": 8
+    }
+  },
+  "rubble": {
+    "sprites": [
+      "rubble_west",
+      "rubble_east"
+    ],
+    "boxWu": {
+      "x": -28,
+      "y": 54,
+      "w": 52,
+      "h": 28
+    }
+  },
+  "hotspotsWu": {
+    "inn_tier0_1": {
+      "x": -30,
+      "y": 34,
+      "w": 60,
+      "h": 46
+    },
+    "inn_tier2": {
+      "x": -38,
+      "y": 24,
+      "w": 76,
+      "h": 56
+    },
+    "shop": {
+      "x": -33,
+      "y": 30,
+      "w": 57,
+      "h": 50
+    },
+    "site": {
+      "x": -26,
+      "y": 54,
+      "w": 52,
+      "h": 27
+    }
+  },
+  "exampleLayouts": {
+    "viewWu 164 (iPhone 13/14, 328 pt frieze)": {
+      "width": 408,
+      "height": 107,
+      "ground": 80,
+      "pointsPerWu": 2,
+      "viewWu": 164,
+      "inn": {
+        "cx": 168,
+        "tier": 0
+      },
+      "shop": {
+        "cx": 274
+      },
+      "lamp": {
+        "cx": 220
+      },
+      "sites": [
+        {
+          "id": "west",
+          "cx": 56,
+          "seed": 7
+        },
+        {
+          "id": "east",
+          "cx": 346,
+          "seed": 12
+        }
+      ],
+      "fog": {
+        "left": [
+          0,
+          42
+        ],
+        "right": [
+          366,
+          408
+        ]
+      },
+      "path": [
+        86,
+        322
+      ]
+    },
+    "viewWu 195 (390 pt)": {
+      "width": 439,
+      "height": 107,
+      "ground": 80,
+      "pointsPerWu": 2,
+      "viewWu": 195,
+      "inn": {
+        "cx": 184,
+        "tier": 0
+      },
+      "shop": {
+        "cx": 305
+      },
+      "lamp": {
+        "cx": 243
+      },
+      "sites": [
+        {
+          "id": "west",
+          "cx": 56,
+          "seed": 7
+        },
+        {
+          "id": "east",
+          "cx": 377,
+          "seed": 12
+        }
+      ],
+      "fog": {
+        "left": [
+          0,
+          42
+        ],
+        "right": [
+          397,
+          439
+        ]
+      },
+      "path": [
+        86,
+        353
+      ]
+    },
+    "viewWu 215 (430 pt, Pro Max)": {
+      "width": 459,
+      "height": 107,
+      "ground": 80,
+      "pointsPerWu": 2,
+      "viewWu": 215,
+      "inn": {
+        "cx": 194,
+        "tier": 0
+      },
+      "shop": {
+        "cx": 325
+      },
+      "lamp": {
+        "cx": 258
+      },
+      "sites": [
+        {
+          "id": "west",
+          "cx": 56,
+          "seed": 7
+        },
+        {
+          "id": "east",
+          "cx": 397,
+          "seed": 12
+        }
+      ],
+      "fog": {
+        "left": [
+          0,
+          42
+        ],
+        "right": [
+          417,
+          459
+        ]
+      },
+      "path": [
+        86,
+        373
+      ]
+    }
+  }
+}

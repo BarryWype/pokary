@@ -1,0 +1,211 @@
+import type { ImageSourcePropType } from 'react-native';
+
+import type { InnTier } from '@/game/types';
+
+// The guild hall's village frieze: pixel art in world units (wu), 1 wu = 2 pt
+// on screen, rendered at exactly box × 2 points so the @2x/@3x PNGs land
+// without resampling. All the numbers come from doc/guild-hall/assets/village/
+// manifest.json (the export source is doc/guild-hall/source/art.js) — baked
+// here as typed constants, never read from JSON at runtime.
+
+/** The frieze's geometry, in wu (× 2 for pt). */
+export const villageFrieze = {
+  /** Screen points per world unit. */
+  pointsPerWu: 2,
+  /** The frieze's height: 107 wu = 214 pt. */
+  heightWu: 107,
+  /** The ground line, in wu from the frieze's top. */
+  groundY: 80,
+  /** One backdrop tile's width, in wu. */
+  backdropTileWu: 240,
+  /** The fog gradient's width at each end of the world, in wu. */
+  fogWu: 42,
+};
+
+/** What the player pans across: the buildings' centres in the layout (game/village/layout.ts). */
+export type VillageBuilding = 'inn' | 'shop' | 'west' | 'east';
+
+/** A sprite's box relative to its building's centre, in wu. */
+export type BoxWu = { x: number; y: number; w: number; h: number };
+
+/** The buildings' sprite boxes (identical across the inn's stages, so a stage swap never shifts anything). */
+export const villageBoxes: { inn: BoxWu; shop: BoxWu; lamp: BoxWu; rubble: BoxWu } = {
+  inn: { x: -48, y: 22, w: 96, h: 60 },
+  shop: { x: -34, y: 28, w: 68, h: 54 },
+  lamp: { x: -3, y: 50, w: 10, h: 32 },
+  rubble: { x: -28, y: 54, w: 52, h: 28 },
+};
+
+/** The drawn extent of the shop's art, relative to its centre (its box is wider than the art). */
+export const shopArtExtent = { left: -33, right: 24 } as const;
+
+/** A warm glow ellipse, relative to the building's centre, in wu. */
+export type GlowWu = { x: number; y: number; rx: number; ry: number };
+
+/** Each building's glow ellipse, in wu (per inn stage). */
+export const villageGlows: { inn: GlowWu[]; shop: GlowWu; lamp: GlowWu } = {
+  inn: [
+    { x: 0, y: 64, rx: 40, ry: 26 },
+    { x: 0, y: 64, rx: 40, ry: 26 },
+    { x: 0, y: 60, rx: 52, ry: 32 },
+  ],
+  shop: { x: 0, y: 66, rx: 34, ry: 20 },
+  lamp: { x: 4.5, y: 56, rx: 10, ry: 8 },
+};
+
+/** Chimney smoke emitters, in wu relative to the inn's centre (x) and from the frieze's top (y), per stage. */
+export const innSmokeEmitters: Record<InnTier, [number, number][]> = {
+  0: [[10.5, 34]],
+  1: [[10.5, 34]],
+  2: [[-9.5, 24], [16.5, 28]],
+};
+
+/** Tap targets, in wu relative to the building's centre (the inn's depends on its stage). */
+export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu } = {
+  inn: [
+    { x: -30, y: 34, w: 60, h: 46 },
+    { x: -30, y: 34, w: 60, h: 46 },
+    { x: -38, y: 24, w: 76, h: 56 },
+  ],
+  shop: { x: -33, y: 30, w: 57, h: 50 },
+  site: { x: -26, y: 54, w: 52, h: 27 },
+};
+
+/** The frieze's sprites, at 2 px per wu (RN picks the @2x/@3x file by density). */
+export const villageArt = {
+  backdrop: {
+    night: [
+      require('../../assets/images/village/backdrop_night_0.png'),
+      require('../../assets/images/village/backdrop_night_1.png'),
+      require('../../assets/images/village/backdrop_night_2.png'),
+      require('../../assets/images/village/backdrop_night_3.png'),
+    ],
+    day: [
+      require('../../assets/images/village/backdrop_day_0.png'),
+      require('../../assets/images/village/backdrop_day_1.png'),
+      require('../../assets/images/village/backdrop_day_2.png'),
+      require('../../assets/images/village/backdrop_day_3.png'),
+    ],
+  },
+  fog: {
+    night: { left: require('../../assets/images/village/fog_left_night.png'), right: require('../../assets/images/village/fog_right_night.png') },
+    day: { left: require('../../assets/images/village/fog_left_day.png'), right: require('../../assets/images/village/fog_right_day.png') },
+  },
+  /** The only sprite allowed to scale: stretched to each building's glow ellipse. */
+  glow: require('../../assets/images/village/glow.png'),
+  /** One 6 × 6 wu smoke puff. */
+  smoke: require('../../assets/images/village/smoke.png'),
+  inn: [
+    { base: require('../../assets/images/village/inn_0.png'), lights: require('../../assets/images/village/inn_0_lights.png') },
+    { base: require('../../assets/images/village/inn_1.png'), lights: require('../../assets/images/village/inn_1_lights.png') },
+    { base: require('../../assets/images/village/inn_2.png'), lights: require('../../assets/images/village/inn_2_lights.png') },
+  ] as { base: ImageSourcePropType; lights: ImageSourcePropType }[],
+  shop: { base: require('../../assets/images/village/shop_0.png'), lights: require('../../assets/images/village/shop_0_lights.png') },
+  lamp: { base: require('../../assets/images/village/lamp.png'), lights: require('../../assets/images/village/lamp_lights.png') },
+  rubble: { west: require('../../assets/images/village/rubble_west.png'), east: require('../../assets/images/village/rubble_east.png') },
+};
+
+/** The hall's placeholder names (to be replaced by real ones later). */
+export const villageNames = {
+  village: 'Hollowmere',
+  guild: 'Guild of the Ashen Lamp',
+  inn: 'The Sleeping Boar',
+  shop: "Marrow's Goods",
+  site: 'An empty site',
+} as const;
+
+/** Accessibility labels for the frieze's tap targets. */
+export const villageLabels: Record<VillageBuilding, string> = {
+  inn: 'The Sleeping Boar, tavern',
+  shop: "Marrow's Goods, shop",
+  west: 'Empty site',
+  east: 'Empty site',
+};
+
+/** The layout's tuning (game/village/layout.ts computes positions from these). */
+export const villageLayoutRules = {
+  /** World margin past the outermost site. */
+  margin: 56,
+  /** A rubble site's half width. */
+  siteHalf: 26,
+  /** The share of the shop's art visible at the right edge when the inn is centred. */
+  shopPeek: 0.15,
+  /** The shop never sits closer to the inn than this (room for the stage 2 inn box). */
+  minShopGap: 52,
+  /** …nor further away than this (tablets: don't drift off). */
+  maxShopGap: 120,
+  /** The east site sits this far past the shop's art. */
+  eastGap: 48,
+  /** The lamp sits between the inn's centre + this and the shop's left edge. */
+  lampInnGap: 30,
+  /** The inn's centre is at least this far past the view's centre edge (keeps the west site out of view). */
+  minInnView: 60,
+  /** Extra wu between the west site and the inn. */
+  innGap: 4,
+  /** The world's width trims this much past the fog. */
+  widthTrim: 20,
+} as const;
+
+/** Day on the device's local clock from 7:00 up to (not including) 19:00. */
+export const villageDayHours = { start: 7, end: 19 } as const;
+
+/** Atmosphere: candlelight flicker and chimney smoke. */
+export const villageAtmosphere = {
+  /** The flicker loops over this many seconds, in 3 steps between full and `minOpacity`. */
+  flickerSeconds: 2.6,
+  flickerSteps: 3,
+  flickerMinOpacity: 0.75,
+  /** Glow and window-light opacity by day: full at night, faded by day. */
+  glowOpacity: { night: 1, day: 0.35 },
+  lightsOpacity: { night: 1, day: 0.45 },
+  /** Smoke: puffs per chimney, each on its own loop, started this far apart. */
+  smokePuffs: 3,
+  smokeLoopSeconds: 4,
+  smokeStaggerSeconds: 1.3,
+  /** A puff's rise, in pt (wu × 2). */
+  smokeRisePt: { x: 12, y: -52 },
+  smokePeakOpacity: 0.5,
+  /** Under reduced motion: one still puff per chimney at this opacity. */
+  smokeStillOpacity: 0.3,
+} as const;
+
+/** The inn's renovations, bought from the tavern panel. PLACEHOLDER costs, tune with the designer. */
+export const innRenovations = [
+  { toTier: 1, title: 'Patch the roof', description: 'Fixes the roof, the boarded window and the fence.', cost: 80 },
+  { toTier: 2, title: 'Raise an upper floor', description: 'A second storey, a wing and more rooms.', cost: 250 },
+] as const;
+
+/** The hammer shown in the renovation row's slot. */
+export const renovationIcon = require('../../assets/icons/rpg/hammer-iron-mallet.png');
+
+/** The locked build panel of an empty rubble site. */
+export const sitePanel = {
+  blurb: 'Rubble from the old village. Clear it, and something new can rise here.',
+  clearRow: { title: 'Clear the rubble', note: 'Unlocks with a later guild rank', locked: 'Locked' },
+  couldBecome: ['Forge', 'Chapel', 'Training yard'],
+  footer: 'Each new building pushes the fog back.',
+} as const;
+
+/** The hall's bottom nav bar, left to right; Set out is the primary entry. */
+export const hallNav = {
+  labels: { inventory: 'Inventory', setOut: 'Set out', settings: 'Settings', roster: 'Roster' },
+  /** The bar's height in pt, over the bottom safe-area inset; Set out's slot is this much wider than the others. */
+  heightPt: 94,
+  /** The worn bar tile's width in pt; the bar renders ceil(width / barTilePt) copies of it. */
+  barTilePt: 88,
+  setOutWidth: 1.3,
+  art: {
+    /** A worn bronze tile (chips, dents, scratches, rivets), 88 × 94 pt, repeated across the width. */
+    bar: require('../../assets/images/nav/nav_bar.png'),
+    inventory: require('../../assets/icons/nav/bag.png'),
+    setOut: require('../../assets/icons/abilities-scaled/stone-tower.png'),
+    settings: require('../../assets/icons/nav/cog.png'),
+    roster: require('../../assets/icons/abilities-scaled/war-banner.png'),
+  },
+} as const;
+
+/** The hall's default lower panel: the guild at a glance. */
+export const hallOverview = {
+  title: 'The Guild Hall',
+  hint: 'Tap a lit building in the village above: the inn, the shop, an empty site.',
+} as const;
