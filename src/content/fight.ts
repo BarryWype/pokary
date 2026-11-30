@@ -37,11 +37,10 @@ export const fightRules = {
     ref: 6,
     per: 5,
     /**
-     * Final action-time clamp, in seconds: heroes 2.75–5.5, enemies 2.0–7.0.
-     * The hero clamp keeps every class within 1.5× its fair share of actions
-     * (one fast hero against two slow ones tops out at exactly 1.5×).
+     * Final action-time clamp, in seconds, applied after haste and slow:
+     * heroes 2.5–6.0, enemies 2.0–7.0.
      */
-    heroClamp: [2.75, 5.5] as [number, number],
+    heroClamp: [2.5, 6.0] as [number, number],
     enemyClamp: [2.0, 7.0] as [number, number],
     /** Each haste/slow multiplier is clamped to this range before they multiply. */
     hasteClamp: [0.5, 1.6] as [number, number],

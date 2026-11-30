@@ -3,7 +3,7 @@ import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
 import { bossClockRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
-import { clockFillPerTick, emptyFx, fillPerTick, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
+import { clockFillPerTick, emptyFx, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
 import { restrictionRules } from '@/content/threats';
@@ -2048,7 +2048,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             // Fleet-footed: haste while in the back row.
             const rowHaste = hero.member.abilities.find((a) => a.kind === 'backRowHaste');
             const extra = rowHaste && hero.row === 'back' ? rowHaste.multiplier : 1;
-            hero.gauge = Math.min(2, hero.gauge + clockFillPerTick(fillPerTick(hero.member.speed, 'hero'), hero.fx, tick, extra));
+            hero.gauge = Math.min(2, hero.gauge + clockFillPerTick(hero.member.speed, 'hero', hero.fx, tick, extra));
           }
           for (const enemy of enemies) {
             if (enemy.hp <= 0 || enemy.windUp !== null) continue;
@@ -2056,7 +2056,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             const bossDef = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
             if (bossDef?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2 && !enemy.fx.haste)
               enemy.fx = withHaste(enemy.fx, bossClockRules.enrageHaste, Number.MAX_SAFE_INTEGER);
-            enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(fillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy'), enemy.fx, tick));
+            enemy.gauge = Math.min(2, enemy.gauge + clockFillPerTick(clockSpeedOf(enemy.def, dungeon.tier, isBoss), 'enemy', enemy.fx, tick));
           }
           const full = [
             ...alive().map((h) => ({ side: 'hero' as const, actor: h as HeroState | EnemyState, i: heroes.indexOf(h), over: h.gauge - 1 })),

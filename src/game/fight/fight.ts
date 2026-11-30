@@ -1,7 +1,7 @@
 import { clockSpeedOf } from '@/content/enemies';
 import { fightRules, type FightRules } from '@/content/fight';
 
-import { actionTime as actionTimeOf, frozenAt, hasteAt, slowAt } from './speed';
+import { actionTime as actionTimeOf, frozenAt, hasteAt, hasteNow, slowAt } from './speed';
 
 import {
   createWorld,
@@ -222,7 +222,7 @@ export function view(state: FightState): FightView {
       consumableCharges: hero.consumableCharges,
       potionLeft: hero.potionLeft,
       gauge: hero.gauge,
-      actionTime: actionTimeOf(hero.member.speed, 'hero', hasteAt(hero.fx, state.tick) ?? 1),
+      actionTime: actionTimeOf(hero.member.speed, 'hero', hasteNow(hero.fx, state.tick)),
       hasted: hasteAt(hero.fx, state.tick) !== null,
       slowed: slowAt(hero.fx, state.tick) !== null,
       frozen: frozenAt(hero.fx, state.tick),
@@ -239,7 +239,7 @@ export function view(state: FightState): FightView {
         isBoss: isBossEnemy,
         staggered: enemy.staggered,
         gauge: enemy.gauge,
-        actionTime: actionTimeOf(clockSpeedOf(enemy.def, state.tier, isBossEnemy), 'enemy', hasteAt(enemy.fx, state.tick) ?? 1),
+        actionTime: actionTimeOf(clockSpeedOf(enemy.def, state.tier, isBossEnemy), 'enemy', hasteNow(enemy.fx, state.tick)),
         intent: intent === 'all' ? 'all' : intent ? { hero: state.world.heroes.findIndex((h) => h.member.heroId === intent.heroId) } : null,
         windUp: enemy.windUp,
         windUpName: enemy.windUpName,

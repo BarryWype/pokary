@@ -518,6 +518,29 @@ describe('speed effects and traits on the clock', () => {
     expect(hastedFill).toBeGreaterThan(view(plain).heroes[0].gauge / 2 + 0.005); // ~25% faster than normal
   });
 
+  it('never lets haste push a hero past 2.5 s a hit, or an enemy past 2.0 s', () => {
+    const quick = itemById.quicksilver as ConsumableDef;
+    // Speed 40 (about 2.5 s raw), Quicksilver ×1.25 and a ×1.6 back-row haste: unclamped, an action every 1.3 s.
+    const fast = hero(member('a', { maxHp: 1e6, power: 1, speed: 40, consumable: quick, abilities: [{ kind: 'backRowHaste', multiplier: 1.6 }] }), { row: 'back' });
+    const s = createFight([fast], wallFoe(), 'cap', undefined, fxRules);
+    const ticks: number[] = [];
+    for (let t = 1; !s.done && t <= 290; t++) {
+      const { events } = step(s, t === 1 ? [{ kind: 'consumable', heroId: 'a' } as PlayerAction] : []);
+      if (events.some((e) => e.kind === 'hit' && e.hero === 0)) ticks.push(s.tick);
+    }
+    const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+    expect(gaps.length).toBeGreaterThan(5);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(25);
+    // An enemy of Speed 40 strikes no more often than every 2.0 s.
+    const quickFoe = room([mob('blur', { hp: 1e6, damage: 1, speed: 40, tags: ['humanoid'] })]);
+    const e = createFight([hero(member('b', { maxHp: 1e6, power: 0 }))], quickFoe, 'capE', undefined, fxRules);
+    const strikes: number[] = [];
+    for (let t = 1; !e.done && t <= 290; t++) if (step(e, []).events.some((ev) => ev.kind === 'attack')) strikes.push(e.tick);
+    const enemyGaps = strikes.slice(1).map((t, i) => t - strikes[i]);
+    expect(enemyGaps.length).toBeGreaterThan(5);
+    expect(Math.min(...enemyGaps)).toBeGreaterThanOrEqual(20);
+  });
+
   it('a water dungeon is underwater: the party fills slower all fight', () => {
     const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 6 }))];
     const wet = room([mob('wall', { hp: 1e6, damage: 0, speed: 5, tags: ['humanoid'] })], {

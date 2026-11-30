@@ -36,7 +36,7 @@ export function fillPerTick(speed: number, side: Side, haste = 1): number {
 export type ClockFx = {
   /** Fill multiplier while the tick is before `until`. */
   haste: { mult: number; until: number } | null;
-  /** Fill divisor while the tick is before `until`. */
+  /** Fill multiplier (below 1) while the tick is before `until`. */
   slow: { mult: number; until: number } | null;
   /** The gauge (and any wind-up) pauses while the tick is before this. */
   frozenUntil: number;
@@ -52,12 +52,15 @@ export const withHaste = (fx: ClockFx, mult: number, until: number): ClockFx => 
 export const withSlow = (fx: ClockFx, mult: number, until: number): ClockFx => ({ ...fx, slow: { mult, until } });
 export const withFreeze = (fx: ClockFx, until: number): ClockFx => ({ ...fx, frozenUntil: Math.max(fx.frozenUntil, until) });
 
+/** The haste multiplier on an actor at `tick`: its timed haste and slow, and `extraHaste` (Fleet-footed), clamped as one product. */
+export const hasteNow = (fx: ClockFx, tick: number, extraHaste = 1): number => combineHaste([hasteAt(fx, tick) ?? 1, slowAt(fx, tick) ?? 1, extraHaste]);
+
 /**
  * How much of a gauge fills in one tick under timed effects: a frozen actor
- * holds still, haste and slow multiply the fill (clamped as one product),
- * and `extraHaste` carries row- or trait-based haste (Fleet-footed).
+ * holds still; haste and slow shorten or lengthen the action time, and the
+ * side's clamp applies after them.
  */
-export function clockFillPerTick(baseFill: number, fx: ClockFx, tick: number, extraHaste = 1): number {
+export function clockFillPerTick(speed: number, side: Side, fx: ClockFx, tick: number, extraHaste = 1): number {
   if (frozenAt(fx, tick)) return 0;
-  return baseFill * combineHaste([hasteAt(fx, tick) ?? 1, slowAt(fx, tick) ?? 1, extraHaste]);
+  return fillPerTick(speed, side, hasteNow(fx, tick, extraHaste));
 }

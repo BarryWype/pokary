@@ -141,8 +141,7 @@ export const gearBudgetRules = {
   hpPerPoint: 10,
   /** Cost of non-scaling extras, as a share of the item's budget. */
   cost: {
-    // Speed is strong on the clock (each point is about -0.2 s per action), so it costs double.
-    speed: 0.18,
+    speed: 0.09,
     crit: 0.015,
     evasion: 0.05,
     major: 0.1,
