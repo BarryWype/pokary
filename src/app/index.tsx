@@ -2,6 +2,7 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
@@ -20,13 +21,14 @@ import { ui } from '@/theme';
 
 /** A new player picks their first three heroes from the offer. */
 function NewGame() {
+  const insets = useSafeAreaInsets();
   const offer = useGameStore((s) => s.offer);
   const beginOffer = useGameStore((s) => s.beginOffer);
   const startGame = useGameStore((s) => s.startGame);
   const [picked, setPicked] = useState<string[]>([]);
   if (!offer) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.title}>Pocket Mercenaries</Text>
         <Text style={styles.lead}>Hire a squad of three, then take them into the dark.</Text>
         <Button title="New game" onPress={beginOffer} />
@@ -58,6 +60,8 @@ const panelOf = (open: VillageBuilding | null): HallPanel => (open === 'inn' ? '
 function Hall() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
+  // No nav header on this route: keep the top bar clear of the status bar.
+  const insets = useSafeAreaInsets();
   const profile = useGameStore((s) => s.profile)!;
   const [open, setOpen] = useState<VillageBuilding | null>(null);
   const panel = panelOf(open);
@@ -78,7 +82,7 @@ function Hall() {
   );
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
         <View style={styles.titleBlock}>
           <Text style={styles.villageName}>{villageNames.village}</Text>
