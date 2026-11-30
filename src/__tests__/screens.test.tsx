@@ -87,7 +87,7 @@ describe('the screens', () => {
       }
     });
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
-    expect(textOf(tree)).toContain('Recruits');
+    expect(textOf(tree)).toContain('Looking for work');
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Renovate: Patch the roof' })[0].props.onPress());
     const after = useGameStore.getState().profile!;
     expect(after.innTier).toBe(1);

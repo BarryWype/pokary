@@ -13,6 +13,13 @@ export const squadSize = 3;
  */
 export const rosterCapByInnTier = [6, 8, 10] as const;
 
+/**
+ * The tavern after each run: this many new faces, hired for gold. A hire costs
+ * `base`, plus `perExtraHero` for each hero beyond the starting squad.
+ * Placeholder numbers, to tune.
+ */
+export const tavernRules = { offerSize: 3, base: 40, perExtraHero: 20 };
+
 /** The recruit roll (see taverns/roll.ts). */
 export const recruitRules = {
   roll: {

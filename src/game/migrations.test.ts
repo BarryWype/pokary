@@ -47,6 +47,7 @@ describe('the save migrations', () => {
     const migrated = migrateV3toV4(v3 as never);
     expect(migrated.profile!.innTier).toBe(0);
     expect(migrateSave(v3 as never, 3).profile!.innTier).toBe(0);
+    expect(migrateSave(v3 as never, 3).profile!.tavern).toEqual({ offer: [], hired: [] });
     // A null profile passes through.
     expect(migrateV3toV4({ offer: null, profile: null, run: null }).profile).toBeNull();
   });

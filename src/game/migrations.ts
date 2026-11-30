@@ -65,15 +65,17 @@ export function migrateV1toV2(save: SaveV1): Save {
 }
 
 /** The saved state as version 3 wrote it: the profile had no `innTier`. */
-type SaveV3 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'innTier'> & { innTier?: InnTier }) | null };
+type SaveV3 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'innTier' | 'tavern'> & { innTier?: InnTier; tavern?: Profile['tavern'] }) | null };
 
 /**
  * v3 → v4: the guild hall's inn gained renovation stages, so the profile
- * carries `innTier`. Existing guilds start at the run-down stage 0.
+ * carries `innTier`; existing guilds start at the run-down stage 0. The tavern
+ * gained new faces after every run, so it carries `tavern`; existing guilds
+ * start with nobody looking for work until their next run.
  */
 export function migrateV3toV4(save: SaveV3): Save {
   if (!save.profile) return save as Save;
-  return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0 } };
+  return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
 }
 
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
