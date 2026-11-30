@@ -1,7 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from 'react-native-reanimated';
+import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import { PixelFx } from '@/components/fx/PixelFx';
+import { useFxQueue } from '@/components/fx/useFxQueue';
+import { villageFx } from '@/content/fx';
+import { bakedFx } from '@/content/fx.generated';
 
 import { villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
 import { villageLayout as computeLayout } from '@/game/village/layout';
@@ -50,12 +56,21 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const [frameWidth, setFrameWidth] = useState(windowWidth);
   const [day, setDay] = useState(isDay);
+  const [focused, setFocused] = useState(true);
+  const fx = useFxQueue();
+  const playFx = fx.play;
   const scrollRef = useRef<ScrollViewInstance>(null);
   const appliedOffset = useRef(false);
   const layout = useMemo(() => (frameWidth > 0 ? computeLayout(frameWidth / P, tier) : null), [frameWidth, tier]);
 
-  // Day or night follows the device clock, re-checked when the screen gains focus.
-  useFocusEffect(useCallback(() => setDay(isDay()), []));
+  // Day or night follows the device clock, re-checked when the screen gains focus; the sky's life rests while it's away.
+  useFocusEffect(
+    useCallback(() => {
+      setDay(isDay());
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   // The starting offset, without animation or a visible jump: contentOffset on iOS, a scrollTo once the
   // content is laid out on Android. The player's pan position from earlier in the session wins.
@@ -93,7 +108,10 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
     innFade.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }, (done) => {
       if (done) runOnJS(clearPrev)();
     });
-  }, [prevTier, innFade, clearPrev]);
+    // Dust at the inn's foot and a brass burst over it, over the cross-fade.
+    playFx('inn-dust', villageFx.renovate.dust);
+    playFx('inn-burst', villageFx.renovate.burst);
+  }, [prevTier, innFade, clearPrev, playFx]);
   const innFadeStyle = useAnimatedStyle(() => ({ opacity: innFade.value }));
 
   const select = (b: VillageBuilding) => {
@@ -160,6 +178,8 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
                 style={{ position: 'absolute', left: i * F.backdropTileWu * P, top: 0, width: Math.min(F.backdropTileWu, layout.width - i * F.backdropTileWu) * P, height: H_PT }}
               />
             ))}
+            {/* 1b. now and then a bird (day) or a bat (night) crosses the sky, behind the buildings */}
+            <SkyCritter day={day} widthPt={layout.width * P} active={focused && !reduceMotion} />
             {/* 2. warm glows (the only scaled sprite) */}
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glowStyle]}>
               {glow(layout.inn.cx, villageGlows.inn[tier])}
@@ -202,6 +222,9 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
                 <SmokePuff key={`${i}-${j}`} x={(layout.inn.cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
               )),
             )}
+            {/* 5b. the inn's renovation */}
+            {fx.fxAt('inn-dust', { style: { left: layout.inn.cx * P, top: F.groundY * P } })}
+            {fx.fxAt('inn-burst', { style: { left: layout.inn.cx * P, top: villageFx.renovate.burstWu * P } })}
             {/* 6. fog at the two ends of the world (scrolls with it) */}
             <Image source={fog.left} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.left[0] * P, top: 0, width: (layout.fog.left[1] - layout.fog.left[0]) * P, height: H_PT }} />
             <Image source={fog.right} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.right[0] * P, top: 0, width: (layout.fog.right[1] - layout.fog.right[0]) * P, height: H_PT }} />
@@ -231,6 +254,51 @@ export function VillageFrieze({ tier, open, onSelect }: Props) {
         </ScrollView>
       </View>
     </BronzeFrame>
+  );
+}
+
+const between = ([lo, hi]: [number, number]) => lo + Math.random() * (hi - lo);
+
+/**
+ * Now and then a bird (by day) or a bat (by night) flies across the whole
+ * world, at a random height in the sky band, then a random while passes
+ * before the next. Cosmetic randomness only. Mounted only while it flies.
+ */
+function SkyCritter({ day, widthPt, active }: { day: boolean; widthPt: number; active: boolean }) {
+  const [flight, setFlight] = useState<{ top: number } | null>(null);
+  const first = useRef(true);
+  const x = useSharedValue(0);
+  const name = day ? villageFx.sky.day : villageFx.sky.night;
+  const frameW = bakedFx[name].frame[0];
+  const land = useCallback(() => setFlight(null), []);
+
+  // Between flights: wait, then take off.
+  useEffect(() => {
+    if (!active || flight) return;
+    const wait = between(first.current ? villageFx.firstWaitSeconds : villageFx.waitSeconds);
+    first.current = false;
+    const timer = setTimeout(() => setFlight({ top: between(villageFx.skyWu) * P }), wait * 1000);
+    return () => clearTimeout(timer);
+  }, [active, flight]);
+
+  // A flight: from off the world's left edge to off its right edge.
+  useEffect(() => {
+    if (!flight) return;
+    x.set(-frameW);
+    x.set(
+      withTiming(widthPt + frameW, { duration: villageFx.flightSeconds * 1000, easing: Easing.linear }, (done) => {
+        if (done) scheduleOnRN(land);
+      }),
+    );
+    return () => cancelAnimation(x);
+  }, [flight, widthPt, frameW, x, land]);
+
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  if (!flight || !active) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: flight.top }, style]}>
+      <PixelFx name={name} mode="loop" style={{ left: 0, top: 0 }} />
+    </Animated.View>
   );
 }
 

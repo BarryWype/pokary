@@ -85,6 +85,20 @@ function unionBox(frames, w, h) {
   return x1 < 0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
+function halve(rgba, w, h) {
+  const W = Math.ceil(w / 2), H = Math.ceil(h / 2), out = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let best = -1;
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const X = 2 * x + dx, Y = 2 * y + dy;
+        if (X < w && Y < h && (best < 0 || rgba[(Y * w + X) * 4 + 3] > rgba[best + 3])) best = (Y * w + X) * 4;
+      }
+      out.set(rgba.subarray(best, best + 4), (y * W + x) * 4);
+    }
+  return out;
+}
+
 function crop(rgba, w, box) {
   const out = new Uint8ClampedArray(box.w * box.h * 4);
   for (let y = 0; y < box.h; y++) out.set(rgba.subarray(((box.y0 + y) * w + box.x0) * 4, ((box.y0 + y) * w + box.x0 + box.w) * 4), y * box.w * 4);
@@ -117,14 +131,29 @@ for (const e of fxEffects) {
   // A time window: long effects keep only their impact (start and seconds, in seconds).
   const first = Math.round((e.start ?? 0) * fps);
   const last = e.seconds === undefined ? r.frames.length : Math.min(r.frames.length, first + Math.round(e.seconds * fps));
-  const raw = r.frames.slice(first, last).map((f) => {
+  let raw = r.frames.slice(first, last).map((f) => {
     capBrightness(f.clear, palette);
     if (e.quantize) quantize(f.clear, palette);
     return f.clear;
   });
-  const box = unionBox(raw, r.w, r.h);
+  // A crop (in the effect's canvas pixels) keeps part of it: a candle's flame without its wax and dish.
+  if (e.crop) {
+    const [cx, cy, cw, ch] = e.crop;
+    for (const f of raw)
+      for (let y = 0; y < r.h; y++)
+        for (let x = 0; x < r.w; x++) if (x < cx + (e.margin ?? 0) || y < cy + (e.margin ?? 0) || x >= cx + cw + (e.margin ?? 0) || y >= cy + ch + (e.margin ?? 0)) f[(y * r.w + x) * 4 + 3] = 0;
+  }
+  // Halving an effect too big for its place (a bird far off in the sky): each 2×2 block keeps its most opaque pixel.
+  let W = r.w, H = r.h;
+  const scale = e.downsample ? 0.5 : 1;
+  if (e.downsample) {
+    raw = raw.map((f) => halve(f, W, H));
+    W = Math.ceil(W / 2);
+    H = Math.ceil(H / 2);
+  }
+  const box = unionBox(raw, W, H);
   if (!box) throw new Error(`${e.id}: every frame is empty`);
-  const frames = raw.map((f) => crop(f, r.w, box));
+  const frames = raw.map((f) => crop(f, W, box));
   const k = e.ptPerPx ?? 2, top = k * Math.max(...DENSITIES);
   const maxCols = Math.floor(MAX_SIDE / (box.w * top)), maxRows = Math.floor(MAX_SIDE / (box.h * top));
   if (!maxCols || !maxRows) throw new Error(`${e.name}: one ${box.w}×${box.h} frame is over ${MAX_SIDE} px at @${Math.max(...DENSITIES)}x; set ptPerPx: 1 or crop it`);
@@ -152,7 +181,7 @@ for (const e of fxEffects) {
   rows.push({
     name: e.name,
     frame: [box.w * k, box.h * k],
-    pivot: [(ox + (e.margin ?? 0) - box.x0) * k, (oy + (e.margin ?? 0) - box.y0) * k],
+    pivot: [Math.round(((ox + (e.margin ?? 0)) * scale - box.x0) * k), Math.round(((oy + (e.margin ?? 0)) * scale - box.y0) * k)],
     frames: n,
     fps,
     columns: cols,

@@ -253,6 +253,32 @@ export const bakedFx = {
       { source: require('../../assets/fx/wiped/wiped-1.png'), size: [564,262] },
     ],
   },
+  "bird": {
+    frame: [24,20],
+    pivot: [17,10],
+    frames: 29,
+    fps: 12,
+    columns: 5,
+    perSheet: 170,
+    loop: true,
+    still: 14,
+    sheets: [
+      { source: require('../../assets/fx/bird/bird-0.png'), size: [120,120] },
+    ],
+  },
+  "bat": {
+    frame: [50,31],
+    pivot: [27,14],
+    frames: 29,
+    fps: 12,
+    columns: 5,
+    perSheet: 110,
+    loop: true,
+    still: 14,
+    sheets: [
+      { source: require('../../assets/fx/bat/bat-0.png'), size: [250,186] },
+    ],
+  },
 } satisfies Record<string, BakedFx>;
 
 export type FxName = keyof typeof bakedFx;

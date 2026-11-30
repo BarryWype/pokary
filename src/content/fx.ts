@@ -61,6 +61,10 @@ export type FxEntry = {
   margin?: number;
   /** Other colour ramps of the effect (pixelfx options such as `smoke` or `petal`) in another palette than `palette`. */
   ramps?: Record<string, FxPalette>;
+  /** Keep only this part of the effect's canvas [x, y, w, h], in its pixels: a candle's flame without its wax. */
+  crop?: [number, number, number, number];
+  /** Halve the effect (2): for one too big for its place even at 1 pt per pixel. */
+  downsample?: 2;
   /** Snap every pixel to the palettes: for effects with colours no option reaches. */
   quantize?: boolean;
   /** Frames a second, 12 by default; slow decorations can use fewer to keep their sheets small. */
@@ -99,6 +103,11 @@ export const fxEffects: FxEntry[] = [
   { name: 'confetti', id: 'ui/confetti', palette: 'brass', seed: 1, ptPerPx: 1, fps: 8 },
   // pixelfx's soul-rise is acted: falling feathers mourn the squad instead.
   { name: 'wiped', id: 'holy/feather-burst', palette: 'ash', seed: 1, ptPerPx: 1, fps: 8 },
+
+  // The village frieze.
+  // A bird by day and a bat by night cross the sky, halved: at full size either is a quarter of the inn's width.
+  { name: 'bird', id: 'critters/bird', palette: 'ash', ramps: { breast: 'ember' }, seed: 1, ptPerPx: 1, downsample: 2 },
+  { name: 'bat', id: 'critters/bat', palette: 'ash', ramps: { eyes: 'ember' }, seed: 1, ptPerPx: 1, downsample: 2 },
 ];
 
 /** One baked effect, as the bake writes it into fx.generated.ts. Sizes and the pivot are in points. */
@@ -150,3 +159,23 @@ export const roomFx = {
 
 /** The run summary's effects; banking's burst plays this many times faster, to stay under 0.6 s. */
 export const summaryFx = { won: 'confetti', wiped: 'wiped', bank: 'collect-burst', bankSpeed: 2.5 } satisfies Record<'won' | 'wiped' | 'bank', FxName> & { bankSpeed: number };
+
+/** The village frieze's effects: a bird by day or a bat by night crossing the sky now and then, and the inn's renovation. */
+export const villageFx = {
+  sky: { day: 'bird', night: 'bat' },
+  /** A crossing takes this long; the next waits a random while in this range (the first, a shorter one). */
+  flightSeconds: 12,
+  waitSeconds: [20, 60],
+  firstWaitSeconds: [2, 8],
+  /** The band of sky a crossing flies in, in world units from the frieze's top. */
+  skyWu: [8, 34],
+  /** Over the inn's cross-fade to its new stage: grey dust at its foot, a brass burst over its middle (the burst's foot, in wu from the top). */
+  renovate: { dust: 'enemy-down', burst: 'collect-burst', burstWu: 70 },
+} satisfies {
+  sky: Record<'day' | 'night', FxName>;
+  flightSeconds: number;
+  waitSeconds: [number, number];
+  firstWaitSeconds: [number, number];
+  skyWu: [number, number];
+  renovate: { dust: FxName; burst: FxName; burstWu: number };
+};
