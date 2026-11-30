@@ -142,15 +142,21 @@ describe('the screens', () => {
     expect(last.root.findAllByProps({ accessibilityLabel: 'Next mercenary' })).toHaveLength(0);
   });
 
-  it('plays a fight tick by tick, saving its ticks, to its end on the run', () => {
+  it('plays a fight tick by tick, saving only when an order is given, to its end on the run', () => {
     act(() => {
       useGameStore.setState({ profile, run: inFight() });
     });
     const tree = render(<Fight />);
     expect(textOf(tree)).toContain('0:00');
+    const before = useGameStore.getState().run;
     act(() => jest.advanceTimersByTime(fightRules.tickMs * 20));
-    const pending = useGameStore.getState().run!.pending;
-    expect(pending).toMatchObject({ kind: 'fight', tick: 20 });
+    // Ticks alone don't write the save.
+    expect(useGameStore.getState().run).toBe(before);
+    expect(textOf(tree)).toContain('0:02');
+    // An order does, with the tick it applied at.
+    act(() => tree.root.findAll((n) => n.props.testID === 'enemy-0')[0].props.onPress());
+    act(() => jest.advanceTimersByTime(fightRules.tickMs));
+    expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 21, inputs: [{ tick: 21 }] });
     act(() => jest.advanceTimersByTime(fightRules.tickMs * (fightRules.maxSeconds * 10 + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
   });
@@ -206,7 +212,7 @@ describe('the screens', () => {
     const column = counted()[0];
     expect(column).toBeDefined();
     const heroId = column.props.hero.heroId;
-    act(() => column.props.onSpecial());
+    act(() => column.props.onSpecial(heroId));
     // A special that asks for a target waits on a tap; take the first enemy.
     const enemy = tree.root.findAll((n) => n.props.testID === 'enemy-0')[0];
     if (textOf(tree).includes('Tap an enemy')) act(() => enemy.props.onPress());

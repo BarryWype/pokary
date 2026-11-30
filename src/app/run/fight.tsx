@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
@@ -29,7 +29,10 @@ type Picking = { heroId: string; kind: 'special' | 'consumable'; side: 'enemy' |
 /** A number floating over a hero or an enemy for a moment. */
 type Flash = { text: string; color: string };
 
-const FLASH_MS = 700;
+/** How long a floating number stays up, at 1x. */
+const FLASH_MS = 900;
+/** One beat of a wind-up's pulsing rim. */
+const PULSE_MS = 300;
 
 /** The round's events, summed per hero and enemy: damage taken, healing, falls. */
 function flashesOf(events: FightEvent[]) {
@@ -85,6 +88,36 @@ const CONSUMABLE_SIZE = 56;
 const SIDE = 14;
 const DECK_GAP = 14;
 
+type Tinted = { hasted: boolean; slowed: boolean; frozen: boolean };
+const tintOf = (a: Tinted) => (a.frozen ? ui.textMuted : a.slowed ? ui.keyword : a.hasted ? ui.goodText : undefined);
+
+/** An action gauge: fills linearly between ticks on the UI thread, and empties at once when its actor acts. */
+const Gauge = memo(function Gauge({ value, tint, stepMs, reduceMotion }: { value: number; tint?: string; stepMs: number; reduceMotion: boolean }) {
+  const share = Math.min(1, Math.max(0, value));
+  const fill = useSharedValue(share);
+  useEffect(() => {
+    fill.set(reduceMotion || share < fill.get() ? share : withTiming(share, { duration: stepMs, easing: Easing.linear }));
+  }, [share, stepMs, reduceMotion, fill]);
+  const width = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+  return (
+    <View style={styles.gauge}>
+      <Animated.View style={[styles.gaugeFill, tint ? { backgroundColor: tint } : null, width]} />
+    </View>
+  );
+});
+
+/** The red rim of an enemy winding up a big hit: it pulses until the blow lands. */
+function WindUpRim({ size, reduceMotion }: { size: number; reduceMotion: boolean }) {
+  const glow = useSharedValue(1);
+  useEffect(() => {
+    if (reduceMotion) return;
+    glow.set(withRepeat(withSequence(withTiming(0.35, { duration: PULSE_MS }), withTiming(1, { duration: PULSE_MS })), -1));
+    return () => cancelAnimation(glow);
+  }, [reduceMotion, glow]);
+  const pulse = useAnimatedStyle(() => ({ opacity: glow.value }));
+  return <Animated.View pointerEvents="none" style={[styles.windUpRim, { width: size + 6, height: size + 6, borderRadius: (size + 6) / 2 }, pulse]} />;
+}
+
 /** The lane a hero dragged `dx` from `target` lands in: past halfway is the other lane. */
 const landing = (target: number, dx: number): Row => (target + dx > FRONT_OFFSET / 2 ? 'front' : 'back');
 
@@ -95,6 +128,7 @@ function HeroToken({
   size,
   moving,
   reduceMotion,
+  stepMs,
   flash,
   pickable,
   unpickable,
@@ -107,6 +141,8 @@ function HeroToken({
   /** A row order waits for the next round: the hero will lose their next turn. */
   moving: boolean;
   reduceMotion: boolean;
+  /** A tick's length on screen, for the gauge's fill. */
+  stepMs: number;
   flash?: Flash;
   pickable: boolean;
   /** Another hero is being picked: this one can't be. */
@@ -169,17 +205,7 @@ function HeroToken({
             {hero.name}
           </Text>
           <HpBar hp={hero.hp} maxHp={hero.maxHp} height={6} />
-          <View style={styles.gauge}>
-            <View
-              style={[
-                styles.gaugeFill,
-                { width: `${Math.min(100, Math.max(0, hero.gauge)) * 100}%` },
-                hero.hasted && { backgroundColor: ui.goodText },
-                hero.slowed && { backgroundColor: ui.keyword },
-                hero.frozen && { backgroundColor: ui.textMuted },
-              ]}
-            />
-          </View>
+          <Gauge value={hero.gauge} tint={tintOf(hero)} stepMs={stepMs} reduceMotion={reduceMotion} />
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
         {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
@@ -188,8 +214,19 @@ function HeroToken({
   );
 }
 
+type DeckProps = {
+  hero: FightView['heroes'][number];
+  /** The special button's side; the consumable's is CONSUMABLE_SIZE. */
+  size: number;
+  queuedSpecial: boolean;
+  queuedConsumable: boolean;
+  onSpecial: (heroId: string) => void;
+  onConsumable: (heroId: string) => void;
+  onInfo: (text: string) => void;
+};
+
 /** One hero's controls under the field: the special and the consumable. Long-press a button to read what it does. */
-function DeckColumn({
+const DeckColumn = memo(function DeckColumn({
   hero,
   size,
   queuedSpecial,
@@ -197,16 +234,7 @@ function DeckColumn({
   onSpecial,
   onConsumable,
   onInfo,
-}: {
-  hero: FightView['heroes'][number];
-  /** The special button's side; the consumable's is CONSUMABLE_SIZE. */
-  size: number;
-  queuedSpecial: boolean;
-  queuedConsumable: boolean;
-  onSpecial: () => void;
-  onConsumable: () => void;
-  onInfo: (text: string) => void;
-}) {
+}: DeckProps) {
   const special = hero.special ? specials[hero.special] : null;
   const item = hero.consumable ? itemById[hero.consumable] : null;
   const specialSpent = !special || !hero.specialReady || hero.out;
@@ -224,7 +252,7 @@ function DeckColumn({
           accessibilityLabel={special ? `${special.name}${uses ? `, ${uses}` : ''}` : 'No special'}
           accessibilityState={{ disabled: specialSpent }}
           disabled={!special || queuedSpecial}
-          onPress={() => (specialSpent ? why(special!.name, 'no uses left') : onSpecial())}
+          onPress={() => (specialSpent ? why(special!.name, 'no uses left') : onSpecial(hero.heroId))}
           onLongPress={special ? () => onInfo(`${special.name}: ${special.description}`) : undefined}
           style={[styles.specialBtn, { width: size, height: size }, queuedSpecial && styles.queued]}
         >
@@ -241,7 +269,7 @@ function DeckColumn({
           accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : hero.potionLeft ? 'Second potion' : 'No consumable'}
           accessibilityState={{ disabled: consumableSpent }}
           disabled={queuedConsumable}
-          onPress={() => (consumableSpent ? why(item?.name ?? 'Consumable', 'none left') : onConsumable())}
+          onPress={() => (consumableSpent ? why(item?.name ?? 'Consumable', 'none left') : onConsumable(hero.heroId))}
           onLongPress={item ? () => onInfo(`${item.name}: ${item.description ?? ''}`) : undefined}
           style={[styles.consumableBtn, queuedConsumable && styles.queued]}
         >
@@ -250,6 +278,20 @@ function DeckColumn({
         </Pressable>
       </BronzeFrame>
     </View>
+  );
+}, sameDeck);
+
+/** A deck column redraws only when what it shows changes, not on every tick's gauge. */
+function sameDeck(a: DeckProps, b: DeckProps) {
+  const keys = ['heroId', 'name', 'out', 'special', 'specialReady', 'specialUses', 'consumable', 'consumableCharges', 'potionLeft'] as const;
+  return (
+    keys.every((k) => a.hero[k] === b.hero[k]) &&
+    a.size === b.size &&
+    a.queuedSpecial === b.queuedSpecial &&
+    a.queuedConsumable === b.queuedConsumable &&
+    a.onSpecial === b.onSpecial &&
+    a.onConsumable === b.onConsumable &&
+    a.onInfo === b.onInfo
   );
 }
 
@@ -277,7 +319,8 @@ export default function Fight() {
   const [paused, setPaused] = useState(() => !!pending && pending.tick > 0);
   const [speed, setSpeed] = useState<(typeof fightSpeeds)[number]>(1);
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [flashes, setFlashes] = useState<Record<string, Flash>>({});
+  const [flashes, setFlashes] = useState<Record<string, Flash & { id: number }>>({});
+  const flashId = useRef(0);
   const [lines, setLines] = useState<string[]>([]);
   /** The orders waiting for the next round, shown on their buttons. */
   const [orders, setOrders] = useState<PlayerAction[]>([]);
@@ -314,16 +357,59 @@ export default function Fight() {
     const actions = queued.current.splice(0);
     setOrders([]);
     const { events } = step(state, actions);
-    recordFight(state.inputs, state.tick);
+    // The save changes only with the input log; the ticks in between replay from it.
+    if (actions.length > 0) recordFight(state.inputs, state.tick);
     const fresh = viewOf(state);
     const names = fresh.heroes.map((h) => h.name);
-    setFlashes(flashesOf(events));
-    setTimeout(() => setFlashes({}), FLASH_MS / speed);
+    // Each floating number stays up for its own while, whatever the ticks do meanwhile.
+    const risen = flashesOf(events);
+    if (Object.keys(risen).length > 0) {
+      const id = ++flashId.current;
+      setFlashes((old) => ({ ...old, ...Object.fromEntries(Object.entries(risen).map(([key, f]) => [key, { ...f, id }])) }));
+      setTimeout(() => setFlashes((old) => Object.fromEntries(Object.entries(old).filter(([, f]) => f.id !== id))), FLASH_MS / speed);
+    }
     const said = linesOf(events, names, fresh.enemies.map((e) => e.name));
     if (said.length > 0) setLines((old) => [...old, ...said].slice(-2));
     setView(viewOf(state));
     if (state.done) setTimeout(() => finishFight(outcome(state)!), 900);
   }, [recordFight, finishFight, speed]);
+
+  // Leaving the app saves where the fight got to, so it comes back paused there.
+  useEffect(() => {
+    const save = () => fight.current && !fight.current.done && recordFight(fight.current.inputs, fight.current.tick);
+    const sub = AppState.addEventListener('change', (next) => next !== 'active' && save());
+    return () => {
+      sub.remove();
+      save();
+    };
+  }, [recordFight]);
+
+  /** Plays a hero's special: at the focused enemy when it aims at one, else after a pick, else at once. */
+  const playSpecial = useCallback(
+    (heroId: string) => {
+      if (!fight.current) return;
+      const now = viewOf(fight.current);
+      const hero = now.heroes.find((h) => h.heroId === heroId)!;
+      const target = hero.special ? specialTarget(specials[hero.special]) : null;
+      const aimed = hero.special ? focusTarget(specials[hero.special], now.enemies, plannedFocus(now.focus, queued.current)) : null;
+      if (aimed) {
+        queue({ kind: 'special', heroId, target: aimed });
+        setLines((old) => [...old, `${specials[hero.special!].name} → ${now.enemies[aimed.index].name}`].slice(-2));
+      } else if (target) setPicking({ heroId, kind: 'special', side: target === 'enemy' ? 'enemy' : 'hero' });
+      else queue({ kind: 'special', heroId });
+    },
+    [queue],
+  );
+  const playConsumable = useCallback(
+    (heroId: string) => {
+      if (!fight.current) return;
+      const hero = viewOf(fight.current).heroes.find((h) => h.heroId === heroId)!;
+      const item = hero.consumable ? itemById[hero.consumable] : null;
+      if (item?.slot === 'consumable' && item.elixir?.kind === 'revive') setPicking({ heroId, kind: 'consumable', side: 'hero' });
+      else queue({ kind: 'consumable', heroId });
+    },
+    [queue],
+  );
 
   const done = view?.done ?? true;
   useEffect(() => {
@@ -336,22 +422,6 @@ export default function Fight() {
   const room = run.map.rooms[pending.roomId];
   const sockets = rules.threatSockets(run, profile.roster, setup.room.threats);
 
-  const playSpecial = (heroId: string) => {
-    const hero = view.heroes.find((h) => h.heroId === heroId)!;
-    const target = hero.special ? specialTarget(specials[hero.special]) : null;
-    const aimed = hero.special ? focusTarget(specials[hero.special], view.enemies, plannedFocus(view.focus, queued.current)) : null;
-    if (aimed) {
-      queue({ kind: 'special', heroId, target: aimed });
-      setLines((old) => [...old, `${specials[hero.special!].name} → ${view.enemies[aimed.index].name}`].slice(-2));
-    } else if (target) setPicking({ heroId, kind: 'special', side: target === 'enemy' ? 'enemy' : 'hero' });
-    else queue({ kind: 'special', heroId });
-  };
-  const playConsumable = (heroId: string) => {
-    const hero = view.heroes.find((h) => h.heroId === heroId)!;
-    const item = hero.consumable ? itemById[hero.consumable] : null;
-    if (item?.slot === 'consumable' && item.elixir?.kind === 'revive') setPicking({ heroId, kind: 'consumable', side: 'hero' });
-    else queue({ kind: 'consumable', heroId });
-  };
   const pick = (side: 'enemy' | 'hero', index: number) => {
     if (!picking || picking.side !== side) return;
     queue({ kind: picking.kind, heroId: picking.heroId, target: { side, index } });
@@ -363,6 +433,7 @@ export default function Fight() {
   const focus = plannedFocus(view.focus, orders);
 
   const crowd = view.enemies.length > 4;
+  const stepMs = fightRules.tickMs / speed;
 
   const clockButton = (label: string, emoji: string, on: boolean, press: () => void) => (
     <BronzeFrame size="small" frameKey={`fight|clock|${label}`}>
@@ -396,6 +467,7 @@ export default function Fight() {
                 size={compact ? TOKEN.short : TOKEN.tall}
                 moving={orders.some((o) => o.kind === 'row' && o.heroId === hero.heroId)}
                 reduceMotion={reduceMotion}
+                stepMs={stepMs}
                 flash={flashes[`h${i}`]}
                 pickable={picking?.side === 'hero' && hero.out}
                 unpickable={picking?.side === 'hero' && !hero.out}
@@ -426,10 +498,10 @@ export default function Fight() {
                       { width: size, height: size, borderRadius: size / 2 },
                       enemy.isBoss && styles.boss,
                       focus === i && styles.focused,
-                      enemy.windUp !== null && !down && styles.windUp,
                       picking?.side === 'enemy' && !down && styles.pickable,
                     ]}
                   >
+                    {enemy.windUp !== null && !down ? <WindUpRim size={size} reduceMotion={reduceMotion} /> : null}
                     <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
                     {focus === i ? (
                       <View style={styles.focusBadge}>
@@ -465,17 +537,7 @@ export default function Fight() {
                       {enemy.name}
                     </Text>
                     <HpBar hp={enemy.hp} maxHp={enemy.maxHp} height={5} />
-                    <View style={styles.gauge}>
-                      <View
-                        style={[
-                          styles.gaugeFill,
-                          { width: `${Math.min(100, Math.max(0, enemy.gauge)) * 100}%` },
-                          enemy.hasted && { backgroundColor: ui.goodText },
-                          enemy.slowed && { backgroundColor: ui.keyword },
-                          enemy.frozen && { backgroundColor: ui.textMuted },
-                        ]}
-                      />
-                    </View>
+                    <Gauge value={enemy.gauge} tint={tintOf(enemy)} stepMs={stepMs} reduceMotion={reduceMotion} />
                   </View>
                   {flash ? <Text style={[styles.flash, { color: flash.color }]}>{flash.text}</Text> : null}
                 </Pressable>
@@ -529,8 +591,8 @@ export default function Fight() {
               size={specialSize}
               queuedSpecial={ordered('special', hero.heroId)}
               queuedConsumable={ordered('consumable', hero.heroId)}
-              onSpecial={() => playSpecial(hero.heroId)}
-              onConsumable={() => playConsumable(hero.heroId)}
+              onSpecial={playSpecial}
+              onConsumable={playConsumable}
               onInfo={setInfo}
             />
           ))}
@@ -581,7 +643,7 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: -6, right: -6 },
   focused: { borderStyle: 'dashed', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 12px rgba(156,74,60,0.5)' },
   focusBadge: { position: 'absolute', top: -6, left: -6 },
-  windUp: { borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 14px rgba(156,74,60,0.85)' },
+  windUpRim: { position: 'absolute', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 14px rgba(156,74,60,0.85)' },
   intentBadge: { position: 'absolute', top: -14, left: 0, right: 0, alignItems: 'center' },
   intentAll: { fontSize: 9, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 3 },
   windUpBadge: { position: 'absolute', bottom: -8, left: 0, right: 0, alignItems: 'center' },
