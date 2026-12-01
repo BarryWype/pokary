@@ -13,7 +13,7 @@ const picked = [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id];
 const profile = () => newProfile(offer, picked, 'p');
 const finished = (status: RunState['status'], gold = 30, xp = 100): RunState => {
   const run = startRun(profile().roster, profile().squad, 'cave', 'r');
-  return { ...run, status, loot: { gold, xp, gear: [offer[1].gear[0]], consumables: { firebomb: 1 } } };
+  return { ...run, status, loot: { gold, xp, gear: [offer[1].gear[0]], consumables: { firebomb: 1 }, ore: 0 } };
 };
 
 describe('the guild', () => {

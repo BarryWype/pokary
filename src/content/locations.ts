@@ -1,10 +1,28 @@
-import type { ThreatId } from '@/game/types';
-import type { MapTemplate, RoomType } from '@/game/dungeon/types';
+import type { ImageSourcePropType } from 'react-native';
 
+import type { MapTemplate, RoomType } from '@/game/dungeon/types';
+import type { Tag, ThreatId } from '@/game/types';
+import type { BuildingId } from '@/game/village/build';
+
+import { cemeteryTemplates } from './templates/cemetery';
 import { caveTemplates } from './templates/cave';
+import { mineTemplates } from './templates/mine';
 
 /** The room types a zone's free cells are drawn from. */
 type FillableRoomType = Exclude<RoomType, 'start' | 'boss'>;
+
+/** The restless dead (§2 of doc/design/new-dungeons-prompt.md): what rises, when, and what finishes it for good. */
+export type RestlessRules = {
+  /** Enemies with this tag rise, unless they also carry one of `except`. */
+  tag: Tag;
+  except: Tag[];
+  /** Seconds a mound waits (clock mode); round mode waits one round. */
+  delaySeconds: number;
+  /** HP share it rises with. */
+  hpShare: number;
+  /** Times each enemy can rise. */
+  times: number;
+};
 
 export type LocationDef = {
   id: string;
@@ -16,6 +34,26 @@ export type LocationDef = {
   pools: string[];
   /** The threats a room can show, by weight; Beasts only where a beast stands. */
   threatWeights: Partial<Record<ThreatId, number>>;
+  /** One line for the Set Out card on what to bring. */
+  advice: string;
+  /** What opens it (§4 of the brief); null when it is open from the start. */
+  unlock: { clearedLocation?: string; building?: BuildingId } | null;
+  /** Torches the run starts with; runRules.torches when absent. */
+  torches?: number;
+  /** The threat that rises with each room entered after the last torch; 'darkness' when absent. */
+  exhaustThreat?: ThreatId;
+  /** Undead that rise again (src/game/expeditions/simulate.ts). */
+  restless?: RestlessRules;
+  /** Rubble doors and cave-in traps (the Collapsed Mine). */
+  caveIns?: { rubbleTorches: number; rubbleTorchesBreaker: number; trapTorches: number };
+  /** Gold and XP by room type, when they differ from lootRules (§5). */
+  rewards?: { gold?: Partial<Record<string, [number, number]>>; xp?: Partial<Record<string, number>> };
+  /** Consumables only this location drops, added to lootRules.consumables. */
+  extraConsumables?: { itemId: string; weight: number }[];
+  /** A material banked from this location's rooms (§5). */
+  ore?: { fight: [number, number]; loot: [number, number]; boss: [number, number] };
+  /** The location's own pixel art (map floor, card emblem and vignette); filled in with the art stage. */
+  art?: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
 };
 
 export const locations: LocationDef[] = [
@@ -27,10 +65,48 @@ export const locations: LocationDef[] = [
     templates: caveTemplates,
     pools: ['ratCellar', 'goblinWarren'],
     threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
+    advice: 'Bring torches and a lockpick or two.',
+    unlock: null,
+  },
+  {
+    id: 'cemetery',
+    name: 'The Old Cemetery',
+    emoji: '🪦',
+    tier: 1,
+    templates: cemeteryTemplates,
+    pools: ['oldGraveyard', 'chapelCrypt'],
+    threatWeights: { holy: 6, darkness: 3, traps: 2, beasts: 1 },
+    advice: 'Bring fire or faith: the dead get back up.',
+    unlock: { clearedLocation: 'cave' },
+    exhaustThreat: 'holy',
+    restless: { tag: 'undead', except: ['spirit'], delaySeconds: 5, hpShare: 0.4, times: 1 },
+    extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
+  },
+  {
+    id: 'mine',
+    name: 'The Collapsed Mine',
+    emoji: '⛏️',
+    tier: 2,
+    templates: mineTemplates,
+    pools: ['koboldDiggings', 'deepWorkings'],
+    threatWeights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 },
+    advice: 'Bring hammers and keep the torches: the tunnels give way.',
+    unlock: { clearedLocation: 'cave', building: 'workshop' },
+    torches: 10,
+    caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
+    rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },
+    ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] },
   },
 ];
 
 export const locationById: Record<string, LocationDef> = Object.fromEntries(locations.map((l) => [l.id, l]));
+
+/**
+ * While the new locations are being built stage by stage, runs into them are
+ * allowed in development so each stage can be played. Removed when the real
+ * unlocks land (src/game/locations.ts): startRun then refuses a locked location.
+ */
+export const devUnlockAllLocations = true;
 
 /** How rooms are filled from a template (see game/dungeon/generate.ts). */
 export const mapRules = {

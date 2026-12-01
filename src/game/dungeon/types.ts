@@ -5,7 +5,7 @@ import type { Row, RunCarry } from '../expeditions/simulate';
 /** A cell of a map: column, then row (row 0 at the top). */
 export type Cell = [x: number, y: number];
 
-export type DoorLock = 'side' | 'boss';
+export type DoorLock = 'side' | 'boss' | 'rubble';
 
 /** A hand-drawn map (see content/templates/). */
 export type MapTemplate = { id: string; rows: string[]; doors: { a: Cell; b: Cell; lock?: DoorLock }[] };
@@ -58,14 +58,14 @@ export type RunHero = {
   potionLeft: boolean;
 };
 
-export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number> };
+export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number>; ore: number };
 
 /** A choice the run waits on: a room's fight, or the finds of a loot room or a won fight to look over. */
 export type Pending =
   | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; tick: number }
   | { kind: 'loot'; roomId: string; finds: Reward[] };
 
-export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string };
+export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string } | { kind: 'ore'; amount: number };
 
 export type RunState = {
   version: 1;

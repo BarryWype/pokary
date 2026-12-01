@@ -12,6 +12,7 @@ import { Text } from '@/components/Text';
 import { roomFx } from '@/content/fx';
 import { gearRules, rarityNames } from '@/content/gear';
 import { gearName, itemById } from '@/content/lookup';
+import { materials } from '@/content/materials';
 import { mapArt } from '@/content/ui';
 import type { Reward } from '@/game/dungeon/types';
 import { useRunRoute } from '@/hooks/useRunRoute';
@@ -34,6 +35,10 @@ const findLook = (find: Reward): FindLook => {
       return { emoji: '⭐', name: `${find.amount} XP`, detail: 'for each hero' };
     case 'consumable':
       return { emoji: itemById[find.itemId].emoji, icon: itemById[find.itemId].icon, name: itemById[find.itemId].name };
+    case 'ore': {
+      const ore = materials.ore;
+      return { emoji: ore.emoji, icon: ore.icon, name: `${find.amount} ${ore.name}` };
+    }
   }
 };
 

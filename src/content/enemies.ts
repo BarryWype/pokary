@@ -59,6 +59,7 @@ export const enemyArmourRules = {
     'bone general',
     'tower sergeant',
     'crypt guard',
+    'chapel warden',
     'bandit captain',
     'orc warlord',
     'elder dragon',
@@ -114,11 +115,23 @@ function boss(
   return { ...mob(id, name, s, hp, damage, tags, element, speedClass, damageType, false), effect };
 }
 
+/**
+ * A blast mob's thrown charge (a kobold sapper's Lit charge): the share of its
+ * damage every standing hero takes when the charge lands, and the share every
+ * other enemy takes when the sapper is downed mid-fuse. PLACEHOLDER, tune.
+ */
+export const blastRules = { sapper: { share: 0.6, ownShare: 1 } } as const;
+
+/** Attaches a blast charge to a mob. */
+const withBlast = (m: MobDef, blast: NonNullable<MobDef['blast']>): MobDef => ({ ...m, blast });
+
 const S = {
   // Tier 1
   ratCellar: strength(1, D('ratCellar', 2.50)),
   spiderBurrow: strength(1, D('spiderBurrow', 2.70)),
   oldGraveyard: strength(1, D('oldGraveyard', 2.15)),
+  // PLACEHOLDER, tune: the chapel crypt's hand-tuned factor.
+  chapelCrypt: strength(1, D('chapelCrypt', 2.3)),
   goblinWarren: strength(1, D('goblinWarren', 4.22)),
   millRuins: strength(1, D('millRuins', 4.37)),
   smugglersCove: strength(1, D('smugglersCove', 4.29)),
@@ -133,6 +146,9 @@ const S = {
   sunkenFord: strength(2, D('sunkenFord', 2.67)),
   watchtower: strength(2, D('watchtower', 3.72)),
   ogreQuarry: strength(2, D('ogreQuarry', 3.36)),
+  // PLACEHOLDER, tune: the mine's two pools' hand-tuned factors.
+  koboldDiggings: strength(2, D('koboldDiggings', 3.5)),
+  deepWorkings: strength(2, D('deepWorkings', 3.4)),
   // Tier 3
   hauntedMine: strength(3, D('hauntedMine', 3.49)),
   fungalGrotto: strength(3, D('fungalGrotto', 3.04)),
@@ -172,6 +188,10 @@ export const mobs: MobDef[] = [
   mob('restlessBones', 'restless bones', S.oldGraveyard, 8, 3, ['undead']),
   mob('graveRobber', 'grave robber', S.oldGraveyard, 12, 4, ['humanoid']),
   mob('ghoul', 'ghoul', S.oldGraveyard, 18, 5, ['undead']),
+  // Tier 1: the chapel crypt
+  mob('corpseCrow', 'corpse crow', S.chapelCrypt, 8, 3, ['bird', 'beast'], undefined, 'fast'),
+  mob('mourningWisp', 'mourning wisp', S.chapelCrypt, 12, 4, ['spirit', 'undead'], undefined, 'normal', 'magic'),
+  mob('chapelWarden', 'chapel warden', S.chapelCrypt, 18, 5, ['undead'], undefined, 'slow'),
   mob('goblinRunt', 'goblin runt', S.goblinWarren, 8, 3, ['goblinoid'], undefined, 'fast'),
   mob('goblin', 'goblin', S.goblinWarren, 14, 4, ['goblinoid']),
   mob('goblinSlinger', 'goblin slinger', S.goblinWarren, 14, 5, ['goblinoid']),
@@ -206,6 +226,13 @@ export const mobs: MobDef[] = [
   mob('ogreBrute', 'ogre brute', S.ogreQuarry, 12, 4, ['brute']),
   mob('rockGolem', 'rock golem', S.ogreQuarry, 20, 5, ['construct']),
   mob('quarryOgre', 'quarry ogre', S.ogreQuarry, 24, 6, ['brute']),
+  // Tier 2: the kobold diggings
+  mob('koboldDigger', 'kobold digger', S.koboldDiggings, 8, 3, ['goblinoid'], undefined, 'fast'),
+  withBlast(mob('koboldSapper', 'kobold sapper', S.koboldDiggings, 12, 4, ['goblinoid']), blastRules.sapper),
+  mob('oreBeetle', 'ore beetle', S.koboldDiggings, 16, 4, ['carapace', 'beast'], undefined, 'slow'),
+  // Tier 2: the deep workings
+  mob('shaftCrawler', 'shaft crawler', S.deepWorkings, 8, 3, ['vermin', 'beast'], undefined, 'fast'),
+  mob('oreGolem', 'ore golem', S.deepWorkings, 16, 5, ['construct'], undefined, 'slow'),
   // Tier 3
   mob('ghostBat', 'ghost bat', S.hauntedMine, 8, 3, ['spirit', 'bird', 'beast', 'undead'], undefined, 'fast'),
   mob('skeletonMiner', 'skeleton miner', S.hauntedMine, 14, 4, ['undead']),
@@ -278,6 +305,7 @@ export const bosses: BossDef[] = [
   boss('ratKing', 'rat king', S.ratCellar, 45, 6, ['vermin', 'beast']),
   boss('broodMother', 'brood mother', S.spiderBurrow, 45, 6, ['vermin', 'beast'], undefined, undefined, 'slow'),
   boss('graveLord', 'grave lord', S.oldGraveyard, 45, 6, ['undead', 'caster'], undefined, undefined, 'normal', 'magic'),
+  boss('hollowSexton', 'hollow sexton', S.chapelCrypt, 50, 6, ['undead', 'caster'], undefined, undefined, 'normal', 'magic'),
   boss('goblinChief', 'goblin chief', S.goblinWarren, 60, 7, ['goblinoid']),
   boss('millOgre', 'mill ogre', S.millRuins, 60, 7, ['brute'], undefined, undefined, 'slow'),
   boss('smugglerQueen', 'smuggler queen', S.smugglersCove, 60, 7, ['humanoid']),
@@ -289,6 +317,8 @@ export const bosses: BossDef[] = [
   boss('fordHag', 'ford hag', S.sunkenFord, 70, 8, ['caster'], undefined, 'water'),
   boss('turncoatKnight', 'turncoat knight', S.watchtower, 70, 8, ['humanoid']),
   boss('ogreChieftain', 'ogre chieftain', S.ogreQuarry, 120, 10, ['brute'], 'sweep', undefined, 'slow'),
+  boss('koboldBlastmaster', 'kobold blastmaster', S.koboldDiggings, 55, 7, ['goblinoid'], 'sweep'),
+  boss('oldEngine', 'the old engine', S.deepWorkings, 75, 8, ['construct'], 'enrage', undefined, 'slow'),
   boss('mineWraith', 'mine wraith', S.hauntedMine, 55, 7, ['spirit', 'undead'], undefined, undefined, 'normal', 'magic'),
   boss('sporeQueen', 'spore queen', S.fungalGrotto, 55, 7, ['vermin'], undefined, 'grass'),
   boss('stormRoc', 'storm roc', S.stormRidge, 55, 7, ['bird', 'beast'], undefined, 'electric', 'fast'),
@@ -361,13 +391,14 @@ export const clockSpeedOf = (def: MobDef | BossDef, tier: number, isBoss = false
   return base + enemySpeedRules.speedPerTier * (tier - 1);
 };
 
-/** Whether an enemy's hit is a big one that telegraphs with a wind-up: brute and caster hits, and a boss's specials. */
+/** Whether an enemy's hit is a big one that telegraphs with a wind-up: a blast charge, brute and caster hits, and a boss's specials. */
 export const isBigHit = (def: MobDef | BossDef, isBoss = false): boolean =>
-  isBoss || 'effect' in def ? (def as BossDef).effect === 'sweep' : archetypeOf(def) === 'brute' || archetypeOf(def) === 'caster';
+  isBoss || 'effect' in def ? (def as BossDef).effect === 'sweep' : !!def.blast || archetypeOf(def) === 'brute' || archetypeOf(def) === 'caster';
 
 /** The name the fight ticker shows while an enemy winds up. */
 export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {
   if (isBoss || 'effect' in def) return (def as BossDef).effect === 'sweep' ? 'Sweep' : 'Heavy blow';
+  if (def.blast) return 'Lit charge';
   const archetype = archetypeOf(def);
   return archetype === 'brute' ? 'Crushing blow' : archetype === 'caster' ? 'Hex' : 'Heavy blow';
 };
@@ -379,3 +410,16 @@ export const bossClockRules = {
   /** Bosses that roar once when they first drop below `atHpShare` of their HP: every hero's gauge restarts from 0. */
   roar: { bosses: ['ratKing', 'goblinChief'] as string[], atHpShare: 0.5 },
 };
+
+/**
+ * Boss events on the clock, the first time the boss crosses each HP share
+ * (src/game/expeditions/simulate.ts): `toll` winds up a named blow that deals no
+ * damage but raises every waiting mound and may summon; `lightFuses` starts
+ * every standing blast mob's wind-up at once and may summon one.
+ */
+export const bossEventRules = {
+  hollowSexton: { kind: 'toll', atHpShares: [0.66, 0.33], name: 'Toll', summon: 'restlessBones', summonBelowAllies: 2, maxSummons: 2 },
+  koboldBlastmaster: { kind: 'lightFuses', atHpShares: [0.5], summon: 'koboldSapper', maxSummons: 1 },
+} as const;
+
+export type BossEventRule = (typeof bossEventRules)[keyof typeof bossEventRules];

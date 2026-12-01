@@ -103,6 +103,8 @@ export type Elixir =
   | { kind: 'oil'; element: Element }
   /** Instead of a knock-out, the party escapes: the run ends as a retreat with this loot bonus. */
   | { kind: 'smokeBomb'; retreatBonus: number }
+  /** Consecrates the fight: the fallen stay down, and undead and spirits are scalded (tier-1 strength, like a Firebomb). */
+  | { kind: 'consecrate'; damage: number }
   /** Once per run, a knocked-out carrier gets back up with this share of max HP. */
   | { kind: 'revive'; hp: number }
   /** % points of crit chance for the run. */
@@ -583,6 +585,12 @@ export type MobDef = {
    * set this. Sweeps and taunts ignore the formation either way.
    */
   reachesBack?: boolean;
+  /**
+   * A thrown charge (a kobold sapper's Lit charge): the mob's hit is a telegraphed
+   * wind-up that lands on every standing hero for `share` of its damage; downed
+   * mid-fuse, it blows up its own side for `ownShare` instead (see blastRules).
+   */
+  blast?: { share: number; ownShare: number };
 };
 
 export type BossDef = MobDef & {

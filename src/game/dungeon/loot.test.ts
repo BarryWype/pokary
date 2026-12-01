@@ -51,7 +51,7 @@ describe('taking finds', () => {
       { kind: 'consumable', itemId: 'firebomb' },
       ...(piece ? [piece] : []),
     ];
-    const loot = takeFinds({ gold: 10, xp: 0, gear: [], consumables: { firebomb: 1 } }, finds);
+    const loot = takeFinds({ gold: 10, xp: 0, gear: [], consumables: { firebomb: 1 }, ore: 0 }, finds);
     expect(loot).toMatchObject({ gold: 15, xp: 12, consumables: { firebomb: 3 } });
     expect(loot.gear).toHaveLength(piece ? 1 : 0);
   });

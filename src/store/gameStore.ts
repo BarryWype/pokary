@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { devUnlockAllLocations, locationById } from '@/content/locations';
 import type { FightOutcome, InputLog } from '@/game/fight/fight';
 import * as runRules from '@/game/dungeon/run';
 import type { Door, RunState } from '@/game/dungeon/types';
@@ -94,6 +95,9 @@ export const useGameStore = create<GameState>()(
         startRun: (locationId) => {
           const profile = get().profile;
           if (!profile || profile.squad.length === 0) return;
+          // Until the real unlocks land (src/game/locations.ts), the new locations are dev-only.
+          const location = locationById[locationId];
+          if (!location || (!devUnlockAllLocations && location.unlock !== null)) return;
           set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`) });
         },
         updateRun: withRun,

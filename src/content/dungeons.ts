@@ -64,8 +64,69 @@ const goblinWarren: DungeonDef = {
   xp: 39,
 };
 
+// The new locations' pools (doc/design/new-dungeons-prompt.md). They are kept
+// out of `dungeons` — the PQ list the tally cases (tallyCases.ts) and
+// scripts/pace iterate — and merged into `dungeonById`, which the map's
+// generation reads through a location's `pools`.
+// The Old Cemetery's other pool: PQ's old graveyard (its mobs and boss already
+// existed as enemies), kept out of `dungeons` like the pools below it.
+const oldGraveyard: DungeonDef = {
+  id: 'oldGraveyard',
+  name: 'Old Graveyard',
+  emoji: '🪦',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: encounterPool(['restlessBones', 'graveRobber', 'ghoul'], { name: 'disturbed grave' }),
+  boss: bossById.graveLord,
+  gold: [5, 12],
+  xp: 30,
+};
+const chapelCrypt: DungeonDef = {
+  id: 'chapelCrypt',
+  name: 'Chapel Crypt',
+  emoji: '⛪',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: encounterPool(['corpseCrow', 'mourningWisp', 'chapelWarden'], { name: 'open grave' }),
+  boss: bossById.hollowSexton,
+  gold: [6, 14],
+  xp: 34,
+};
+const koboldDiggings: DungeonDef = {
+  id: 'koboldDiggings',
+  name: 'Kobold Diggings',
+  emoji: '🧨',
+  tier: 2,
+  encounterCount: [4, 5],
+  encounters: encounterPool(
+    ['koboldDigger', 'koboldSapper', 'oreBeetle'],
+    { name: 'tripwire charge' },
+    [obstacle('rubble', 'fallen shoring', 3)],
+  ),
+  boss: bossById.koboldBlastmaster,
+  gold: [10, 22],
+  xp: 55,
+};
+const deepWorkings: DungeonDef = {
+  id: 'deepWorkings',
+  name: 'Deep Workings',
+  emoji: '⚙️',
+  tier: 2,
+  encounterCount: [4, 5],
+  encounters: encounterPool(
+    ['shaftCrawler', 'oreGolem', 'rockGolem'],
+    { name: 'loose ceiling' },
+    [obstacle('rubble', 'collapsed gallery', 3)],
+  ),
+  boss: bossById.oldEngine,
+  gold: [10, 22],
+  xp: 55,
+};
+
 export const dungeons: DungeonDef[] = [ratCellar, goblinWarren];
-export const dungeonById: Record<string, DungeonDef> = Object.fromEntries(dungeons.map((d) => [d.id, d]));
+/** Pools the new locations draw from, on top of PQ's `dungeons`. */
+export const locationPools: DungeonDef[] = [oldGraveyard, chapelCrypt, koboldDiggings, deepWorkings];
+export const dungeonById: Record<string, DungeonDef> = Object.fromEntries([...dungeons, ...locationPools].map((d) => [d.id, d]));
 
 export const expeditionRules = {
   /** Defense divisor: damage taken = incoming × 100 / (100 + defenseFactor × defense). */

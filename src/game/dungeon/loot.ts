@@ -51,6 +51,7 @@ export function takeFinds(loot: RunLoot, finds: Reward[]): RunLoot {
     if (find.kind === 'gear') next.gear.push(find.piece);
     else if (find.kind === 'gold') next.gold += find.amount;
     else if (find.kind === 'xp') next.xp += find.amount;
+    else if (find.kind === 'ore') next.ore += find.amount;
     else next.consumables[find.itemId] = (next.consumables[find.itemId] ?? 0) + 1;
   }
   return next;

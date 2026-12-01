@@ -57,7 +57,7 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
       };
     }),
     carry: null,
-    loot: { gold: 0, xp: 0, gear: [], consumables: {} },
+    loot: { gold: 0, xp: 0, gear: [], consumables: {}, ore: 0 },
     pending: null,
     status: 'exploring',
   };

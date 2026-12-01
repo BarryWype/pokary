@@ -15,6 +15,7 @@ export const shopPrices: Record<string, number> = {
   nullrootTincture: 20,
   quicksilver: 20,
   firebomb: 25,
+  holyWater: 25,
   smokeBomb: 25,
   emberOil: 15,
   tideOil: 15,

@@ -184,6 +184,10 @@ export const dungeonThreats: Record<string, DungeonThreats> = {
   ratCellar: { weights: { beasts: 5, poison: 2, traps: 2, darkness: 3, element: 1 }, element: 'water' },
   spiderBurrow: { weights: { poison: 3, traps: 3, beasts: 3, darkness: 4 } },
   oldGraveyard: { weights: { holy: 7, darkness: 2, traps: 1 } },
+  // The new locations' pools, copied from their location's threatWeights.
+  chapelCrypt: { weights: { holy: 6, darkness: 3, traps: 2, beasts: 1 } },
+  koboldDiggings: { weights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 } },
+  deepWorkings: { weights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 } },
   goblinWarren: { weights: { traps: 7, darkness: 4, beasts: 2 } },
   millRuins: { weights: { traps: 6, beasts: 2, armoured: 2 } },
   smugglersCove: { weights: { traps: 7, darkness: 3, element: 1 }, element: 'water' },
