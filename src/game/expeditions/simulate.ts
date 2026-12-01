@@ -1,11 +1,12 @@
 import { affixById, type AffixEffect } from '@/content/affixes';
 import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
-import { bossClockRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf } from '@/content/enemies';
+import { bossById, bossClockRules, bossEventRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf, type BossEventRule } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
 import { clockFillPerTick, emptyFx, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
+import type { RestlessRules } from '@/content/locations';
 import { restrictionRules } from '@/content/threats';
 import { gearKeywordRules } from '@/content/equipment';
 import { infusionRules } from '@/content/elements';
@@ -75,7 +76,15 @@ export type FightEvent =
   /** A big hit telegraphs (clock mode): the enemy winds up before striking. */
   | { kind: 'windUp'; enemy: number; name: string }
   /** A boss roared (clock mode): every hero's gauge restarted from 0. */
-  | { kind: 'roar'; enemy: number };
+  | { kind: 'roar'; enemy: number }
+  /** An undead fell but will rise: it lies as a mound for `seconds` (clock mode; one round in round mode). */
+  | { kind: 'undeadDown'; enemy: number; seconds: number }
+  /** A waiting mound rises back. */
+  | { kind: 'rise'; enemy: number }
+  /** An undead was finished for good: by fire, by a Faith hero, or by consecration. */
+  | { kind: 'finished'; enemy: number; how: 'fire' | 'faith' | 'consecrated' }
+  /** A boss event wind-up landed (the Toll): every mound rose, maybe with a summon. */
+  | { kind: 'toll'; enemy: number };
 
 export type ExpeditionRules = typeof expeditionRules;
 
@@ -338,7 +347,30 @@ export type EnemyState = {
   windUpName: string | null;
   /** Timed gauge effects: haste, slow, freeze (clock mode only). */
   fx: ClockFx;
+  /** Seconds left before a restless enemy rises (rounds in round mode); null while it stands or is gone. */
+  mound: number | null;
+  /** Times this enemy has risen back. */
+  rose: number;
+  /** A boss-event wind-up that lands as an event instead of a blow (the Toll). */
+  bossEvent: 'toll' | null;
 };
+
+/**
+ * What a killing hit was: its element (an infused weapon, an innate fire class,
+ * a Firebomb) and whether the striker carries the Faith family. Summons, poison
+ * ticks and reflects are `indirect`: they finish a restless enemy only through
+ * consecration.
+ */
+export type FinishHit = { element?: Element; faith?: boolean; indirect?: boolean };
+
+/** Whether a killing hit finishes a restless enemy for good, and how it reads on screen. */
+export function isFinished(hit: FinishHit, fight: { consecrated: boolean }): 'fire' | 'faith' | 'consecrated' | null {
+  if (fight.consecrated) return 'consecrated';
+  if (hit.indirect) return null;
+  if (hit.element === 'fire') return 'fire';
+  if (hit.faith) return 'faith';
+  return null;
+}
 
 /** A party member as `heroAnswers` sees them: their family tags. */
 export function answersMemberOf(member: PartyMember): AnswersMember {
@@ -680,6 +712,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
   let raised: Raised[] = carry?.raised ?? [];
   /** The fight being run was ambushed by the party (Watch 2): its enemies lose their first turn. */
   let surprised: { effect: FamilyEffectId; heroId: string | null } | null = null;
+  /** The room's restless rules (the Old Cemetery); undefined elsewhere, so PQ's runs don't move. */
+  let roomRestless: RestlessRules | undefined;
   const raisedFor = new Set<string>(carry?.raisedFor);
   /** A Diplomat's parley and a Druid's calming work once a run. */
   let parleyed = carry?.parleyed ?? false;
@@ -816,7 +850,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const enemies: EnemyState[] = enemyDefs.map((def) => {
       const maxHp = def.hp;
       // The dead walk here: undead are harder to put down.
-      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null, fx: emptyFx() };
+      return { def, hp: maxHp * (enemyTags(def).includes('undead') ? undeadHp : 1), maxHp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null, fx: emptyFx(), mound: null, rose: 0, bossEvent: null };
     });
     const isElite = (enemy: EnemyState) => isBoss || 'effect' in enemy.def || enemy.def.id.includes(':elite');
     /** Enemies whose fall the events already showed. */
@@ -832,23 +866,47 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       // The undead's extra HP is what a missed threat cost.
       for (const enemy of enemies) if (enemy.hp > enemy.maxHp) tally.threat(penaltyThreat.enemyHp, 'lost', enemy.hp - enemy.maxHp);
     }
-    /** With a tally: the hit's kill, and whose doing its damage was (a running family hook's, else the shares'). */
-    const tallyHit = (enemy: EnemyState, heroId: string | null, amount: number, standing: boolean, shares?: Share[]) => {
+    /** With a tally: the hit's kill, and whose doing its damage was (a running family hook's, else the shares'). A risen kill counts `killShare`. */
+    const tallyHit = (enemy: EnemyState, heroId: string | null, amount: number, standing: boolean, shares?: Share[], killShare = 1) => {
       if (hookOwner) tally!.credit('family', hookOwner, null, 'damage', amount);
       else if (shares) tally!.shares(shares, amount);
-      if (standing && enemy.hp <= 0) tally!.kill(heroId, isBoss && enemy === enemies[0], isElite(enemy), enemyTags(enemy.def));
+      if (standing && enemy.hp <= 0) tally!.kill(heroId, isBoss && enemy === enemies[0], isElite(enemy), enemyTags(enemy.def), killShare);
     };
-    /** Wounds an enemy, credited to the hero (summons aren't: `dealt` false). */
-    const hitEnemy = (enemy: EnemyState, heroId: string | null, amount: number, shares?: Share[], dealt = true) => {
+    /**
+     * Wounds an enemy, credited to the hero (summons aren't: `dealt` false).
+     * `src` says what the hit was: `indirect` for poison ticks, reflects and
+     * summons (they finish a restless enemy only through consecration), and an
+     * explicit `element` for a Firebomb or Holy water.
+     */
+    const hitEnemy = (enemy: EnemyState, heroId: string | null, amount: number, shares?: Share[], dealt = true, src: { indirect?: boolean; element?: Element } = {}) => {
       const standing = enemy.hp > 0;
       if (standing && amount > 0) {
         const hero = dealt && heroId !== null ? heroes.findIndex((h) => h.member.heroId === heroId) : -1;
         events.push({ kind: 'hit', hero: hero >= 0 ? hero : null, enemy: enemies.indexOf(enemy), amount: Math.min(amount, enemy.hp) });
       }
       enemy.hp -= amount;
-      if (standing && enemy.hp <= 0) announceDowns();
+      let killShare = 1;
+      if (standing && enemy.hp <= 0) {
+        const indirect = !!src.indirect || !dealt;
+        const hero = heroId !== null ? heroes.find((h) => h.member.heroId === heroId) : undefined;
+        const element = src.element ?? (indirect ? undefined : hero?.member.weaponElement);
+        const how = canRise(enemy)
+          ? isFinished({ element, faith: !indirect && !!hero?.member.familyTags.some((t) => t.family === 'faith'), indirect }, { consecrated })
+          : null;
+        if (how !== null) {
+          // Finished for good: the fall is told as `finished`, not as a plain down.
+          downed.add(enemy);
+          events.push({ kind: 'finished', enemy: enemies.indexOf(enemy), how });
+        } else if (canRise(enemy)) {
+          // It lies as a mound and will rise; the kill counts half, as it will have to be beaten twice.
+          enemy.mound = clockMode ? roomRestless!.delaySeconds : 1;
+          announceDowns();
+          events.push({ kind: 'undeadDown', enemy: enemies.indexOf(enemy), seconds: roomRestless!.delaySeconds });
+          killShare = 0.5;
+        } else announceDowns();
+      }
       if (dealt && heroId !== null) add(result.dealt, heroId, amount);
-      if (tally) tallyHit(enemy, heroId, amount, standing, shares);
+      if (tally) tallyHit(enemy, heroId, amount, standing, shares, killShare);
     };
     /** Enemies a family effect staggered, to credit the turn they lose. */
     const staggeredBy = tally ? new Map<EnemyState, FamilyEffectId>() : null;
@@ -924,6 +982,72 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         .filter(([, shield]) => shield > 0),
     );
     const living = () => enemies.filter((e) => e.hp > 0);
+    /** The party wins only when no enemy stands and no mound is waiting to rise. */
+    const allGone = () => enemies.every((e) => e.hp <= 0 && e.mound === null);
+    /** Whether this enemy will rise again when it falls (the room's restless rules). */
+    const canRise = (enemy: EnemyState) => {
+      if (!roomRestless || enemy.rose >= roomRestless.times) return false;
+      const tags = enemyTags(enemy.def);
+      return tags.includes(roomRestless.tag) && !roomRestless.except.some((tag) => tags.includes(tag));
+    };
+    /** The fight is consecrated (Holy water): every fall finishes for good. */
+    let consecrated = false;
+    /** A waiting mound rises back at `hpShare` of its max HP, once per `times`. */
+    const rise = (enemy: EnemyState) => {
+      enemy.mound = null;
+      enemy.hp = Math.round(enemy.maxHp * roomRestless!.hpShare);
+      enemy.rose += 1;
+      downed.delete(enemy);
+      restartGauge(enemy);
+      events.push({ kind: 'rise', enemy: enemies.indexOf(enemy) });
+    };
+    /** HP shares whose boss event already fired this fight, and the summons let in. */
+    const bossEventsFired = new Set<number>();
+    let summonsFired = 0;
+    /** Adds a summoned enemy, scaled like the room's own enemies (their defs arrived pre-scaled). */
+    const summonMob = (mobId: string) => {
+      const base = mobById[mobId];
+      const ref = enemies[0];
+      const refBase = ref ? mobById[ref.def.id] ?? bossById[ref.def.id] ?? ref.def : null;
+      const hpScale = ref && refBase && refBase.hp > 0 ? ref.def.hp / refBase.hp : 1;
+      const damageScale = ref && refBase && refBase.damage > 0 ? ref.def.damage / refBase.damage : 1;
+      const def = { ...base, hp: Math.round(base.hp * hpScale), damage: Math.round(base.damage * damageScale) };
+      const joined: EnemyState = { def, hp: def.hp, maxHp: def.hp, staggered: false, armour: 1, gauge: 0, intent: null, windUp: null, windUpName: null, fx: emptyFx(), mound: null, rose: 0, bossEvent: null };
+      enemies.push(joined);
+      if (clockMode) joined.intent = rollIntent(joined);
+    };
+    /** The Toll lands: every waiting mound rises at once, then maybe a summon. */
+    const landToll = (boss: EnemyState) => {
+      const rule = (bossEventRules as Record<string, BossEventRule | undefined>)[boss.def.id];
+      if (!rule || rule.kind !== 'toll') return;
+      for (const enemy of enemies) if (enemy.mound !== null) rise(enemy);
+      const allies = enemies.filter((e) => e !== boss && e.hp > 0).length;
+      if (allies < rule.summonBelowAllies && summonsFired < rule.maxSummons) {
+        summonsFired++;
+        summonMob(rule.summon);
+      }
+      events.push({ kind: 'toll', enemy: enemies.indexOf(boss) });
+    };
+    /** The boss's event, the first time it crosses each of its HP shares: a Toll wind-up on the clock, landing at the next round's start in round mode. */
+    const checkBossEvents = (landDirectly: boolean) => {
+      const roarer = bossOf();
+      if (!roarer || roarer.hp <= 0) return;
+      const rule = (bossEventRules as Record<string, BossEventRule | undefined>)[roarer.def.id];
+      if (!rule) return;
+      for (const share of rule.atHpShares) {
+        if (bossEventsFired.has(share) || roarer.hp >= roarer.maxHp * share) continue;
+        bossEventsFired.add(share);
+        if (rule.kind !== 'toll') continue;
+        if (landDirectly) landToll(roarer);
+        else {
+          roarer.windUp = fightRules.clock.windUpSeconds;
+          roarer.windUpName = rule.name;
+          roarer.bossEvent = 'toll';
+          roarer.gauge = 0;
+          events.push({ kind: 'windUp', enemy: enemies.indexOf(roarer), name: rule.name });
+        }
+      }
+    };
     /** The enemy the player tapped: the party's normal attacks go to it while it stands. */
     let focused: EnemyState | null = null;
     /** Who the party's hits go to: the focused enemy, else the first one standing. */
@@ -1693,7 +1817,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               counter: (share: number) => {
                 if (enemy.hp <= 0 || hero.out) return;
                 const back = normalHit(hero, enemy, { multiplier: share }).damage;
-                hitEnemy(enemy, hero.member.heroId, back);
+                hitEnemy(enemy, hero.member.heroId, back, undefined, true, { indirect: true });
               },
             };
             runHooks('onDodge', dodge);
@@ -1819,7 +1943,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               attacker: enemy,
               element,
               taken: landed,
-              reflect: (amount: number) => hitEnemy(enemy, hero.member.heroId, amount),
+              reflect: (amount: number) => hitEnemy(enemy, hero.member.heroId, amount, undefined, true, { indirect: true }),
             };
             runHooks('afterTaken', after);
           }
@@ -1827,7 +1951,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const counter = ctx.counters.get(hero.member.heroId);
           if (counter && !hero.out) {
             const back = normalHit(hero, enemy, { multiplier: counter.share });
-            hitEnemy(enemy, hero.member.heroId, back.damage, back.shares);
+            hitEnemy(enemy, hero.member.heroId, back.damage, back.shares, true, { indirect: true });
             if (--counter.hits <= 0) ctx.counters.delete(hero.member.heroId);
           }
         }
@@ -1874,7 +1998,22 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       } else if (elixir?.kind === 'firebomb') {
         const bomb: Share[] = [{ kind: 'consumable', id: item.id, heroId: id, frac: 1 }];
         for (const enemy of living()) {
-          hitEnemy(enemy, id, Math.round(elixir.damage * TIER_SCALE[dungeon.tier - 1] * weaponMultiplier('fire', enemyElement(enemy.def))), bomb);
+          hitEnemy(enemy, id, Math.round(elixir.damage * TIER_SCALE[dungeon.tier - 1] * weaponMultiplier('fire', enemyElement(enemy.def))), bomb, true, { element: 'fire' });
+        }
+      } else if (elixir?.kind === 'consecrate') {
+        // Holy water: consecrates the fight, scalds the undead and spirits, and finishes every waiting mound at once.
+        consecrated = true;
+        const water: Share[] = [{ kind: 'consumable', id: item.id, heroId: id, frac: 1 }];
+        for (const enemy of living()) {
+          const tags = enemyTags(enemy.def);
+          if (!tags.includes('undead') && !tags.includes('spirit')) continue;
+          hitEnemy(enemy, id, Math.round(elixir.damage * TIER_SCALE[dungeon.tier - 1] * weaponMultiplier('fire', enemyElement(enemy.def))), water, true, { element: 'fire' });
+        }
+        for (const enemy of enemies) {
+          if (enemy.mound === null) continue;
+          enemy.mound = null;
+          downed.add(enemy);
+          events.push({ kind: 'finished', enemy: enemies.indexOf(enemy), how: 'consecrated' });
         }
       } else if (elixir?.kind === 'smokeBomb') {
         // On the clock every enemy's gauge restarts from 0 (an Interrupt), cancelling any wind-up.
@@ -2020,7 +2159,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           if (tick % roundTicks === 0) {
             for (const dot of ctx.dots) {
               if (dot.enemy.hp <= 0) continue;
-              hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares);
+              hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares, true, { indirect: true });
               dot.rounds--;
             }
             ctx.dots = ctx.dots.filter((dot) => dot.rounds > 0 && dot.enemy.hp > 0);
@@ -2048,13 +2187,24 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             enemy.windUp -= tickMs / 1000;
             if (enemy.windUp > 1e-9) continue;
             enemy.windUp = null;
-            enemyAttack(enemy, currentRound, resolveIntent(enemy));
+            // A boss-event wind-up (the Toll) lands as an event, not a blow.
+            const toll = enemy.bossEvent === 'toll';
+            enemy.bossEvent = null;
+            if (toll) landToll(enemy);
+            else enemyAttack(enemy, currentRound, resolveIntent(enemy));
             restartGauge(enemy);
-            if (enemies.every((e) => e.hp <= 0)) {
+            if (allGone()) {
               result.cleared = true;
               return;
             }
             if (alive().length === 0) return;
+          }
+          // A waiting mound's timer runs on the clock; at 0 it rises.
+          for (const enemy of enemies) {
+            if (enemy.mound === null) continue;
+            enemy.mound -= tickMs / 1000;
+            if (enemy.mound > 1e-9) continue;
+            rise(enemy);
           }
           // A roaring boss, the first time it drops below its threshold: every hero's gauge restarts.
           const roarer = bossOf();
@@ -2063,6 +2213,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             for (const hero of alive()) hero.gauge = 0;
             events.push({ kind: 'roar', enemy: enemies.indexOf(roarer) });
           }
+          // A boss event, the first time the boss crosses each of its HP shares.
+          checkBossEvents(false);
           for (const hero of alive()) {
             // Fleet-footed: haste while in the back row.
             const rowHaste = hero.member.abilities.find((a) => a.kind === 'backRowHaste');
@@ -2087,15 +2239,18 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
             if (actor.side === 'hero') {
               const hero = actor.actor as HeroState;
               if (hero.out || hero.gauge < 1) continue;
-              hero.gauge -= 1;
-              heroesAttack([hero]);
-              // Summons and raised allies strike on their owner's action.
-              for (const ally of [...raisedAllies, ...ctx.summons]) {
-                if (ally.heroId !== hero.member.heroId) continue;
-                const target = enemies.find((e) => e.hp > 0);
-                if (!target) break;
-                if ('tag' in ally) hitEnemy(target, ally.heroId, ally.def.damage * ally.damage, ally.shares, false);
-                else hitEnemy(target, ally.heroId, ally.damage, ally.shares, false);
+              // Nothing to hit while only mounds wait: the hero holds their gauge full and doesn't waste the action.
+              if (living().length > 0) {
+                hero.gauge -= 1;
+                heroesAttack([hero]);
+                // Summons and raised allies strike on their owner's action.
+                for (const ally of [...raisedAllies, ...ctx.summons]) {
+                  if (ally.heroId !== hero.member.heroId) continue;
+                  const target = enemies.find((e) => e.hp > 0);
+                  if (!target) break;
+                  if ('tag' in ally) hitEnemy(target, ally.heroId, ally.def.damage * ally.damage, ally.shares, false);
+                  else hitEnemy(target, ally.heroId, ally.damage, ally.shares, false);
+                }
               }
             } else {
               const enemy = actor.actor as EnemyState;
@@ -2111,7 +2266,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
                 restartGauge(enemy);
               }
             }
-            if (enemies.every((e) => e.hp <= 0)) {
+            if (allGone()) {
               result.cleared = true;
               return;
             }
@@ -2168,10 +2323,16 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         applyActions(yield);
         result.rounds = round;
         currentRound = round;
+        // A waiting mound rises at the start of the next round; a boss event lands here too.
+        for (const enemy of enemies) {
+          if (enemy.mound === null) continue;
+          if (--enemy.mound <= 0) rise(enemy);
+        }
+        checkBossEvents(true);
         // A special's lasting effects: poison wears, regrowth heals, rally's rounds count down.
         for (const dot of ctx.dots) {
           if (dot.enemy.hp <= 0) continue;
-          hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares);
+          hitEnemy(dot.enemy, dot.heroId, dot.damage, dot.shares, true, { indirect: true });
           dot.rounds--;
         }
         ctx.dots = ctx.dots.filter((dot) => dot.rounds > 0 && dot.enemy.hp > 0);
@@ -2206,7 +2367,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         const first = alive().filter((h) => firstSet.has(h));
         if (first.length > 0) {
           heroesAttack(first);
-          if (enemies.every((e) => e.hp <= 0)) {
+          if (allGone()) {
             result.cleared = true;
             return;
           }
@@ -2239,14 +2400,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
           .filter((summon) => summon.rounds === null || summon.rounds > 0);
         heroesAttack(quick);
-        if (enemies.every((e) => e.hp <= 0)) {
+        if (allGone()) {
           result.cleared = true;
           return;
         }
         if (!ambushed) enemiesAttack(round);
         if (alive().length === 0) return;
         heroesAttack(slow);
-        if (enemies.every((e) => e.hp <= 0)) {
+        if (allGone()) {
           result.cleared = true;
           return;
         }
@@ -2437,8 +2598,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       result.effects.push({ heroId: healer.hero.member.heroId, key: 'partyHeal' });
     }
   };
-  /** One room's fight: its band (or its boss), then what follows a won fight. Fills `result`. */
-  const startRoom = function* (enemyDefs: (MobDef | BossDef)[], isBoss: boolean, result: EncounterResult): FightRun {
+  /** One room's fight: its band (or its boss), then what follows a won fight. Fills `result`. `roomOpts.restless` carries the room's restless rules (the PQ path passes none). */
+  const startRoom = function* (enemyDefs: (MobDef | BossDef)[], isBoss: boolean, result: EncounterResult, roomOpts?: { restless?: RestlessRules }): FightRun {
+    roomRestless = roomOpts?.restless;
     let enemies = enemyDefs;
     if (!isBoss) {
       const quiet = parley();

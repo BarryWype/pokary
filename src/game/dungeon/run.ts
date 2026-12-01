@@ -146,7 +146,7 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
   const location = locationById[run.map.locationId];
   const members = runParty(run, roster);
   const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
-  const fight: RoomFight = { name: room.type, enemies: roomEnemies(room), isBoss: BOSSES.has(room.type), threats: roomThreats(run, room), tier: location.tier };
+  const fight: RoomFight = { name: room.type, enemies: roomEnemies(room), isBoss: BOSSES.has(room.type), threats: roomThreats(run, room), tier: location.tier, restless: location.restless };
   return { party, room: fight, seed: room.seed, carry: run.carry ?? undefined };
 }
 

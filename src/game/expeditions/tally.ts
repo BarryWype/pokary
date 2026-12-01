@@ -118,10 +118,10 @@ export function createTally(heroIds: string[]) {
       const hero = heroId ? heroes.get(heroId) : undefined;
       if (hero && amount > 0) hero.healing += amount;
     },
-    kill(heroId: string | null, boss: boolean, elite: boolean, tags: readonly Tag[]) {
+    kill(heroId: string | null, boss: boolean, elite: boolean, tags: readonly Tag[], share = 1) {
       const hero = heroId ? heroes.get(heroId) : undefined;
       if (!hero) return;
-      hero.kills++;
+      hero.kills += share;
       for (const tag of tags) hero.killTags[tag] = (hero.killTags[tag] ?? 0) + 1;
       if (elite) hero.eliteKills++;
       if (boss) hero.bossKill = true;

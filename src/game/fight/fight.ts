@@ -1,5 +1,6 @@
 import { clockSpeedOf } from '@/content/enemies';
 import { fightRules, type FightRules } from '@/content/fight';
+import type { RestlessRules } from '@/content/locations';
 
 import { actionTime as actionTimeOf, frozenAt, hasteAt, hasteNow, slowAt } from './speed';
 
@@ -32,13 +33,14 @@ export type FightHero = {
   potionLeft: boolean;
 };
 
-/** What a room puts up: its enemies, the threats it shows, and its tier. */
+/** What a room puts up: its enemies, the threats it shows, its tier, and its restless rules when the location has them. */
 export type RoomFight = {
   name: string;
   enemies: (MobDef | BossDef)[];
   isBoss: boolean;
   threats: ActiveThreat[];
   tier: number;
+  restless?: RestlessRules;
 };
 
 export type InputLog = { tick: number; actions: PlayerAction[] }[];
@@ -117,6 +119,10 @@ export type FightView = {
     windUp: number | null;
     /** The wind-up attack's name, for the ticker. */
     windUpName: string | null;
+    /** Seconds left before a restless enemy rises from its mound, or null (the countdown ring). */
+    mound: number | null;
+    /** Times this enemy has risen back. */
+    rose: number;
     /** Gauge tint: hasted (green), slowed (blue), frozen. */
     hasted: boolean;
     slowed: boolean;
@@ -181,7 +187,7 @@ export function createFight(party: FightHero[], room: RoomFight, seed: string, c
     hero.potionLeft = !!hero.member.potion && party[i].potionLeft;
   });
   const result = emptyResult(room.isBoss ? 'boss' : 'fight', room.name, groupsOf(enemies));
-  const run = world.startRoom(enemies, room.isBoss, result);
+  const run = world.startRoom(enemies, room.isBoss, result, { restless: room.restless });
   const first = run.next([]);
   return { world, run, result, tick: 0, tier: room.tier, done: !!first.done, inputs: [], maxRounds: rules.maxRounds };
 }
@@ -243,6 +249,8 @@ export function view(state: FightState): FightView {
         intent: intent === 'all' ? 'all' : intent ? { hero: state.world.heroes.findIndex((h) => h.member.heroId === intent.heroId) } : null,
         windUp: enemy.windUp,
         windUpName: enemy.windUpName,
+        mound: enemy.mound,
+        rose: enemy.rose,
         hasted: hasteAt(enemy.fx, state.tick) !== null,
         slowed: slowAt(enemy.fx, state.tick) !== null,
         frozen: frozenAt(enemy.fx, state.tick),
