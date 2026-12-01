@@ -12,6 +12,7 @@ import { dishesText } from '@/content/dishes';
 import { summaryFx } from '@/content/fx';
 import { runRules } from '@/content/locations';
 import { gearName, itemById } from '@/content/lookup';
+import { materialById } from '@/content/materials';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
@@ -55,6 +56,9 @@ export default function RunSummary() {
         {Object.entries(run.loot.consumables).map(([id, count]) => (
           <IconLabel key={id} emoji={itemById[id].emoji} icon={itemById[id].icon} label={`${count} ${itemById[id].name}`} labelStyle={!kept && styles.lost} />
         ))}
+        {run.loot.ore > 0 ? (
+          <IconLabel emoji={materialById.ore.emoji} icon={materialById.ore.icon} label={`${run.loot.ore} ${materialById.ore.name}`} labelStyle={!kept && styles.lost} />
+        ) : null}
         {!kept ? (
           <>
             <Text style={styles.lost}>{`The squad sits out the next ${runRules.injuredRuns} run to heal. Levels and gear stay.`}</Text>

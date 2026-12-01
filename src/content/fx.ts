@@ -252,6 +252,14 @@ export const mapFx = { torch: 'torch', torchLow: 'torch-low', enter: 'enemy-down
   FxName
 >;
 
+/**
+ * The new dungeons' effects (doc/design/new-dungeons-prompt.md §7). The unlock
+ * glint reuses the baked nav-glint; the rest are baked with the dungeon stage.
+ */
+export const dungeonFx = {
+  unlockGlint: 'nav-glint',
+} satisfies Record<'unlockGlint', FxName>;
+
 /** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */
 export const guildFx = {
   spend: 'collect-burst',

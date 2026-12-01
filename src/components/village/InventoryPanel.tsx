@@ -8,6 +8,7 @@ import { Text } from '@/components/Text';
 import { affixById } from '@/content/affixes';
 import { gearRules, rarityNames } from '@/content/gear';
 import { gearName, itemById } from '@/content/lookup';
+import { materialById } from '@/content/materials';
 import { wornBy } from '@/game/equipment/bag';
 import { equipGear, type GearSlot } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
@@ -26,8 +27,8 @@ const STAT_NAMES: Record<StatKey | 'luck', string> = {
   luck: 'Luck',
 };
 
-/** What the tooltip explains: a gear piece, a consumable, or a lockpick. */
-type Tip = { kind: 'gear'; uid: string } | { kind: 'item'; itemId: string } | { kind: 'lockpick' };
+/** What the tooltip explains: a gear piece, a consumable, a material, or a lockpick. */
+type Tip = { kind: 'gear'; uid: string } | { kind: 'item'; itemId: string } | { kind: 'material'; materialId: string } | { kind: 'lockpick' };
 
 const SIDE_PADDING = 8;
 
@@ -68,6 +69,15 @@ export function InventoryPanel() {
         </>
       );
     }
+    if (tip.kind === 'material') {
+      const material = materialById[tip.materialId];
+      return (
+        <>
+          <Text style={styles.tipTitle}>{`${material.name} ×${(profile.materials as Record<string, number>)[tip.materialId] ?? 0}`}</Text>
+          <Text style={styles.tipText}>{`Dug up in the Collapsed Mine. Not a consumable — sell it at the store for ${material.sellPrice} gold a piece.`}</Text>
+        </>
+      );
+    }
     const piece = profile.roster.gear.find((g) => g.uid === tip.uid);
     if (!piece) return null;
     const item = itemById[piece.itemId] as GearDef;
@@ -92,7 +102,7 @@ export function InventoryPanel() {
   const tipPiece = tip?.kind === 'gear' ? profile.roster.gear.find((g) => g.uid === tip.uid) : null;
   const tipWearer = tipPiece ? wornBy(profile, tipPiece.uid) : null;
 
-  /** The grid's items: every piece, the consumable stock, the lockpicks. */
+  /** The grid's items: every piece, the consumable stock, the banked materials, the lockpicks. */
   const items: GridItem[] = [
     ...profile.roster.gear.map((piece) => {
       const item = itemById[piece.itemId] as GearDef;
@@ -113,6 +123,12 @@ export function InventoryPanel() {
       .map(([itemId, count]) => {
         const item = itemById[itemId];
         return { key: itemId, emoji: item.emoji, icon: item.icon, count, accessibilityLabel: item.name, onPress: () => setTip({ kind: 'item', itemId }) };
+      }),
+    ...Object.entries(profile.materials)
+      .filter(([, count]) => count > 0)
+      .map(([materialId, count]) => {
+        const material = materialById[materialId];
+        return { key: `mat|${materialId}`, emoji: material.emoji, icon: material.icon, count, accessibilityLabel: material.name, onPress: () => setTip({ kind: 'material', materialId }) };
       }),
     ...(profile.lockpicks > 0
       ? [{ key: 'lockpick', emoji: '🗝️', count: profile.lockpicks, accessibilityLabel: 'Lockpick', onPress: () => setTip({ kind: 'lockpick' }) }]

@@ -52,8 +52,8 @@ export type LocationDef = {
   extraConsumables?: { itemId: string; weight: number }[];
   /** A material banked from this location's rooms (§5). */
   ore?: { fight: [number, number]; loot: [number, number]; boss: [number, number] };
-  /** The location's own pixel art (map floor, card emblem and vignette); filled in with the art stage. */
-  art?: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
+  /** The location's own pixel art: the map panel's floor tile, the Set Out card's emblem and vignette. */
+  art: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
 };
 
 export const locations: LocationDef[] = [
@@ -67,6 +67,11 @@ export const locations: LocationDef[] = [
     threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
     advice: 'Bring torches and a lockpick or two.',
     unlock: null,
+    art: {
+      floor: require('../../assets/images/map/stone.png'),
+      emblem: require('../../assets/images/locations/cave_emblem.png'),
+      vignette: require('../../assets/images/locations/cave_vignette.png'),
+    },
   },
   {
     id: 'cemetery',
@@ -81,6 +86,11 @@ export const locations: LocationDef[] = [
     exhaustThreat: 'holy',
     restless: { tag: 'undead', except: ['spirit'], delaySeconds: 5, hpShare: 0.4, times: 1 },
     extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
+    art: {
+      floor: require('../../assets/images/map/grave_soil.png'),
+      emblem: require('../../assets/images/locations/cemetery_emblem.png'),
+      vignette: require('../../assets/images/locations/cemetery_vignette.png'),
+    },
   },
   {
     id: 'mine',
@@ -96,6 +106,11 @@ export const locations: LocationDef[] = [
     caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
     rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },
     ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] },
+    art: {
+      floor: require('../../assets/images/map/mine_rock.png'),
+      emblem: require('../../assets/images/locations/mine_emblem.png'),
+      vignette: require('../../assets/images/locations/mine_vignette.png'),
+    },
   },
 ];
 

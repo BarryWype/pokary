@@ -41,11 +41,21 @@ export const roomMarkHints: Record<RoomMark, string> = {
 /** The map's other pixel art. */
 export const mapArt = {
   stone: require('../../assets/images/map/stone.png'),
+  graveSoil: require('../../assets/images/map/grave_soil.png'),
+  mineRock: require('../../assets/images/map/mine_rock.png'),
   key: require('../../assets/images/map/key.png'),
   padlock: require('../../assets/images/map/padlock.png'),
+  /** A rubble-blocked door, where a padlock would be. */
+  rubble: require('../../assets/images/map/rubble.png'),
   torch: require('../../assets/icons/relics/candle-holder.png'),
   gold: require('../../assets/icons/abilities-scaled/gold-pile.png'),
   lockpicks: require('../../assets/icons/relics/lockpicks.png'),
+};
+
+/** The fight screen's own pixel art. */
+export const fightArt = {
+  /** A downed restless enemy waiting to rise: a mound with a tilted marker, where its token was. */
+  mound: require('../../assets/images/fight/grave_mound.png'),
 };
 
 /** Fight screen speeds. */

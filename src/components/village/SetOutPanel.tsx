@@ -1,58 +1,123 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { dungeonById } from '@/content/dungeons';
 import { bossById, mobById } from '@/content/enemies';
 import { familyById, familyOfThreat } from '@/content/families';
-import { locations, runRules } from '@/content/locations';
+import { dungeonFx } from '@/content/fx';
+import { locationById, locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
+import { isUnlocked, markUnlocksSeen, newlyUnlocked } from '@/game/locations';
+import type { Profile } from '@/game/profile';
 import type { ThreatId } from '@/game/types';
+import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
 /**
- * Where to set out: every unlocked location with its threats and foes, and a
- * way to choose the squad. Lives in the hall's lower panel and on the
- * `/location` route.
+ * Where to set out: every location as a card — its vignette on top, then the
+ * emblem, name, advice, threats and foes — with locked ones dimmed behind
+ * their condition and a one-off glint on a newly unlocked card. Lives in the
+ * hall's lower panel and on the `/location` route.
  */
-export function SetOutPanel() {
+
+/** The unlock's conditions as lines, each ticked off when the guild already meets it. */
+function unlockLines(profile: Profile, location: (typeof locations)[number]) {
+  const lines: { text: string; met: boolean }[] = [];
+  const unlock = location.unlock;
+  if (!unlock) return lines;
+  if (unlock.clearedLocation) {
+    const target = locationById[unlock.clearedLocation];
+    lines.push({ text: `Beat ${target.name}'s boss`, met: (profile.cleared[unlock.clearedLocation] ?? 0) > 0 });
+  }
+  if (unlock.building) {
+    lines.push({ text: `Build the ${unlock.building}`, met: profile.buildings[unlock.building]?.state === 'built' });
+  }
+  return lines;
+}
+
+/** One location's card. */
+function LocationCard({ location }: { location: (typeof locations)[number] }) {
   const router = useRouter();
+  const profile = useGameStore((s) => s.profile);
+  const updateProfile = useGameStore((s) => s.updateProfile);
+  const fx = useFxQueue();
+  const [cardWidth, setCardWidth] = useState(0);
+  const open = !!profile && isUnlocked(profile, location);
+  // The one-off glint on a location that just unlocked.
+  useEffect(() => {
+    if (!profile) return;
+    const fresh = newlyUnlocked(profile);
+    if (!fresh.includes(location.id)) return;
+    fx.play(`unlock-${location.id}`, dungeonFx.unlockGlint);
+    updateProfile(markUnlocksSeen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.cleared, profile?.buildings, location.id]);
+  if (!profile) return null;
+  const foes = location.pools.flatMap((id) => {
+    const d = dungeonById[id];
+    return [...d.encounters.flatMap((e) => (e.type === 'fight' ? e.mobs.map((m) => m.mobId) : [])), d.boss.id];
+  });
+  const names = [...new Set(foes)].map((id) => (mobById[id] ?? bossById[id]).name);
+  const torches = location.torches ?? runRules.torches;
+  const lines = unlockLines(profile, location);
+  // The vignette's height from the art's ratio (160×48 wu), full card width.
+  const vignetteHeight = cardWidth > 0 ? Math.round((cardWidth * 48) / 160) : 0;
   return (
-    <>
-      {locations.map((location) => {
-        const foes = location.pools.flatMap((id) => {
-          const d = dungeonById[id];
-          return [...d.encounters.flatMap((e) => (e.type === 'fight' ? e.mobs.map((m) => m.mobId) : [])), d.boss.id];
-        });
-        const names = [...new Set(foes)].map((id) => (mobById[id] ?? bossById[id]).name);
+    <Panel style={!open ? styles.dimmed : undefined}>
+      <View onLayout={(e: LayoutChangeEvent) => setCardWidth(e.nativeEvent.layout.width)}>
+        {cardWidth > 0 ? (
+          <Image source={location.art.vignette} resizeMode="stretch" style={{ width: cardWidth, height: vignetteHeight, borderRadius: 2 }} />
+        ) : null}
+        {fx.fxAt(`unlock-${location.id}`, { style: { left: cardWidth / 2, top: vignetteHeight / 2 } })}
+      </View>
+      <View style={styles.row}>
+        <GameIcon emoji={location.emoji} icon={location.art.emblem} size={36} />
+        <Text style={styles.title}>{location.name}</Text>
+        {!open ? <GameIcon emoji="🔒" icon={undefined} size={22} /> : null}
+      </View>
+      <Text style={styles.muted}>
+        {`Tier ${location.tier}${location.tier > 1 ? ' · harder' : ''} · ${new Set(foes).size} kinds of foe · ${torches} torches`}
+      </Text>
+      <Text style={styles.advice}>{location.advice}</Text>
+      <Text style={styles.heading}>Threats you may meet</Text>
+      {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {
+        const family = familyById[familyOfThreat(id)];
         return (
-          <Panel key={location.id}>
-            <View style={styles.row}>
-              <GameIcon emoji={location.emoji} size={36} />
-              <Text style={styles.title}>{location.name}</Text>
-            </View>
-            <Text style={styles.muted}>{`Tier ${location.tier} · ${new Set(foes).size} kinds of foe · ${runRules.torches} torches`}</Text>
-            <Text style={styles.heading}>Threats you may meet</Text>
-            {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {
-              const family = familyById[familyOfThreat(id)];
-              return (
-                <View key={id} style={styles.row}>
-                  <GameIcon emoji={threatById[id].emoji} icon={threatById[id].icon} size={22} />
-                  <Text style={styles.threat}>{threatById[id].name}</Text>
-                  <Text style={styles.muted}>answered by</Text>
-                  <GameIcon emoji={family.emoji} icon={family.icon} size={20} />
-                  <Text style={styles.muted}>{family.name}</Text>
-                </View>
-              );
-            })}
-            <Text style={styles.muted}>{`Foes: ${names.join(', ')}`}</Text>
-            <Button title="Choose the squad" onPress={() => router.navigate({ pathname: '/squad', params: { location: location.id } })} />
-          </Panel>
+          <View key={id} style={styles.row}>
+            <GameIcon emoji={threatById[id].emoji} icon={threatById[id].icon} size={22} />
+            <Text style={styles.threat}>{threatById[id].name}</Text>
+            <Text style={styles.muted}>answered by</Text>
+            <GameIcon emoji={family.emoji} icon={family.icon} size={20} />
+            <Text style={styles.muted}>{family.name}</Text>
+          </View>
         );
       })}
+      <Text style={styles.muted}>{`Foes: ${names.join(', ')}`}</Text>
+      {!open ? (
+        <View style={styles.lockLines}>
+          {lines.map((line) => (
+            <Text key={line.text} style={[styles.muted, line.met && styles.met]}>{`${line.met ? '✓' : '·'} ${line.text}`}</Text>
+          ))}
+        </View>
+      ) : (
+        <Button title="Choose the squad" onPress={() => router.navigate({ pathname: '/squad', params: { location: location.id } })} />
+      )}
+    </Panel>
+  );
+}
+
+export function SetOutPanel() {
+  return (
+    <>
+      {locations.map((location) => (
+        <LocationCard key={location.id} location={location} />
+      ))}
     </>
   );
 }
@@ -63,4 +128,8 @@ const styles = StyleSheet.create({
   heading: { fontSize: 18, marginTop: 4 },
   threat: { fontSize: 17, minWidth: 80 },
   muted: { color: ui.textMuted },
+  advice: { color: ui.text, fontSize: 15 },
+  dimmed: { opacity: 0.45 },
+  met: { color: ui.goodText },
+  lockLines: { gap: 2, marginTop: 4 },
 });

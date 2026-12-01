@@ -2,7 +2,7 @@ import { newHero } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 
 import { doorId, neighbours } from './generate';
-import { canEnter, digThrough, enterRoom, knowledge, lockedDoor, openings, passable, roomThreats, rubbleCost, startRun, type SquadSlot } from './run';
+import { canEnter, digThrough, enterRoom, lockedDoor, openings, passable, roomThreats, rubbleCost, startRun, type SquadSlot } from './run';
 import type { Door, Room, RunState } from './types';
 import type { HeroClassId, Roster } from '../types';
 

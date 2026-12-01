@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, Image, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,9 +17,10 @@ import { ThreatSockets } from '@/components/ThreatSockets';
 import { fightRules } from '@/content/fight';
 import { fightFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
+import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
 import { specials } from '@/content/specials';
-import { enemyLooks, fightSpeeds, roomLooks } from '@/content/ui';
+import { enemyLooks, fightArt, fightSpeeds, roomLooks } from '@/content/ui';
 import * as rules from '@/game/dungeon/run';
 import type { FightEvent, PlayerAction, Row } from '@/game/expeditions/simulate';
 import { focusTarget, outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
@@ -40,19 +41,20 @@ const PULSE_MS = 300;
 
 /** The round's events, summed per hero and enemy: damage taken, healing, falls. */
 function flashesOf(events: FightEvent[]) {
-  const sums = new Map<string, { hurt: number; heal: number; down: boolean; dodge: boolean }>();
-  const at = (key: string) => sums.get(key) ?? sums.set(key, { hurt: 0, heal: 0, down: false, dodge: false }).get(key)!;
+  const sums = new Map<string, { hurt: number; heal: number; down: boolean; mound: boolean; dodge: boolean }>();
+  const at = (key: string) => sums.get(key) ?? sums.set(key, { hurt: 0, heal: 0, down: false, mound: false, dodge: false }).get(key)!;
   for (const e of events) {
     if (e.kind === 'hit') at(`e${e.enemy}`).hurt += e.amount;
     else if (e.kind === 'hurt') at(`h${e.hero}`).hurt += e.amount;
     else if (e.kind === 'heal') at(`h${e.hero}`).heal += e.amount;
     else if (e.kind === 'enemyDown') at(`e${e.enemy}`).down = true;
+    else if (e.kind === 'undeadDown') at(`e${e.enemy}`).mound = true;
     else if (e.kind === 'heroDown') at(`h${e.hero}`).down = true;
     else if (e.kind === 'dodge') at(`h${e.hero}`).dodge = true;
   }
   const flashes: Record<string, Flash> = {};
   for (const [key, s] of sums) {
-    if (s.down) flashes[key] = { text: 'down', color: ui.danger };
+    if (s.down) flashes[key] = s.mound ? { text: 'mound', color: ui.keyword } : { text: 'down', color: ui.danger };
     else if (s.hurt > 0) flashes[key] = { text: `-${Math.round(s.hurt)}`, color: ui.danger };
     else if (s.heal > 0) flashes[key] = { text: `+${Math.round(s.heal)}`, color: ui.goodText };
     else if (s.dodge) flashes[key] = { text: 'dodge', color: ui.gild };
@@ -75,7 +77,25 @@ function linesOf(events: FightEvent[], names: string[], enemyNames: string[]) {
               ? [`${enemyNames[e.enemy]} winds up: ${e.name}`]
               : e.kind === 'roar'
                 ? [`${enemyNames[e.enemy]} roars`]
-                : [],
+                : e.kind === 'undeadDown'
+                  ? [`${enemyNames[e.enemy]} falls — a mound, rising in ${Math.ceil(e.seconds)}`]
+                  : e.kind === 'rise'
+                    ? [`${enemyNames[e.enemy]} rises again`]
+                    : e.kind === 'finished'
+                      ? [
+                          e.how === 'fire'
+                            ? `${enemyNames[e.enemy]} burns out for good`
+                            : e.how === 'faith'
+                              ? `${enemyNames[e.enemy]} is laid to rest`
+                              : `${enemyNames[e.enemy]} is consecrated`,
+                        ]
+                      : e.kind === 'toll'
+                        ? [`${enemyNames[e.enemy]} tolls the bell — the dead rise`]
+                        : e.kind === 'selfBlast'
+                          ? [`${enemyNames[e.enemy]}'s charge blows up its own line`]
+                          : e.kind === 'lightFuses'
+                            ? [`${enemyNames[e.enemy]} lights every fuse`]
+                            : [],
   );
 }
 
@@ -109,6 +129,16 @@ const Gauge = memo(function Gauge({ value, tint, stepMs, reduceMotion }: { value
     </View>
   );
 });
+
+/** A thin ring around a restless mound, its fill draining as the seconds to the rise run out. */
+function MoundRing({ size, left, total }: { size: number; left: number; total: number }) {
+  const share = total > 0 ? Math.min(1, Math.max(0, left / total)) : 1;
+  return (
+    <View style={[styles.moundRing, { width: size + 6, height: size + 6, borderRadius: (size + 6) / 2 }]}>
+      <View style={[styles.moundFill, { height: `${share * 100}%` }]} />
+    </View>
+  );
+}
 
 /** The red rim of an enemy winding up a big hit: it pulses until the blow lands. */
 function WindUpRim({ size, reduceMotion }: { size: number; reduceMotion: boolean }) {
@@ -470,6 +500,8 @@ export default function Fight() {
   if (!run || !profile || !pending || !setup || !view) return null;
   const room = run.map.rooms[pending.roomId];
   const sockets = rules.threatSockets(run, profile.roster, setup.room.threats);
+  // A restless mound counts down in seconds on this screen (the fight always runs on the clock).
+  const moundTotal = locationById[run.map.locationId].restless?.delaySeconds ?? 1;
 
   const pick = (side: 'enemy' | 'hero', index: number) => {
     if (!picking || picking.side !== side) return;
@@ -534,6 +566,8 @@ export default function Fight() {
           <View style={styles.enemies}>
             {view.enemies.map((enemy, i) => {
               const down = enemy.hp <= 0;
+              // A downed restless enemy lies as a mound and will rise: shown as the mound, not dimmed away.
+              const mounding = down && enemy.mound !== null;
               const flash = flashes[`e${i}`];
               const look = enemyLooks[enemy.tags[0]] ?? enemyLooks.default;
               const size = enemy.isBoss ? (compact ? ENEMY.shortBoss : ENEMY.boss) : crowd ? ENEMY.crowd : compact ? ENEMY.short : ENEMY.tall;
@@ -541,11 +575,11 @@ export default function Fight() {
                 <View key={i} style={styles.enemySlot}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${enemy.name}${focus === i ? ', focused' : ''}`}
+                    accessibilityLabel={`${enemy.name}${mounding ? `, a mound rising in ${Math.ceil(enemy.mound!)}` : ''}${focus === i ? ', focused' : ''}`}
                     disabled={down}
                     testID={`enemy-${i}`}
                     onPress={() => (picking?.side === 'enemy' ? pick('enemy', i) : queue({ kind: 'focus', enemy: focus === i ? null : i }))}
-                    style={[styles.enemy, down && styles.out]}
+                    style={[styles.enemy, down && !mounding && styles.out]}
                   >
                     <View
                       style={[
@@ -557,7 +591,12 @@ export default function Fight() {
                       ]}
                     >
                       {enemy.windUp !== null && !down ? <WindUpRim size={size} reduceMotion={reduceMotion} /> : null}
-                      <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
+                      {mounding ? <MoundRing size={size} left={enemy.mound!} total={moundTotal} /> : null}
+                      {mounding ? (
+                        <Image source={fightArt.mound} resizeMode="contain" style={{ width: Math.round(size * 0.72), height: Math.round(size * 0.72) }} />
+                      ) : (
+                        <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
+                      )}
                       {focus === i ? (
                         <View style={styles.focusBadge}>
                           <GameIcon emoji="🎯" size={18} />
@@ -584,6 +623,11 @@ export default function Fight() {
                       {enemy.windUp !== null && !down ? (
                         <View style={styles.windUpBadge}>
                           <Text style={styles.windUpText}>{enemy.windUp.toFixed(1)}</Text>
+                        </View>
+                      ) : null}
+                      {mounding ? (
+                        <View style={styles.windUpBadge}>
+                          <Text style={[styles.windUpText, styles.moundText]}>{Math.ceil(enemy.mound!)}</Text>
                         </View>
                       ) : null}
                     </View>
@@ -707,6 +751,9 @@ const styles = StyleSheet.create({
   focused: { borderStyle: 'dashed', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 12px rgba(156,74,60,0.5)' },
   focusBadge: { position: 'absolute', top: -6, left: -6 },
   windUpRim: { position: 'absolute', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 14px rgba(156,74,60,0.85)' },
+  moundRing: { position: 'absolute', borderColor: ui.keyword, borderWidth: 2, overflow: 'hidden' },
+  moundFill: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(214,190,140,0.4)' },
+  moundText: { color: ui.keyword },
   intentBadge: { position: 'absolute', top: -14, left: 0, right: 0, alignItems: 'center' },
   intentAll: { fontSize: 9, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 3 },
   windUpBadge: { position: 'absolute', bottom: -8, left: 0, right: 0, alignItems: 'center' },

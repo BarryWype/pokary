@@ -15,6 +15,7 @@ import { mapFx } from '@/content/fx';
 import { bakedFx, type FxName } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
+import { threatById } from '@/content/lookup';
 import { mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
@@ -43,14 +44,24 @@ const LEGEND_MAX = 360;
 /** The card under the map for a selected room that can't be walked into: its locked door's ways open. */
 function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Profile; id: string; onClose: () => void }) {
   const openDoor = useGameStore((s) => s.openDoor);
+  const digThrough = useGameStore((s) => s.digThrough);
   const door = rules.lockedDoor(run, id);
   const ways = door ? rules.openings(run, profile.roster, door, profile.lockpicks) : null;
+  const location = locationById[run.map.locationId];
+  // A rubble door is dug through with torches (fewer with a standing Breaker).
+  const rubble = door?.lock === 'rubble' ? door : null;
+  const cost = rubble ? rules.rubbleCost(run, profile.roster, rubble) : 0;
+  const breakerDeal = !!(location.caveIns && cost === location.caveIns.rubbleTorchesBreaker && location.caveIns.rubbleTorchesBreaker < location.caveIns.rubbleTorches);
+  const digLabel = `${cost} torch${cost === 1 ? '' : 'es'}${breakerDeal ? ': Breaker' : ''}`;
+  const shortBy = cost - run.torches;
   return (
     <BronzeFrame size="small" frameKey="map|sheet">
       <View style={styles.card}>
-        <Text style={styles.sheetTitle}>A locked door</Text>
+        <Text style={styles.sheetTitle}>{rubble ? 'A way blocked by rubble' : 'A locked door'}</Text>
         <View style={styles.row}>
-          {door && ways ? (
+          {rubble ? (
+            <Button small title={`Dig through · ${digLabel}`} onPress={() => digThrough(rubble)} />
+          ) : door && ways ? (
             door.lock === 'boss' ? (
               <Text style={styles.muted}>{`The boss door needs ${runRules.keysForBoss} keys.`}</Text>
             ) : (
@@ -62,6 +73,7 @@ function RoomSheet({ run, profile, id, onClose }: { run: RunState; profile: Prof
           ) : null}
           <Button small title="Close" onPress={onClose} />
         </View>
+        {rubble && shortBy > 0 ? <Text style={styles.warnText}>{`The dark will deepen by ${shortBy}.`}</Text> : null}
       </View>
     </BronzeFrame>
   );
@@ -143,8 +155,8 @@ function PartyCell({ member, runHero, cellWidth, onPick, onMove }: { member: Par
   );
 }
 
-/** The map's legend: what the rooms, the torches and the Darkness mean. A modal over the whole screen; tap outside or "Got it" to close. */
-function Legend({ onClose }: { onClose: () => void }) {
+/** The map's legend: what the rooms, the torches and the exhaust threat mean. A modal over the whole screen; tap outside or "Got it" to close. */
+function Legend({ onClose, exhaustName }: { onClose: () => void; exhaustName: string }) {
   const { width, height } = useWindowDimensions();
   const line = (icon: ImageSourcePropType | null, mark: string | null, text: string) => (
     <View style={styles.legendLine}>
@@ -168,7 +180,8 @@ function Legend({ onClose }: { onClose: () => void }) {
                 line(roomMarks[mark].icon, null, `${roomMarks[mark].name}: ${roomMarkHints[mark]}`),
               )}
               {line(mapArt.padlock, null, 'A locked door: Cunning or a lockpick opens a side door.')}
-              {line(mapArt.torch, null, `Each new room burns a torch. With none left, the Darkness threat rises by ${runRules.darknessPerRoom} for every new room.`)}
+              {line(mapArt.rubble, null, 'A way blocked by rubble: dig through it with torches (fewer with a Breaker in the squad).')}
+              {line(mapArt.torch, null, `Each new room burns a torch. With none left, the ${exhaustName} threat rises by ${runRules.darknessPerRoom} for every new room.`)}
             </ScrollView>
             <Button title="Got it" onPress={onClose} />
           </View>
@@ -250,6 +263,9 @@ export default function RunMap() {
   if (!run || !profile) return null;
   const members = rules.runParty(run, profile.roster);
   const location = locationById[run.map.locationId];
+  // The run's starting torches (the location's own when it sets them) and the threat that rises when they run out.
+  const startTorches = location.torches ?? runRules.torches;
+  const exhaustThreat = threatById[location.exhaustThreat ?? 'darkness'];
   // The party strip: back row on the left, the frontline on the right.
   const party = run.heroes.map((h, i) => ({ h, m: members[i] })).sort((a, b) => (a.h.row === 'front' ? 1 : 0) - (b.h.row === 'front' ? 1 : 0));
   const cellWidth = Math.floor((width - 32 - 2 * 10) / 3);
@@ -293,9 +309,9 @@ export default function RunMap() {
         </View>
 
         <View style={styles.chips}>
-          <Chip frameKey="map|torches" icon={mapArt.torch} fx={focused ? (lowTorches ? mapFx.torchLow : mapFx.torch) : undefined} label={`${run.torches}/${runRules.torches}`} accessibilityLabel={`Torches: ${run.torches} of ${runRules.torches}`} warn={lowTorches}>
+          <Chip frameKey="map|torches" icon={mapArt.torch} fx={focused ? (lowTorches ? mapFx.torchLow : mapFx.torch) : undefined} label={`${run.torches}/${startTorches}`} accessibilityLabel={`Torches: ${run.torches} of ${startTorches}`} warn={lowTorches}>
             <View style={styles.meter}>
-              <View style={[styles.meterFill, { width: `${(Math.min(run.torches, runRules.torches) / runRules.torches) * 100}%` }, lowTorches && styles.meterLow]} />
+              <View style={[styles.meterFill, { width: `${(Math.min(run.torches, startTorches) / startTorches) * 100}%` }, lowTorches && styles.meterLow]} />
             </View>
           </Chip>
           <Chip frameKey="map|gold" icon={mapArt.gold} label={String(run.loot.gold)} accessibilityLabel={`Gold: ${run.loot.gold}`} />
@@ -305,7 +321,7 @@ export default function RunMap() {
 
         <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
           <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport">
-            <Image source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+            <Image source={location.art.floor} resizeMode="repeat" style={StyleSheet.absoluteFill} />
             <ScrollView
               ref={vScroll}
               nestedScrollEnabled
@@ -334,7 +350,9 @@ export default function RunMap() {
                     const h = across ? corridor : 2 * pad + 4;
                     return (
                       <View key={doorId(door)} style={[styles.corridor, { left: x, top: y, width: w, height: h }, across ? styles.corridorAcross : styles.corridorDown]}>
-                        {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
+                        {locked ? (
+                          <Image source={door.lock === 'rubble' ? mapArt.rubble : mapArt.padlock} style={[styles.padlock, { width: corridor * 1.8, height: corridor * 1.8 }]} />
+                        ) : null}
                       </View>
                     );
                   })}
@@ -376,7 +394,7 @@ export default function RunMap() {
                         <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
                         {door ? (
                           <View style={styles.lockBadge}>
-                            <Image source={mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
+                            <Image source={door.lock === 'rubble' ? mapArt.rubble : mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
                             {door.lock === 'boss' ? <Text style={styles.lockText}>{`${run.keys.length}/${runRules.keysForBoss}`}</Text> : null}
                           </View>
                         ) : null}
@@ -448,17 +466,17 @@ export default function RunMap() {
 
           {lowTorches ? (
             <View style={styles.warning}>
-              <Image source={mapArt.torch} style={styles.warningIcon} />
+              <Image source={exhaustThreat.icon} style={styles.warningIcon} />
               <Text style={styles.warningText}>
                 {run.torches === 0
-                  ? `No torch left: the Darkness threat rises by ${runRules.darknessPerRoom} for each new room${run.darkness > 0 ? ` (now +${run.darkness})` : ''}.`
-                  : `${run.torches} torch${run.torches === 1 ? '' : 'es'} left. After that, the Darkness rises with each new room.`}
+                  ? `No torch left: the ${exhaustThreat.name} threat rises by ${runRules.darknessPerRoom} for each new room${run.darkness > 0 ? ` (now +${run.darkness})` : ''}.`
+                  : `${run.torches} torch${run.torches === 1 ? '' : 'es'} left. After that, the ${exhaustThreat.name} rises with each new room.`}
               </Text>
             </View>
           ) : null}
         </View>
       </ScrollView>
-      {legend ? <Legend onClose={closeLegend} /> : null}
+      {legend ? <Legend onClose={closeLegend} exhaustName={exhaustThreat.name} /> : null}
     </View>
   );
 }
