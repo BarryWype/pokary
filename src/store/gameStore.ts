@@ -129,7 +129,8 @@ export const useGameStore = create<GameState>()(
       name: 'pocket-mercenaries',
       version: SAVE_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run }),
+      // The run's lastCaveIn is transient UI state (the map's cave-in effect): never written to the save.
+      partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run ? { ...state.run, lastCaveIn: undefined } : null }),
       migrate: (persisted, version) => migrateSave(persisted, version),
     },
   ),

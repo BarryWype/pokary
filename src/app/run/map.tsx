@@ -11,7 +11,7 @@ import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
-import { mapFx } from '@/content/fx';
+import { dungeonFx, mapFx } from '@/content/fx';
 import { bakedFx, type FxName } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
@@ -252,14 +252,54 @@ export default function RunMap() {
     enteredAt.current = at;
     playFx(`r${at}`, mapFx.enter);
   }, [at, playFx]);
-  // A key glints where a padlock was, when its door opens (a lockpick, the boss keys).
-  const lockedKey = run ? run.map.doors.filter((door) => !rules.passable(run, door)).map(doorId).join(' ') : '';
+  // A key glints where a padlock was, when its door opens (a lockpick, the boss keys). Rubble doors get their own burst.
+  const lockedKey = run ? run.map.doors.filter((door) => door.lock !== 'rubble' && !rules.passable(run, door)).map(doorId).join(' ') : '';
   const wasLocked = useRef<string[] | null>(null);
   useEffect(() => {
     const now = lockedKey ? lockedKey.split(' ') : [];
     if (wasLocked.current) for (const id of wasLocked.current) if (!now.includes(id)) playFx(`d${id}`, mapFx.doorOpens);
     wasLocked.current = now;
   }, [lockedKey, playFx]);
+  // Rubble dug through: a dirt burst where the heap was.
+  const rubbleKey = run ? run.map.doors.filter((door) => door.lock === 'rubble' && !rules.passable(run, door)).map(doorId).join(' ') : '';
+  const wasRubble = useRef<string[] | null>(null);
+  useEffect(() => {
+    const now = rubbleKey ? rubbleKey.split(' ') : [];
+    if (wasRubble.current) for (const id of wasRubble.current) if (!now.includes(id)) playFx(`d${id}`, dungeonFx.digThrough);
+    wasRubble.current = now;
+  }, [rubbleKey, playFx]);
+  // A sprung cave-in shakes the room the party walked into.
+  const caveInAt = run?.lastCaveIn;
+  const seenCaveIn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!caveInAt || seenCaveIn.current === caveInAt) return;
+    seenCaveIn.current = caveInAt;
+    playFx(`r${caveInAt}`, dungeonFx.caveIn);
+  }, [caveInAt, playFx]);
+  // The mine drips: a drip at a random visited room every 4–8 s, while the map is shown.
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
+  const mineId = run?.map.locationId;
+  useEffect(() => {
+    if (!focused || mineId !== 'mine') return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      timer = setTimeout(() => {
+        if (!alive) return;
+        const current = runRef.current;
+        if (current && current.visited.length > 0) playFx(`r${current.visited[Math.floor(Math.random() * current.visited.length)]}`, dungeonFx.mineDrip);
+        wait();
+      }, 4000 + Math.random() * 4000);
+    };
+    wait();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [focused, mineId, playFx]);
   if (!run || !profile) return null;
   const members = rules.runParty(run, profile.roster);
   const location = locationById[run.map.locationId];
@@ -322,6 +362,8 @@ export default function RunMap() {
         <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
           <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport">
             <Image source={location.art.floor} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+            {/* The cemetery's fog banks along the panel's lower edge, behind the rooms. */}
+            {focused && location.id === 'cemetery' ? <PixelFx name={dungeonFx.graveFog} mode="loop" style={styles.graveFog} /> : null}
             <ScrollView
               ref={vScroll}
               nestedScrollEnabled
@@ -502,6 +544,7 @@ const styles = StyleSheet.create({
   meterLow: { backgroundColor: ui.danger },
   panelFrame: { marginTop: 4 },
   viewport: { overflow: 'hidden', alignSelf: 'stretch', borderWidth: 2, borderColor: ui.outline, backgroundColor: ui.background },
+  graveFog: { left: 0, bottom: 0 },
   /** A faint bronze glow on an edge with a room to walk into beyond it. */
   hint: { position: 'absolute' },
   hintLeft: { left: 0, top: 0, bottom: 0, width: 18, backgroundImage: 'linear-gradient(to right, rgba(181,143,90,0.45), rgba(181,143,90,0))' },

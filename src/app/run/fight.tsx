@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
 import { fxOfRound } from '@/components/fx/fightFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { SettingsButton } from '@/components/SettingsButton';
@@ -15,7 +16,7 @@ import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { ThreatSockets } from '@/components/ThreatSockets';
 import { fightRules } from '@/content/fight';
-import { fightFx } from '@/content/fx';
+import { dungeonFx, fightFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
@@ -442,6 +443,7 @@ export default function Fight() {
     const round = fxOfRound(events, {
       elementOf: (h) => setup?.party[h]?.member.weaponElement,
       isBoss: (e) => fresh.enemies[e]?.isBoss ?? false,
+      isBlast: (e) => !!fresh.enemies[e]?.blast,
       enemyCount: fresh.enemies.length,
       heroCount: fresh.heroes.length,
     });
@@ -462,6 +464,17 @@ export default function Fight() {
       save();
     };
   }, [recordFight]);
+
+  // The Old Engine's enrage (below half HP it hastes) vents steam once.
+  const steamed = useRef(false);
+  useEffect(() => {
+    if (steamed.current || !view) return;
+    const i = view.enemies.findIndex((e) => e.isBoss && e.id === 'oldEngine' && e.hasted);
+    if (i >= 0) {
+      steamed.current = true;
+      playFx(`e${i}`, dungeonFx.engineSteam);
+    }
+  }, [view, playFx]);
 
   /** Plays a hero's special: at the focused enemy when it aims at one, else after a pick, else at once. */
   const playSpecial = useCallback(
@@ -597,6 +610,9 @@ export default function Fight() {
                       ) : (
                         <GameIcon emoji={look.emoji} icon={look.icon} size={Math.round(size * 0.66)} />
                       )}
+                      {/* A wisp over a waiting mound; a sapper's lit charge burns as it winds up. */}
+                      {mounding ? <PixelFx name={dungeonFx.graveWisp} mode="loop" style={{ left: size / 2, top: Math.round(size * 0.8) }} /> : null}
+                      {enemy.windUp !== null && enemy.blast && !down ? <PixelFx name={dungeonFx.fuse} mode="loop" style={{ left: size / 2, top: Math.round(size * 0.5) }} /> : null}
                       {focus === i ? (
                         <View style={styles.focusBadge}>
                           <GameIcon emoji="🎯" size={18} />

@@ -123,6 +123,8 @@ export type FightView = {
     mound: number | null;
     /** Times this enemy has risen back. */
     rose: number;
+    /** A blast mob: its wind-up is a lit charge (the fuse loop on its token). */
+    blast: boolean;
     /** Gauge tint: hasted (green), slowed (blue), frozen. */
     hasted: boolean;
     slowed: boolean;
@@ -251,6 +253,7 @@ export function view(state: FightState): FightView {
         windUpName: enemy.windUpName,
         mound: enemy.mound,
         rose: enemy.rose,
+        blast: !!enemy.def.blast,
         hasted: hasteAt(enemy.fx, state.tick) !== null,
         slowed: slowAt(enemy.fx, state.tick) !== null,
         frozen: frozenAt(enemy.fx, state.tick),

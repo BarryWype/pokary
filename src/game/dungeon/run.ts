@@ -201,7 +201,7 @@ function sprung(run: RunState, roster: Roster, room: Room): RunState {
   const caveIns = locationById[run.map.locationId].caveIns;
   if (!caveIns || pct <= 0) return wounded;
   const paid = Math.min(caveIns.trapTorches, wounded.torches);
-  return { ...wounded, torches: wounded.torches - paid, darkness: wounded.darkness + (caveIns.trapTorches - paid) };
+  return { ...wounded, torches: wounded.torches - paid, darkness: wounded.darkness + (caveIns.trapTorches - paid), lastCaveIn: room.id };
 }
 
 /**
@@ -217,6 +217,7 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
     pending: null,
     torches: Math.max(0, run.torches - 1),
     darkness: run.torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
+    lastCaveIn: undefined,
   };
   if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [], tick: 0 } };
   next = { ...next, visited: [...next.visited, id], at: id };

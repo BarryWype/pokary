@@ -1,4 +1,4 @@
-import { fightFx } from '@/content/fx';
+import { dungeonFx, fightFx } from '@/content/fx';
 import type { FxName } from '@/content/fx.generated';
 import type { Element } from '@/game/elements';
 import type { FightEvent } from '@/game/expeditions/simulate';
@@ -10,6 +10,8 @@ type Round = {
   /** The hero's element (the infused weapon's or the class's), which colours their specials' hits. */
   elementOf: (hero: number) => Element | undefined;
   isBoss: (enemy: number) => boolean;
+  /** A blast mob (the mine's sappers), for the Blastmaster lighting every fuse. */
+  isBlast?: (enemy: number) => boolean;
   enemyCount: number;
   heroCount: number;
 };
@@ -48,7 +50,14 @@ export function fxOfRound(events: FightEvent[], round: Round): { plays: [string,
     else if (e.kind === 'enemyDown') put(`e${e.enemy}`, round.isBoss(e.enemy) ? fightFx.bossDown : fightFx.enemyDown, RANK.down);
     else if (e.kind === 'heroDown') put(`h${e.hero}`, fightFx.heroDown, RANK.down);
     else if (e.kind === 'consumable' && e.itemId === 'smokeBomb') for (let i = 0; i < round.enemyCount; i++) put(`e${i}`, fightFx.smokeBomb, RANK.hit);
-    else if (e.kind === 'roar') for (let i = 0; i < round.heroCount; i++) shakes.add(i);
+    else if (e.kind === 'consumable' && e.itemId === 'holyWater') for (let i = 0; i < round.heroCount; i++) put(`h${i}`, dungeonFx.consecrate, RANK.heal);
+    else if (e.kind === 'rise') put(`e${e.enemy}`, dungeonFx.undeadRise, RANK.down);
+    else if (e.kind === 'finished') put(`e${e.enemy}`, e.how === 'fire' ? dungeonFx.undeadBurn : dungeonFx.undeadRest, RANK.down);
+    else if (e.kind === 'toll') put(`e${e.enemy}`, dungeonFx.bellToll, RANK.down);
+    else if (e.kind === 'selfBlast') put(`e${e.enemy}`, dungeonFx.chargeBlast, RANK.down);
+    else if (e.kind === 'lightFuses') {
+      for (let i = 0; i < round.enemyCount; i++) if (round.isBlast?.(i)) put(`e${i}`, dungeonFx.lightFuses, RANK.hit);
+    } else if (e.kind === 'roar') for (let i = 0; i < round.heroCount; i++) shakes.add(i);
   }
   return { plays: [...best].map(([anchor, { name }]) => [anchor, name]), shakes: [...shakes] };
 }

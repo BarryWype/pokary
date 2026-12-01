@@ -120,6 +120,23 @@ export const fxEffects: FxEntry[] = [
   { name: 'key-glint', id: 'pickups/key-glint', palette: 'brass', seed: 1, ptPerPx: 1 },
   { name: 'boss-flame', id: 'fire/spirit-flame', palette: 'ember', seed: 1, ptPerPx: 1, fps: 8 },
 
+  // The new dungeons (doc/design/new-dungeons-prompt.md §7): the restless dead and the Collapsed Mine.
+  // The acted ones (a body in the frame) are cropped to the effect around it; loops hold a `still` frame.
+  { name: 'grave-wisp', id: 'fire/spirit-flame', palette: 'bile', seed: 21, ptPerPx: 1, downsample: 2, fps: 8, still: 6 },
+  { name: 'undead-rise', id: 'spawn/summon-rise', palette: 'ash', seed: 21, ptPerPx: 1, seconds: 2.6 },
+  { name: 'undead-burn', id: 'spawn/dissolve-burn', palette: 'flame', seed: 21, ptPerPx: 1, crop: [8, 16, 80, 96], seconds: 2.2 },
+  { name: 'undead-rest', id: 'spawn/soul-rise', palette: 'brass', seed: 21, ptPerPx: 1, crop: [14, 28, 68, 110], seconds: 2.4 },
+  { name: 'consecrate', id: 'holy/blessing', palette: 'brass', seed: 21, ptPerPx: 1, crop: [10, 0, 60, 126] },
+  { name: 'bell-toll', id: 'holy/halo', palette: 'ash', seed: 21, ptPerPx: 1, crop: [6, 4, 44, 42] },
+  { name: 'fuse', id: 'fire/candle', palette: 'flame', seed: 21, ptPerPx: 1, crop: [4, 4, 48, 28], downsample: 2, still: 12 },
+  { name: 'charge-blast', id: 'explosions/dirt-explosion', palette: 'ember', seed: 21, ptPerPx: 1, seconds: 1.8 },
+  { name: 'light-fuses', id: 'lightning/spark-arc', palette: 'brass', seed: 21, ptPerPx: 1 },
+  { name: 'engine-steam', id: 'explosions/smoke-bomb', palette: 'ash', seed: 21, ptPerPx: 1, seconds: 2.5 },
+  { name: 'dig-through', id: 'explosions/dirt-explosion', palette: 'ash', seed: 22, ptPerPx: 1, downsample: 2, seconds: 1.2 },
+  { name: 'cave-in', id: 'impacts/heavy-landing', palette: 'ash', seed: 21, ptPerPx: 1, crop: [8, 36, 144, 36], seconds: 1.2 },
+  { name: 'grave-fog', id: 'weather/fog', palette: 'ash', seed: 21, ptPerPx: 1, fps: 6, still: 20 },
+  { name: 'mine-drip', id: 'water/drip', palette: 'ash', seed: 21, ptPerPx: 1 },
+
   // The rest of the guild: equipping, the roster, the bottom nav.
   { name: 'potion', id: 'pickups/potion', palette: 'ember', seed: 1, ptPerPx: 1, downsample: 2 },
   // pixelfx's sleep is acted (it shuts the stock dummy's eyes): only its Zs, above the head, are kept.
@@ -254,11 +271,42 @@ export const mapFx = { torch: 'torch', torchLow: 'torch-low', enter: 'enemy-down
 
 /**
  * The new dungeons' effects (doc/design/new-dungeons-prompt.md §7). The unlock
- * glint reuses the baked nav-glint; the rest are baked with the dungeon stage.
+ * glint reuses the baked nav-glint; the rest are baked above.
  */
 export const dungeonFx = {
   unlockGlint: 'nav-glint',
-} satisfies Record<'unlockGlint', FxName>;
+  graveWisp: 'grave-wisp',
+  undeadRise: 'undead-rise',
+  undeadBurn: 'undead-burn',
+  undeadRest: 'undead-rest',
+  consecrate: 'consecrate',
+  bellToll: 'bell-toll',
+  fuse: 'fuse',
+  chargeBlast: 'charge-blast',
+  lightFuses: 'light-fuses',
+  engineSteam: 'engine-steam',
+  digThrough: 'dig-through',
+  caveIn: 'cave-in',
+  graveFog: 'grave-fog',
+  mineDrip: 'mine-drip',
+} satisfies Record<
+  | 'unlockGlint'
+  | 'graveWisp'
+  | 'undeadRise'
+  | 'undeadBurn'
+  | 'undeadRest'
+  | 'consecrate'
+  | 'bellToll'
+  | 'fuse'
+  | 'chargeBlast'
+  | 'lightFuses'
+  | 'engineSteam'
+  | 'digThrough'
+  | 'caveIn'
+  | 'graveFog'
+  | 'mineDrip',
+  FxName
+>;
 
 /** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */
 export const guildFx = {

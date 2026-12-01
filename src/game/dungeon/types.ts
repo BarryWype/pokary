@@ -85,4 +85,6 @@ export type RunState = {
   loot: RunLoot;
   pending: Pending | null;
   status: 'exploring' | 'won' | 'left' | 'wiped';
+  /** The room whose cave-in trap last sprung, for the map's effect. Transient: never written to the save. */
+  lastCaveIn?: string;
 };
