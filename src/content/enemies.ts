@@ -130,8 +130,8 @@ const S = {
   ratCellar: strength(1, D('ratCellar', 2.50)),
   spiderBurrow: strength(1, D('spiderBurrow', 2.70)),
   oldGraveyard: strength(1, D('oldGraveyard', 2.15)),
-  // PLACEHOLDER, tune: the chapel crypt's hand-tuned factor.
-  chapelCrypt: strength(1, D('chapelCrypt', 2.3)),
+  // Tuned with scripts/pace (doc/design/new-dungeons-prompt.md §8): the cemetery's prepared fights run like the caves'.
+  chapelCrypt: strength(1, D('chapelCrypt', 2.7)),
   goblinWarren: strength(1, D('goblinWarren', 4.22)),
   millRuins: strength(1, D('millRuins', 4.37)),
   smugglersCove: strength(1, D('smugglersCove', 4.29)),
@@ -146,9 +146,11 @@ const S = {
   sunkenFord: strength(2, D('sunkenFord', 2.67)),
   watchtower: strength(2, D('watchtower', 3.72)),
   ogreQuarry: strength(2, D('ogreQuarry', 3.36)),
-  // PLACEHOLDER, tune: the mine's two pools' hand-tuned factors.
+  // Tuned with scripts/pace (§8): the mine's rooms run ~20% longer than the caves' with tier 2 gear.
   koboldDiggings: strength(2, D('koboldDiggings', 3.5)),
-  deepWorkings: strength(2, D('deepWorkings', 3.4)),
+  deepWorkings: strength(2, D('deepWorkings', 4.3)),
+  // The Old Engine alone, like banditStockadeBoss: the pool's rooms keep their pacing, the boss is the wall.
+  deepWorkingsBoss: strength(2, 7.0),
   // Tier 3
   hauntedMine: strength(3, D('hauntedMine', 3.49)),
   fungalGrotto: strength(3, D('fungalGrotto', 3.04)),
@@ -318,7 +320,7 @@ export const bosses: BossDef[] = [
   boss('turncoatKnight', 'turncoat knight', S.watchtower, 70, 8, ['humanoid']),
   boss('ogreChieftain', 'ogre chieftain', S.ogreQuarry, 120, 10, ['brute'], 'sweep', undefined, 'slow'),
   boss('koboldBlastmaster', 'kobold blastmaster', S.koboldDiggings, 55, 7, ['goblinoid'], 'sweep'),
-  boss('oldEngine', 'the old engine', S.deepWorkings, 75, 8, ['construct'], 'enrage', undefined, 'slow'),
+  boss('oldEngine', 'the old engine', S.deepWorkingsBoss, 75, 8, ['construct'], 'enrage', undefined, 'slow'),
   boss('mineWraith', 'mine wraith', S.hauntedMine, 55, 7, ['spirit', 'undead'], undefined, undefined, 'normal', 'magic'),
   boss('sporeQueen', 'spore queen', S.fungalGrotto, 55, 7, ['vermin'], undefined, 'grass'),
   boss('stormRoc', 'storm roc', S.stormRidge, 55, 7, ['bird', 'beast'], undefined, 'electric', 'fast'),

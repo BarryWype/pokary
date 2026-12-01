@@ -84,7 +84,7 @@ export const locations: LocationDef[] = [
     advice: 'Bring fire or faith: the dead get back up.',
     unlock: { clearedLocation: 'cave' },
     exhaustThreat: 'holy',
-    restless: { tag: 'undead', except: ['spirit'], delaySeconds: 5, hpShare: 0.4, times: 1 },
+    restless: { tag: 'undead', except: ['spirit'], delaySeconds: 3, hpShare: 0.7, times: 1 },
     extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
     art: {
       floor: require('../../assets/images/map/grave_soil.png'),
