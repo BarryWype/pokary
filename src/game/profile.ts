@@ -43,6 +43,12 @@ export type Profile = {
   roomsExplored: number;
   /** The shop's tier, stock and gear for sale. */
   shop: ShopState;
+  /** Bosses beaten per location id (what unlocks the next locations). */
+  cleared: Record<string, number>;
+  /** Materials banked from runs (iron ore from the Collapsed Mine). */
+  materials: { ore: number };
+  /** Location ids whose unlock glint has already been shown. */
+  seenUnlocks: string[];
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
   seenMapLegend?: boolean;
   /** The seed the next run's map and the free recruit draw from. */
@@ -71,6 +77,9 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     buildings: { workshop: { state: 'none' } },
     roomsExplored: 0,
     shop: { tier: 0, stock: {}, gear: [], restockedAt: 0 },
+    cleared: {},
+    materials: { ore: 0 },
+    seenUnlocks: [],
     seed,
   };
   return { ...base, shop: rollStock(base) };
@@ -170,11 +179,18 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   const runsPlayed = profile.runsPlayed + 1;
   // The start room doesn't count: the party didn't explore it.
   const roomsExplored = profile.roomsExplored + Math.max(0, run.visited.length - 1);
+  // A won run counts the location's boss as beaten; a kept run banks the ore it carried.
+  const cleared = { ...profile.cleared };
+  if (run.status === 'won') cleared[run.map.locationId] = (cleared[run.map.locationId] ?? 0) + 1;
+  const materials = { ...profile.materials };
+  if (kept) materials.ore += run.loot.ore;
   let next: Profile = {
     ...profile,
     roster: { heroes, gear: kept ? [...profile.roster.gear, ...run.loot.gear] : profile.roster.gear },
     consumables,
     gold: profile.gold + (kept ? run.loot.gold : 0),
+    cleared,
+    materials,
     injured,
     // Injured heroes leave the squad.
     squad: profile.squad.filter((s) => !(injured[s.heroId] > 0)),

@@ -77,3 +77,35 @@ describe('the save migrations', () => {
     expect(migrateSave({ offer: null, profile: null, run: null }, 1)).toEqual({ offer: null, profile: null, run: null });
   });
 });
+
+describe('v6 → v7', () => {
+  it('adds cleared, materials and seenUnlocks to the profile, keeping everything else', async () => {
+    const { migrateV6toV7 } = await import('./migrations');
+    const v6profile = {
+      ...profileV1,
+      lockpicks: 2,
+      seenTutorial: true,
+      innTier: 1,
+      tavern: { offer: [], hired: [] },
+      buildings: { workshop: { state: 'built' } },
+      roomsExplored: 20,
+      shop: { tier: 1, stock: {}, gear: [], restockedAt: 20 },
+      gold: 77,
+    };
+    const v6 = { offer: null, profile: v6profile, run: null };
+    const migrated = migrateV6toV7(v6 as never);
+    expect(migrated.profile!.cleared).toEqual({});
+    expect(migrated.profile!.materials).toEqual({ ore: 0 });
+    expect(migrated.profile!.seenUnlocks).toEqual([]);
+    expect(migrated.profile!.gold).toBe(77);
+    expect(migrated.profile!.buildings).toEqual({ workshop: { state: 'built' } });
+    // A null profile passes through.
+    expect(migrateV6toV7({ offer: null, profile: null, run: null } as never).profile).toBeNull();
+    // migrateSave lifts a v6 save to v7 without resetting it.
+    const { migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
+    const lifted = run(v6 as never, 6);
+    expect(v).toBe(7);
+    expect(lifted.profile!.materials).toEqual({ ore: 0 });
+    expect(lifted.profile!.gold).toBe(77);
+  });
+});

@@ -4,6 +4,7 @@ import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'r
 
 import { Button } from '@/components/Button';
 import { useFxQueue } from '@/components/fx/useFxQueue';
+import { GameIcon } from '@/components/GameIcon';
 import { InventoryGrid, type GridItem } from '@/components/InventoryGrid';
 import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
@@ -12,13 +13,14 @@ import { affixById } from '@/content/affixes';
 import { gearRules, rarityNames } from '@/content/gear';
 import { inventoryGrid } from '@/content/inventory';
 import { gearName, itemById } from '@/content/lookup';
+import { materials } from '@/content/materials';
 import { shopPrices, shopRules, shopText, shopTiers } from '@/content/shop';
 import { guildFx, shopFx, workshopFx } from '@/content/fx';
 import { renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { buyItem } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
-import { roomsToRestock } from '@/game/village/shop';
+import { roomsToRestock, sellOre } from '@/game/village/shop';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
@@ -185,6 +187,18 @@ export function ShopPanel({ onClose }: Props) {
         <View style={{ width: gridW, alignSelf: 'center' }}>
           <InventoryGrid items={gridItems} width={gridWidth} />
           {gridItems.map((item, i) => fx.fxAt(`slot-${item.key}`, { style: slotStyle(i) }))}
+        </View>
+      ) : null}
+      {profile.materials.ore > 0 ? (
+        <View style={styles.row}>
+          <GameIcon emoji={materials.ore.emoji} icon={materials.ore.icon} size={24} />
+          <Text style={styles.muted}>{`${profile.materials.ore} ${materials.ore.name}`}</Text>
+          <Button
+            small
+            accessibilityLabel={`Sell all ${materials.ore.name}`}
+            title={`Sell · ${materials.ore.sellPrice} gold each`}
+            onPress={() => updateProfile((p) => sellOre(p, p.materials.ore))}
+          />
         </View>
       ) : null}
       <Text style={styles.muted}>{shopText.restockIn(roomsToRestock(profile))}</Text>

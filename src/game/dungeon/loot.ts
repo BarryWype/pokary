@@ -1,5 +1,5 @@
 import { items } from '@/content/items';
-import { lootRules } from '@/content/locations';
+import { lootRules, type LocationDef } from '@/content/locations';
 
 import { createRng, type Rng } from '../generation/rng';
 import { makeGearPiece } from '../gear/make';
@@ -8,7 +8,7 @@ import type { Reward, Room, RunLoot } from './types';
 
 const roll = (rng: Rng, [min, max]: [number, number]) => rng.int(min, max);
 
-/** A gear piece of the tier, its rarity drawn by the room type's weights. */
+/** A gear piece of the location's tier, its rarity drawn by the room type's weights. */
 function gearPiece(rng: Rng, uid: string, tier: number, type: string) {
   const pool = items.filter((i): i is GearDef => i.slot !== 'consumable' && i.tier === tier);
   const item = pool[rng.int(0, pool.length - 1)];
@@ -17,30 +17,45 @@ function gearPiece(rng: Rng, uid: string, tier: number, type: string) {
   return makeGearPiece(uid, item.id, rarity);
 }
 
-/** A consumable from the weighted pool, among those that drop at the tier. */
-function consumable(rng: Rng, tier: number) {
-  const pool = lootRules.consumables.filter((c) => tier >= c.tiers[0] && tier <= c.tiers[1]);
+/** A consumable from the weighted pool, among those that drop at the location's tier, plus the location's own extras. */
+function consumable(rng: Rng, location: LocationDef) {
+  const tier = location.tier;
+  const pool = [
+    ...lootRules.consumables.filter((c) => tier >= c.tiers[0] && tier <= c.tiers[1]),
+    ...(location.extraConsumables ?? []),
+  ];
   return rng.weighted(pool, (c) => c.weight).itemId;
 }
 
-/** A won fight's finds: always gold and XP, sometimes a gear piece and/or a consumable. */
-export function fightLoot(room: Room, tier: number): Reward[] {
+/** The room's gold and XP ranges: the location's own when it sets them, else lootRules. */
+const goldOf = (location: LocationDef, type: string) => location.rewards?.gold?.[type] ?? lootRules.gold[type] ?? lootRules.gold.fight;
+const xpOf = (location: LocationDef, type: string) => location.rewards?.xp?.[type] ?? lootRules.xp[type] ?? 0;
+
+/** The ore range for a room type, when the location banks one. */
+const oreOf = (location: LocationDef, type: string) => location.ore?.[type === 'boss' ? 'boss' : type === 'loot' ? 'loot' : 'fight'];
+
+/** A won fight's finds: always gold and XP, sometimes a gear piece and/or a consumable, and the location's ore. */
+export function fightLoot(room: Room, location: LocationDef): Reward[] {
   const rng = createRng(`${room.seed}|loot`);
   const finds: Reward[] = [
-    { kind: 'gold', amount: roll(rng, lootRules.gold[room.type] ?? lootRules.gold.fight) },
-    { kind: 'xp', amount: lootRules.xp[room.type] ?? 0 },
+    { kind: 'gold', amount: roll(rng, goldOf(location, room.type)) },
+    { kind: 'xp', amount: xpOf(location, room.type) },
   ];
-  if (rng.chance(lootRules.fightGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|fightgear`, tier, 'fight') });
-  if (rng.chance(lootRules.fightConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, tier) });
+  if (rng.chance(lootRules.fightGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|fightgear`, location.tier, 'fight') });
+  if (rng.chance(lootRules.fightConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
+  const ore = oreOf(location, room.type);
+  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
   return finds;
 }
 
-/** A loot room's finds: always gold, sometimes a gear piece and/or a consumable. */
-export function lootRoom(room: Room, tier: number): Reward[] {
+/** A loot room's finds: always gold, sometimes a gear piece and/or a consumable, and the location's ore. */
+export function lootRoom(room: Room, location: LocationDef): Reward[] {
   const rng = createRng(`${room.seed}|lootroom`);
-  const finds: Reward[] = [{ kind: 'gold', amount: roll(rng, lootRules.gold.loot) }];
-  if (rng.chance(lootRules.lootGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|gear`, tier, 'loot') });
-  if (rng.chance(lootRules.lootConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, tier) });
+  const finds: Reward[] = [{ kind: 'gold', amount: roll(rng, goldOf(location, 'loot')) }];
+  if (rng.chance(lootRules.lootGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|gear`, location.tier, 'loot') });
+  if (rng.chance(lootRules.lootConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
+  const ore = oreOf(location, 'loot');
+  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
   return finds;
 }
 
@@ -57,8 +72,11 @@ export function takeFinds(loot: RunLoot, finds: Reward[]): RunLoot {
   return next;
 }
 
-/** The boss's hoard: a gear piece. */
-export function bossLoot(room: Room, tier: number) {
+/** The boss's hoard: a gear piece, and the location's boss ore. */
+export function bossLoot(room: Room, location: LocationDef): Reward[] {
   const rng = createRng(`${room.seed}|hoard`);
-  return { gear: [gearPiece(rng, `${room.seed}|gear`, tier, 'boss')] };
+  const finds: Reward[] = [{ kind: 'gear', piece: gearPiece(rng, `${room.seed}|gear`, location.tier, 'boss') }];
+  const ore = oreOf(location, 'boss');
+  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
+  return finds;
 }

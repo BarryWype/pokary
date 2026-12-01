@@ -5,7 +5,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -100,12 +100,40 @@ export function migrateV5toV6(_save: unknown): Save {
   return { offer: null, profile: null, run: null };
 }
 
+/** The saved state as version 6 wrote it: the profile had no cleared, materials or seenUnlocks. */
+type SaveV6 = Omit<Save, 'profile'> & {
+  profile: (Omit<Profile, 'cleared' | 'materials' | 'seenUnlocks'> & {
+    cleared?: Record<string, number>;
+    materials?: { ore: number };
+    seenUnlocks?: string[];
+  }) | null;
+};
+
+/**
+ * v6 → v7: the profile records bosses beaten per location (`cleared`), banked
+ * materials (`materials`, iron ore from the Collapsed Mine) and the
+ * location-unlock glints already shown (`seenUnlocks`). Existing guilds start
+ * empty on all three; nothing they earned is lost.
+ */
+export function migrateV6toV7(save: SaveV6): Save {
+  if (!save.profile) return save as Save;
+  return {
+    ...save,
+    profile: {
+      ...save.profile,
+      cleared: save.profile.cleared ?? {},
+      materials: save.profile.materials ?? { ore: 0 },
+      seenUnlocks: save.profile.seenUnlocks ?? [],
+    },
+  };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {
   let save = persisted as Save;
-  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3 & SaveV4);
+  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3 & SaveV4 & SaveV6);
   return save;
 }

@@ -101,13 +101,6 @@ export const locations: LocationDef[] = [
 
 export const locationById: Record<string, LocationDef> = Object.fromEntries(locations.map((l) => [l.id, l]));
 
-/**
- * While the new locations are being built stage by stage, runs into them are
- * allowed in development so each stage can be played. Removed when the real
- * unlocks land (src/game/locations.ts): startRun then refuses a locked location.
- */
-export const devUnlockAllLocations = true;
-
 /** How rooms are filled from a template (see game/dungeon/generate.ts). */
 export const mapRules = {
   /** The outer rooms besides the way in, the gatekeeper, the wing ends and the side room, by weight. */

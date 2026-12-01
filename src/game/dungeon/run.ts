@@ -224,7 +224,7 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
     case 'trap':
       return sprung(next, roster, room);
     case 'loot': {
-      const finds = lootRoom(room, location.tier);
+      const finds = lootRoom(room, location);
       return { ...next, loot: takeFinds(next.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
     }
     default:
@@ -246,7 +246,7 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   if (run.pending?.kind !== 'fight') return run;
   const { roomId, from } = run.pending;
   const room = run.map.rooms[roomId];
-  const tier = locationById[run.map.locationId].tier;
+  const location = locationById[run.map.locationId];
   const next: RunState = {
     ...run,
     pending: null,
@@ -255,7 +255,7 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   };
   if (result.result === 'lost') return { ...next, status: 'wiped' };
   if (result.result === 'timeout') return { ...next, at: from };
-  const finds = fightLoot(room, tier);
+  const finds = fightLoot(room, location);
   const won: RunState = {
     ...next,
     visited: [...next.visited, roomId],
@@ -263,7 +263,7 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
     keys: room.keyFor ? [...next.keys, room.keyFor] : next.keys,
     loot: takeFinds(next.loot, finds),
   };
-  if (room.type === 'boss') return { ...won, status: 'won', loot: { ...won.loot, gear: [...won.loot.gear, ...bossLoot(room, tier).gear] } };
+  if (room.type === 'boss') return { ...won, status: 'won', loot: takeFinds(won.loot, bossLoot(room, location)) };
   return { ...won, pending: { kind: 'loot', roomId, finds } };
 }
 

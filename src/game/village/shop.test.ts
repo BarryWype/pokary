@@ -131,3 +131,20 @@ describe('the shop', () => {
     }
   });
 });
+
+describe('selling materials', () => {
+  it('sells iron ore at its sell price, and refuses when the guild holds none', async () => {
+    const { sellOre } = await import('./shop');
+    const { materials } = await import('@/content/materials');
+    let p = { ...newProfile(startingOffer('shop-sell'), [startingOffer('shop-sell')[0].hero.id], 's'), gold: 10, materials: { ore: 3 } };
+    const sold = sellOre(p, 2);
+    expect(sold.gold).toBe(10 + 2 * materials.ore.sellPrice);
+    expect(sold.materials.ore).toBe(1);
+    // Selling more than held sells what there is; selling with none changes nothing.
+    expect(sellOre(sold, 5).materials.ore).toBe(0);
+    expect(sellOre(sold, 5).gold).toBe(10 + 3 * materials.ore.sellPrice);
+    expect(sellOre(p, 0)).toBe(p);
+    const empty = { ...p, materials: { ore: 0 } };
+    expect(sellOre(empty, 1)).toBe(empty);
+  });
+});

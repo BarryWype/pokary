@@ -185,3 +185,32 @@ describe('the guild', () => {
     expect(equipConsumable(swapped, picked[1], 'firebomb')).toBe(swapped);
   });
 });
+
+describe('cleared locations and banked materials', () => {
+  const withOre = (status: RunState['status'], ore: number) => ({ ...finished(status), loot: { gold: 10, xp: 5, gear: [], consumables: {}, ore } });
+
+  it('a won run counts the location’s boss in `cleared`; a left or wiped run does not', () => {
+    const p = profile();
+    expect(bankRun(p, withOre('won', 0)).cleared).toEqual({ cave: 1 });
+    expect(bankRun(p, withOre('left', 0)).cleared).toEqual({});
+    expect(bankRun(p, withOre('wiped', 0)).cleared).toEqual({});
+    // And it accumulates.
+    expect(bankRun(bankRun(p, withOre('won', 0)), withOre('won', 0)).cleared).toEqual({ cave: 2 });
+  });
+
+  it('ore is banked on a kept run and lost on a wipe', () => {
+    const p = profile();
+    expect(bankRun(p, withOre('won', 4)).materials.ore).toBe(4);
+    expect(bankRun(p, withOre('left', 3)).materials.ore).toBe(3);
+    expect(bankRun(p, withOre('wiped', 9)).materials.ore).toBe(0);
+    // It accumulates over kept runs.
+    expect(bankRun(bankRun(p, withOre('left', 2)), withOre('won', 5)).materials.ore).toBe(7);
+  });
+
+  it('a new profile starts empty on cleared, materials and seenUnlocks', () => {
+    const p = profile();
+    expect(p.cleared).toEqual({});
+    expect(p.materials).toEqual({ ore: 0 });
+    expect(p.seenUnlocks).toEqual([]);
+  });
+});

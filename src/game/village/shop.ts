@@ -1,5 +1,6 @@
 import { items } from '@/content/items';
 import type { Rarity } from '@/content/gear';
+import { materials } from '@/content/materials';
 import { shopRules, shopTiers } from '@/content/shop';
 
 import { createRng } from '../generation/rng';
@@ -81,6 +82,25 @@ export function buyGear(profile: Profile, uid: string): Profile {
     shop: { ...profile.shop, gear: profile.shop.gear.filter((g) => g.uid !== uid) },
   };
 }
+
+/**
+ * Sells `count` of a banked material (iron ore) at its sell price. Refuses
+ * (returns the profile unchanged) when the guild holds none.
+ */
+export function sellMaterial(profile: Profile, materialId: keyof typeof materials, count: number): Profile {
+  const def = materials[materialId];
+  const have = profile.materials[materialId as 'ore'] ?? 0;
+  const n = Math.min(count, have);
+  if (!def || n <= 0) return profile;
+  return {
+    ...profile,
+    gold: profile.gold + n * def.sellPrice,
+    materials: { ...profile.materials, [materialId]: have - n },
+  };
+}
+
+/** Sells `count` iron ore. */
+export const sellOre = (profile: Profile, count: number) => sellMaterial(profile, 'ore', count);
 
 /**
  * Upgrades the shop to its next tier, paying the cost and restocking at once
