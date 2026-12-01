@@ -84,7 +84,11 @@ export type FightEvent =
   /** An undead was finished for good: by fire, by a Faith hero, or by consecration. */
   | { kind: 'finished'; enemy: number; how: 'fire' | 'faith' | 'consecrated' }
   /** A boss event wind-up landed (the Toll): every mound rose, maybe with a summon. */
-  | { kind: 'toll'; enemy: number };
+  | { kind: 'toll'; enemy: number }
+  /** A blast mob was downed mid-fuse: its charge blew up its own side. */
+  | { kind: 'selfBlast'; enemy: number }
+  /** The Blastmaster lit every fuse: every standing blast mob winds up at once. */
+  | { kind: 'lightFuses'; enemy: number };
 
 export type ExpeditionRules = typeof expeditionRules;
 
@@ -904,6 +908,24 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           events.push({ kind: 'undeadDown', enemy: enemies.indexOf(enemy), seconds: roomRestless!.delaySeconds });
           killShare = 0.5;
         } else announceDowns();
+        // A blast mob downed mid-fuse drops its charge: it blows up its own side, not the party's.
+        if (enemy.def.blast && enemy.windUp !== null && !inSelfBlast) {
+          inSelfBlast = true;
+          try {
+            const raw = enemy.def.damage * enemy.def.blast.ownShare;
+            events.push({ kind: 'selfBlast', enemy: enemies.indexOf(enemy) });
+            for (const other of enemies) {
+              if (other === enemy || other.hp <= 0) continue;
+              // No crit, through the enemies' armour like a Power hit; credited to the hero who downed it.
+              const blocked = (other.def.armour ?? 0) * other.armour;
+              hitEnemy(other, heroId, raw * (1 - blocked), undefined, true, { indirect: true });
+            }
+            enemy.windUp = null;
+            enemy.windUpName = null;
+          } finally {
+            inSelfBlast = false;
+          }
+        }
       }
       if (dealt && heroId !== null) add(result.dealt, heroId, amount);
       if (tally) tallyHit(enemy, heroId, amount, standing, shares, killShare);
@@ -992,6 +1014,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     };
     /** The fight is consecrated (Holy water): every fall finishes for good. */
     let consecrated = false;
+    /** While a downed mid-fuse blast mob's charge blows up its own side (no chains). */
+    let inSelfBlast = false;
     /** A waiting mound rises back at `hpShare` of its max HP, once per `times`. */
     const rise = (enemy: EnemyState) => {
       enemy.mound = null;
@@ -1037,14 +1061,30 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       for (const share of rule.atHpShares) {
         if (bossEventsFired.has(share) || roarer.hp >= roarer.maxHp * share) continue;
         bossEventsFired.add(share);
-        if (rule.kind !== 'toll') continue;
-        if (landDirectly) landToll(roarer);
-        else {
-          roarer.windUp = fightRules.clock.windUpSeconds;
-          roarer.windUpName = rule.name;
-          roarer.bossEvent = 'toll';
-          roarer.gauge = 0;
-          events.push({ kind: 'windUp', enemy: enemies.indexOf(roarer), name: rule.name });
+        if (rule.kind === 'toll') {
+          if (landDirectly) landToll(roarer);
+          else {
+            roarer.windUp = fightRules.clock.windUpSeconds;
+            roarer.windUpName = rule.name;
+            roarer.bossEvent = 'toll';
+            roarer.gauge = 0;
+            events.push({ kind: 'windUp', enemy: enemies.indexOf(roarer), name: rule.name });
+          }
+        } else if (rule.kind === 'lightFuses') {
+          // Every standing blast mob lights its fuse at once; if none stands, one scurries in (once per fight).
+          const fuses = enemies.filter((e) => e.hp > 0 && e.def.blast);
+          if (fuses.length > 0 && !landDirectly) {
+            for (const fuse of fuses) {
+              fuse.windUp = fightRules.clock.windUpSeconds;
+              fuse.windUpName = windUpNameOf(fuse.def, 'effect' in fuse.def);
+              events.push({ kind: 'windUp', enemy: enemies.indexOf(fuse), name: fuse.windUpName });
+            }
+          }
+          if (fuses.length === 0 && summonsFired < rule.maxSummons) {
+            summonsFired++;
+            summonMob(rule.summon);
+          }
+          events.push({ kind: 'lightFuses', enemy: enemies.indexOf(roarer) });
         }
       }
     };
@@ -1707,7 +1747,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     /** The heroes an enemy may strike: a sweep takes all, a taunt its hero, a distraction spares the weakest. */
     const targetPool = (enemy: EnemyState) => {
       const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
-      const sweeping = boss?.effect === 'sweep';
+      // A thrown charge sweeps the party like a boss's sweep (front-row rules don't apply to it).
+      const sweeping = boss?.effect === 'sweep' || !!enemy.def.blast;
       // Nobody is hurt between these reads, so one pass over the conscious heroes serves.
       const living = alive();
       // While anyone stands in front, only the front row can be struck — unless the enemy reaches the back row.
@@ -1783,8 +1824,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           (enraged ? rules.enrageMultiplier : 1) *
           (beast ? beastDamage : 1);
         const sweeping = boss?.effect === 'sweep';
-        // A committed clock-mode intent wins; otherwise the target is rolled now, as in round mode.
-        const targets = committed ?? rollTargets(enemy);
+        // A blast charge is thrown: it hits every standing hero, committed intent or not.
+        const blast = enemy.def.blast;
+        const targets = blast ? alive() : committed ?? rollTargets(enemy);
         for (const hero of targets) {
           events.push({ kind: 'attack', enemy: enemies.indexOf(enemy), hero: heroIndex(hero) });
           // A Vanished hero slips out of the way of every attack.
@@ -1834,7 +1876,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const element = enemyElement(enemy.def);
           // A Steady head shrugs off some of the crushing blows.
           const steady = 1 - affixTotal(hero.member, 'critTaken') / 100;
-          let incoming = roll(sweeping ? base * rules.sweepShare : base, rules.enemyCritChance * steady) * elementFactor(hero, element);
+          let incoming = roll(blast ? base * blast.share : sweeping ? base * rules.sweepShare : base, rules.enemyCritChance * steady) * elementFactor(hero, element);
           // The Element threat bites heroes without Resist.
           if (element !== undefined && element === elementThreat?.element && !hero.member.resists.includes(element)) {
             incoming *= elementalDamage;

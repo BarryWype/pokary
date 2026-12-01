@@ -34,14 +34,15 @@ export function maxCharges(roster: Roster, heroId: string) {
 
 /** A new run: the location's map from the seed, the squad at full HP with full consumables, standing at the way in. */
 export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string): RunState {
-  const map = generateMap(locationById[locationId], seed);
+  const location = locationById[locationId];
+  const map = generateMap(location, seed);
   return {
     version: 1,
     seed,
     map,
     visited: [map.start],
     at: map.start,
-    torches: runRules.torches,
+    torches: location.torches ?? runRules.torches,
     darkness: 0,
     keys: [],
     opened: [],
@@ -70,10 +71,10 @@ export function runParty(run: RunState, roster: Roster): PartyMember[] {
 
 const visited = (run: RunState, id: string) => run.visited.includes(id);
 
-/** A door lets the party through: unlocked, a side door opened, or the boss door with enough keys. */
+/** A door lets the party through: unlocked, a side door opened, a rubble door dug through, or the boss door with enough keys. */
 export function passable(run: RunState, door: Door) {
   if (!door.lock) return true;
-  if (door.lock === 'side') return run.opened.includes(doorId(door));
+  if (door.lock === 'side' || door.lock === 'rubble') return run.opened.includes(doorId(door));
   return run.keys.length >= runRules.keysForBoss;
 }
 
@@ -124,12 +125,35 @@ export function openDoor(run: RunState, roster: Roster, door: Door, how: 'cunnin
   return { ...run, opened: [...run.opened, doorId(door)] };
 }
 
-/** The room's threats, Darkness raised by the rooms entered without a torch. */
+/** The torches digging through a rubble door costs: less with a standing Breaker in the squad. */
+export function rubbleCost(run: RunState, roster: Roster, door: Door): number {
+  const location = locationById[run.map.locationId];
+  if (!location.caveIns || door.lock !== 'rubble') return 0;
+  const standing = runParty(run, roster).filter((_, i) => !run.heroes[i].out);
+  const answers = standing.map((m) => heroAnswers(answersMemberOf(m)));
+  const breaker = familyCount(answers, 'breaker', 1) > 0;
+  return breaker ? location.caveIns.rubbleTorchesBreaker : location.caveIns.rubbleTorches;
+}
+
+/**
+ * Digs through a rubble door: takes the cost from the torches, and whatever
+ * the torches can't pay deepens the dark by that much instead; then the door
+ * is open. Refuses (returns the run unchanged) when it isn't a closed rubble door.
+ */
+export function digThrough(run: RunState, roster: Roster, door: Door): RunState {
+  if (door.lock !== 'rubble' || passable(run, door)) return run;
+  const cost = rubbleCost(run, roster, door);
+  const paid = Math.min(cost, run.torches);
+  return { ...run, torches: run.torches - paid, darkness: run.darkness + (cost - paid), opened: [...run.opened, doorId(door)] };
+}
+
+/** The room's threats, the location's exhaust threat raised by the rooms entered without a torch (Darkness in the caves). */
 export function roomThreats(run: RunState, room: Room): ActiveThreat[] {
   if (run.darkness === 0 || !isFightRoom(room)) return room.threats;
-  const dark = room.threats.find((t) => t.id === 'darkness');
-  const level = Math.min(3, (dark?.level ?? 0) + run.darkness) as ThreatLevel;
-  return [...room.threats.filter((t) => t.id !== 'darkness'), { id: 'darkness', level }];
+  const exhaust = locationById[run.map.locationId].exhaustThreat ?? 'darkness';
+  const raised = room.threats.find((t) => t.id === exhaust);
+  const level = Math.min(3, (raised?.level ?? 0) + run.darkness) as ThreatLevel;
+  return [...room.threats.filter((t) => t.id !== exhaust), { id: exhaust, level }];
 }
 
 /** A room's enemies, scaled for it, the leader first. */
@@ -166,14 +190,18 @@ export function reorderParty(heroes: RunHero[], heroId: string, dir: 1 | -1): Ru
   return order.map((h, i) => ({ ...h, row: (i === order.length - 1 ? 'front' : 'back') as RunHero['row'] }));
 }
 
-/** A trap's wounds on every standing hero, unless the squad's Cunning answers it; a trap never knocks anyone out. */
+/** A trap's wounds on every standing hero, unless the squad's Cunning answers it; a trap never knocks anyone out. In the mine, a sprung cave-in also eats torches (the dark deepens by whatever the torches can't pay). */
 function sprung(run: RunState, roster: Roster, room: Room): RunState {
   const members = runParty(run, roster);
   const answers = members.map((m) => heroAnswers(answersMemberOf(m)));
   const score = scoreBriefing({ threats: room.threats, restriction: null, opportunity: null }, answers).threats[0];
   const pct = threatPenalties(score).find((p) => p.kind === 'trapWounds')?.pct ?? 0;
   const reduce = Math.min(1, ...members.filter((_, i) => !run.heroes[i].out).flatMap((m) => m.abilities.flatMap((a) => (a.kind === 'trapReduce' ? [a.multiplier] : []))));
-  return withHeroes(run, (h, i) => (h.out ? h : { ...h, hp: Math.max(1, Math.round(h.hp - pct * reduce * members[i].maxHp)) }));
+  const wounded = withHeroes(run, (h, i) => (h.out ? h : { ...h, hp: Math.max(1, Math.round(h.hp - pct * reduce * members[i].maxHp)) }));
+  const caveIns = locationById[run.map.locationId].caveIns;
+  if (!caveIns || pct <= 0) return wounded;
+  const paid = Math.min(caveIns.trapTorches, wounded.torches);
+  return { ...wounded, torches: wounded.torches - paid, darkness: wounded.darkness + (caveIns.trapTorches - paid) };
 }
 
 /**
