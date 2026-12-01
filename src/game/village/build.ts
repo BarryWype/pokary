@@ -18,14 +18,22 @@ export type BuildingState =
     revealed?: boolean; /** Set once the panels have glinted the rows it unlocked. */
     unlocksShown?: boolean };
 
-/** Starts a building's work, paying its cost. Refuses (returns the profile unchanged) when gold is short or it isn't `none`. */
+/**
+ * Starts a building's work, paying its cost. The workshop's cost is coin and
+ * timber (Tamsin's price): both are charged. Refuses (returns the profile
+ * unchanged) when either is short, the story hasn't reached the builder
+ * (tamsinRescued), or it isn't `none`.
+ */
 export function startBuilding(profile: Profile, id: BuildingId): Profile {
   const def = buildingDefs[id];
   const current = profile.buildings[id];
-  if (!def || current.state !== 'none' || profile.gold < def.cost) return profile;
+  if (!def || current.state !== 'none') return profile;
+  if (id === 'workshop' && !profile.story.flags.tamsinRescued) return profile;
+  if (profile.gold < def.cost.gold || (profile.materials.timber ?? 0) < (def.cost.timber ?? 0)) return profile;
   return {
     ...profile,
-    gold: profile.gold - def.cost,
+    gold: profile.gold - def.cost.gold,
+    materials: { ...profile.materials, timber: (profile.materials.timber ?? 0) - (def.cost.timber ?? 0) },
     buildings: { ...profile.buildings, [id]: { state: 'building', startedAt: profile.roomsExplored } },
   };
 }

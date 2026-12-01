@@ -1,4 +1,4 @@
-import { locations, runRules } from '@/content/locations';
+import { locationById, locations, runRules } from '@/content/locations';
 
 import { neighbours, parseTemplate, roomId } from './generate';
 import type { Door, MapTemplate } from './types';
@@ -72,17 +72,19 @@ describe.each(dungeonTemplates)('the %s dungeon template', (_id, template) => {
   }
 });
 
-describe.each(smallTemplates)('the %s small story template', (_id, template) => {
+describe.each(smallTemplates)('the %s small story template', (id, template) => {
+  // A small map with its own room weights (the woods) also branches: a fork, a dead end, and the camp far from the way in.
+  const weighted = !!locationById[id.split('/')[0]]?.roomWeights;
   for (const mirrored of [false, true]) {
     const label = mirrored ? 'mirrored' : 'plain';
     const { cells, doors } = parseTemplate(template, mirrored);
 
-    test(`${label}: exactly one way in and one camp, no locks, 2 to 6 rooms`, () => {
+    test(`${label}: exactly one way in and one camp, no locks, 2 to 8 rooms`, () => {
       expect(cells.filter((c) => c.char === 'S')).toHaveLength(1);
       expect(cells.filter((c) => c.char === 'X')).toHaveLength(1);
       expect(doors.every((d) => !d.lock)).toBe(true);
       expect(cells.length).toBeGreaterThanOrEqual(2);
-      expect(cells.length).toBeLessThanOrEqual(6);
+      expect(cells.length).toBeLessThanOrEqual(8);
     });
 
     test(`${label}: every room is reachable from the way in`, () => {
@@ -90,5 +92,26 @@ describe.each(smallTemplates)('the %s small story template', (_id, template) => 
       const seen = reach(doors, start, () => true);
       for (const { cell } of cells) expect(seen.has(roomId(cell))).toBe(true);
     });
+
+    if (weighted) {
+      test(`${label}: branches (a fork and a dead end) and the camp far from the way in`, () => {
+        const degree = (id: string) => neighbours(doors, id).length;
+        const ids = cells.map(({ cell }) => roomId(cell));
+        // A fork: some room with three ways on.
+        expect(ids.some((id) => degree(id) >= 3)).toBe(true);
+        // A dead end: a room other than the way in and the camp with a single door.
+        const start = roomId(cells.find((c) => c.char === 'S')!.cell);
+        const camp = roomId(cells.find((c) => c.char === 'X')!.cell);
+        expect(ids.some((id) => id !== start && id !== camp && degree(id) === 1)).toBe(true);
+        // The camp is at the far end: at least three rooms away from the way in.
+        const dist = new Map([[start, 0]]);
+        const queue = [start];
+        while (queue.length > 0) {
+          const id = queue.shift()!;
+          for (const next of neighbours(doors, id)) if (!dist.has(next)) { dist.set(next, dist.get(id)! + 1); queue.push(next); }
+        }
+        expect(dist.get(camp)).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 });

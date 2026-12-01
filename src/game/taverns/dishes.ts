@@ -1,9 +1,11 @@
 import { dishesRules, type GrimeKind, type PlateKind } from '@/content/dishes';
+import { larderTeaseLine } from '@/content/story';
 import { squadSize } from '@/content/roster';
 
 import { createRng } from '../generation/rng';
 import type { Profile } from '../profile';
-import { healAllCost, woundsOf } from './heal';
+import { teaseLine } from '../story';
+import { healAllCost, healAllProvisionsCost, woundsOf } from './heal';
 
 /**
  * A plate to wash: its kind, the grime per grid cell (0 outside the plate's
@@ -134,12 +136,26 @@ export function cleanliness(plate: Plate): number {
 export const isClean = (plate: Plate) => cleanliness(plate) >= dishesRules.cleanTarget;
 
 /**
- * Whether the kitchen's offer stands: some hero is wounded, and the guild
- * can't afford Odda's healing — the dishwashing is the broke guild's way out,
- * not a coupon.
+ * Whether the kitchen's offer stands: some hero is wounded, and the guild can
+ * afford neither Odda's gold healing nor a hot meal in provisions — the
+ * dishwashing is the broke guild's way out, not a coupon.
  */
 export const canWashUp = (profile: Profile) =>
-  profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0) && profile.gold < healAllCost(profile).price;
+  profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0) &&
+  profile.gold < healAllCost(profile).price &&
+  (profile.materials.provisions ?? 0) < healAllProvisionsCost(profile);
+
+/**
+ * Odda's line at the sink when the guild could pay but taps the kitchen
+ * anyway: the larder line when it's the provisions that could pay for a hot
+ * meal, else one of her usual lines by seed.
+ */
+export const sinkTeaseLine = (profile: Profile): string => {
+  const goldPays = profile.gold >= healAllCost(profile).price;
+  const provisionsPay = (profile.materials.provisions ?? 0) >= healAllProvisionsCost(profile);
+  if (!goldPays && provisionsPay) return larderTeaseLine;
+  return teaseLine(profile.seed);
+};
 
 /** Whether any hero is wounded at all (the tavern's "Help in the kitchen" row stays visible). */
 export const anyWounded = (profile: Profile) => profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0);

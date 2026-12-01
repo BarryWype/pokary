@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { neighbours } from '@/game/dungeon/generate';
+import type { FightOutcome } from '@/game/fight/fight';
 
 import { SAVE_VERSION, useGameStore } from './gameStore';
 
@@ -71,5 +72,40 @@ describe('the save', () => {
     useGameStore.getState().recordFight(inputs, 4);
     await relaunch();
     expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', inputs, tick: 4 });
+  });
+});
+
+describe('a rescued story ally', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useGameStore.setState({ offer: null, profile: null, run: null });
+  });
+
+  it('finishFight sets tamsinRescued from the run’s rescued marker, so it survives a mid-run app kill', async () => {
+    useGameStore.getState().beginOffer();
+    useGameStore.getState().startGame(useGameStore.getState().offer!.slice(0, 3).map((r) => r.hero.id));
+    useGameStore.getState().updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true, oddaRescued: true, tamsinHeard: true } } }));
+    useGameStore.getState().startRun('huntingWoods');
+    const run = useGameStore.getState().run!;
+    const allyRoom = Object.values(run.map.rooms).find((r) => r.ally)!;
+    // Walk the run straight into his room (the map walk to it is covered elsewhere).
+    useGameStore.getState().updateRun((r) => ({ ...r, pending: { kind: 'fight', roomId: allyRoom.id, from: r.at, inputs: [], tick: 0 } }));
+    expect(useGameStore.getState().run!.pending!.kind).toBe('fight');
+    const won: FightOutcome = {
+      result: 'won',
+      rounds: 2,
+      ticks: 20,
+      heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: 5, out: false, consumableCharges: 0, potionLeft: false })).concat([{ heroId: 'tamsin', hp: 8, out: false, consumableCharges: 0, potionLeft: false }]),
+      carry: null as unknown as FightOutcome['carry'],
+      encounter: {} as unknown as FightOutcome['encounter'],
+      extraLootRolls: 0,
+    };
+    useGameStore.getState().finishFight(won);
+    expect(useGameStore.getState().run!.rescued).toBe('tamsin');
+    expect(useGameStore.getState().profile!.story.flags.tamsinRescued).toBe(true);
+    // And it survives a relaunch mid-run.
+    await relaunch();
+    expect(useGameStore.getState().run!.rescued).toBe('tamsin');
+    expect(useGameStore.getState().profile!.story.flags.tamsinRescued).toBe(true);
   });
 });

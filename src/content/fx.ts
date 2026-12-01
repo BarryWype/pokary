@@ -308,6 +308,23 @@ export const dungeonFx = {
   FxName
 >;
 
+/**
+ * Act I's moments (parts 1 and 2), reusing the baked effects in the game's
+ * palettes: a brass burst over the larder meter, the renovation burst over
+ * the inn when the kitchen opens, a blunt hit in ash on a felled tree, a hurt
+ * flash on Tamsin's bar, an ash poof when he's knocked out, a nav-glint on the
+ * inn when a wanderer arrives. None replay after a restart; none under
+ * reduced motion (PixelFx/useFxQueue hold that).
+ */
+export const actOneFx = {
+  larderGive: 'collect-burst',
+  larderDone: 'collect-burst',
+  felledTree: 'hero-down',
+  tamsinHurt: 'hero-hurt',
+  tamsinDown: 'enemy-down',
+  wanderer: 'nav-glint',
+} as const;
+
 /** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */
 export const guildFx = {
   spend: 'collect-burst',

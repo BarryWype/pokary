@@ -84,14 +84,14 @@ export function buyGear(profile: Profile, uid: string): Profile {
 }
 
 /**
- * Sells `count` of a banked material (iron ore) at its sell price. Refuses
- * (returns the profile unchanged) when the guild holds none.
+ * Sells `count` of a banked material at its sell price. Refuses (returns the
+ * profile unchanged) when the material doesn't sell or the guild holds none.
  */
 export function sellMaterial(profile: Profile, materialId: keyof typeof materials, count: number): Profile {
   const def = materials[materialId];
-  const have = profile.materials[materialId as 'ore'] ?? 0;
+  const have = profile.materials[materialId] ?? 0;
   const n = Math.min(count, have);
-  if (!def || n <= 0) return profile;
+  if (!def || def.sellPrice === undefined || n <= 0) return profile;
   return {
     ...profile,
     gold: profile.gold + n * def.sellPrice,

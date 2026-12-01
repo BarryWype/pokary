@@ -35,9 +35,9 @@ const findLook = (find: Reward): FindLook => {
       return { emoji: '⭐', name: `${find.amount} XP`, detail: 'for each hero' };
     case 'consumable':
       return { emoji: itemById[find.itemId].emoji, icon: itemById[find.itemId].icon, name: itemById[find.itemId].name };
-    case 'ore': {
-      const ore = materials.ore;
-      return { emoji: ore.emoji, icon: ore.icon, name: `${find.amount} ${ore.name}` };
+    case 'material': {
+      const material = materials[find.id];
+      return { emoji: material.emoji, icon: material.icon, name: `${find.amount} ${material.name}` };
     }
   }
 };

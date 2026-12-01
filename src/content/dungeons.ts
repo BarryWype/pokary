@@ -123,9 +123,29 @@ const deepWorkings: DungeonDef = {
   xp: 55,
 };
 
+// The Hunting Woods' pool (act-one-part-2 §2): tier 1 beasts at the forest edge's own strength.
+const forestEdge: DungeonDef = {
+  id: 'forestEdge',
+  name: 'Forest Edge',
+  emoji: '🌲',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: [
+    { type: 'fight', weight: 3, mobs: [{ mobId: 'forestWolfPup', count: 2 }, { mobId: 'forestGiantRat', count: 1 }] },
+    { type: 'fight', weight: 3, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 2 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 2 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'forestGiantRat', count: 3 }] },
+    { type: 'trap', weight: 1, name: 'mantrap' },
+  ],
+  boss: bossById.alphaWolf,
+  gold: [2, 5],
+  xp: 30,
+};
+
 export const dungeons: DungeonDef[] = [ratCellar, goblinWarren];
 /** Pools the new locations draw from, on top of PQ's `dungeons`. */
-export const locationPools: DungeonDef[] = [oldGraveyard, chapelCrypt, koboldDiggings, deepWorkings];
+export const locationPools: DungeonDef[] = [oldGraveyard, chapelCrypt, koboldDiggings, deepWorkings, forestEdge];
 export const dungeonById: Record<string, DungeonDef> = Object.fromEntries([...dungeons, ...locationPools].map((d) => [d.id, d]));
 
 export const expeditionRules = {

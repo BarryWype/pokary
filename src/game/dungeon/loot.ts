@@ -1,5 +1,6 @@
 import { items } from '@/content/items';
 import { lootRules, type LocationDef } from '@/content/locations';
+import type { MaterialId } from '@/content/materials';
 
 import { createRng, type Rng } from '../generation/rng';
 import { makeGearPiece } from '../gear/make';
@@ -31,8 +32,17 @@ function consumable(rng: Rng, location: LocationDef) {
 const goldOf = (location: LocationDef, type: string) => location.rewards?.gold?.[type] ?? lootRules.gold[type] ?? lootRules.gold.fight;
 const xpOf = (location: LocationDef, type: string) => location.rewards?.xp?.[type] ?? lootRules.xp[type] ?? 0;
 
-/** The ore range for a room type, when the location banks one. */
-const oreOf = (location: LocationDef, type: string) => location.ore?.[type === 'boss' ? 'boss' : type === 'loot' ? 'loot' : 'fight'];
+/** The loot slot a room type rolls its materials from. */
+const slotOf = (type: string) => (type === 'boss' ? 'boss' : type === 'loot' ? 'loot' : type === 'felledTree' ? 'felledTree' : 'fight') as 'fight' | 'loot' | 'boss' | 'felledTree';
+
+/** The materials a room type can bank for this location: each material's own range for the slot. */
+const materialsOf = (location: LocationDef, type: string): { id: MaterialId; range: [number, number] }[] => {
+  const slot = slotOf(type);
+  return Object.entries(location.materials ?? {}).flatMap(([id, spec]) => {
+    const range = spec?.[slot];
+    return range ? [{ id: id as MaterialId, range }] : [];
+  });
+};
 
 /** A won fight's finds: always gold and XP, sometimes a gear piece and/or a consumable, and the location's ore. */
 export function fightLoot(room: Room, location: LocationDef): Reward[] {
@@ -43,8 +53,7 @@ export function fightLoot(room: Room, location: LocationDef): Reward[] {
   ];
   if (rng.chance(lootRules.fightGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|fightgear`, location.tier, 'fight') });
   if (rng.chance(lootRules.fightConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
-  const ore = oreOf(location, room.type);
-  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
+  for (const { id, range } of materialsOf(location, room.type)) finds.push({ kind: 'material', id, amount: roll(rng, range) });
   return finds;
 }
 
@@ -54,30 +63,34 @@ export function lootRoom(room: Room, location: LocationDef): Reward[] {
   const finds: Reward[] = [{ kind: 'gold', amount: roll(rng, goldOf(location, 'loot')) }];
   if (rng.chance(lootRules.lootGearChance)) finds.push({ kind: 'gear', piece: gearPiece(rng, `${room.seed}|gear`, location.tier, 'loot') });
   if (rng.chance(lootRules.lootConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
-  const ore = oreOf(location, 'loot');
-  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
+  for (const { id, range } of materialsOf(location, 'loot')) finds.push({ kind: 'material', id, amount: roll(rng, range) });
   return finds;
+}
+
+/** A felled tree's finds: the location's felledTree materials (timber in the woods). */
+export function felledTreeLoot(room: Room, location: LocationDef): Reward[] {
+  const rng = createRng(`${room.seed}|felled`);
+  return materialsOf(location, 'felledTree').map(({ id, range }) => ({ kind: 'material' as const, id, amount: roll(rng, range) }));
 }
 
 /** Finds added to the run's loot. */
 export function takeFinds(loot: RunLoot, finds: Reward[]): RunLoot {
-  const next = { ...loot, gear: [...loot.gear], consumables: { ...loot.consumables } };
+  const next = { ...loot, gear: [...loot.gear], consumables: { ...loot.consumables }, materials: { ...loot.materials } };
   for (const find of finds) {
     if (find.kind === 'gear') next.gear.push(find.piece);
     else if (find.kind === 'gold') next.gold += find.amount;
     else if (find.kind === 'xp') next.xp += find.amount;
-    else if (find.kind === 'ore') next.ore += find.amount;
+    else if (find.kind === 'material') next.materials[find.id] = (next.materials[find.id] ?? 0) + find.amount;
     else next.consumables[find.itemId] = (next.consumables[find.itemId] ?? 0) + 1;
   }
   return next;
 }
 
-/** The boss's hoard: a gear piece, and the location's boss ore. */
+/** The boss's hoard: a gear piece, and the location's boss materials. */
 export function bossLoot(room: Room, location: LocationDef): Reward[] {
   const rng = createRng(`${room.seed}|hoard`);
   const finds: Reward[] = [{ kind: 'gear', piece: gearPiece(rng, `${room.seed}|gear`, location.tier, 'boss') }];
-  const ore = oreOf(location, 'boss');
-  if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
+  for (const { id, range } of materialsOf(location, 'boss')) finds.push({ kind: 'material', id, amount: roll(rng, range) });
   return finds;
 }
 

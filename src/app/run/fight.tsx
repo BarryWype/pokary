@@ -20,6 +20,7 @@ import { dungeonFx, fightFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
+import { portraits } from '@/content/story';
 import { specials } from '@/content/specials';
 import { enemyLooks, fightArt, fightSpeeds, roomLooks } from '@/content/ui';
 import * as rules from '@/game/dungeon/run';
@@ -191,7 +192,9 @@ function HeroToken({
   onPick: () => void;
   onDragRow: (heroId: string, row: Row) => void;
 }) {
-  const target = hero.row === 'front' ? FRONT_OFFSET : 0;
+  // A story ally stands behind the back row, smaller, and never slides lanes.
+  const isAlly = hero.ally;
+  const target = (hero.row === 'front' ? FRONT_OFFSET : 0) - (isAlly ? 30 : 0);
   const base = useSharedValue(target);
   const drag = useSharedValue(0);
 
@@ -206,7 +209,7 @@ function HeroToken({
     () =>
       PanResponder.create({
       // Taken in the capture phase, so a sideways slide wins over the token's tap.
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
+      onMoveShouldSetPanResponderCapture: (_, g) => !isAlly && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderMove: (_, g) => {
         drag.set(Math.max(-target, Math.min(FRONT_OFFSET - target, g.dx)));
       },
@@ -222,7 +225,7 @@ function HeroToken({
         drag.set(0);
       },
     }),
-    [target, row, heroId, reduceMotion, base, drag, onDragRow],
+    [target, row, heroId, reduceMotion, base, drag, onDragRow, isAlly],
   );
 
   // A short jolt sideways when hit, at the fight's speed.
@@ -236,17 +239,23 @@ function HeroToken({
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: base.value + drag.value + jolt.value }] }));
   const heroClass = heroClasses[hero.classId];
+  // The ally's token is smaller, with his portrait instead of a class icon, and no action gauge.
+  const tokenSize = isAlly ? Math.round(size * 0.72) : size;
   return (
-    <Animated.View {...responder.panHandlers} style={[styles.heroToken, { width: size + 8 }, slide]}>
+    <Animated.View {...responder.panHandlers} style={[styles.heroToken, { width: tokenSize + 8 }, slide]}>
       <Pressable
-        accessibilityLabel={`${hero.name}, ${hero.row} row${moving ? ', moving' : ''}`}
+        accessibilityLabel={`${hero.name}, ${isAlly ? 'up a broken tree' : `${hero.row} row`}${moving ? ', moving' : ''}`}
         onPress={pickable ? onPick : undefined}
         style={[styles.heroTokenInner, (hero.out || unpickable) && styles.out]}
         testID={`hero-${index}`}
       >
         <BronzeFrame size="small" frameKey={`fight|${hero.heroId}`}>
-          <View style={[styles.token, { width: size, height: size }, pickable && styles.pickable]}>
-            <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={Math.round(size * 0.75)} />
+          <View style={[styles.token, { width: tokenSize, height: tokenSize }, pickable && styles.pickable]}>
+            {isAlly ? (
+              <Image source={portraits.tamsin} resizeMode="contain" fadeDuration={0} style={{ width: Math.round(tokenSize * 0.8), height: Math.round(tokenSize * 0.8) }} />
+            ) : (
+              <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={Math.round(size * 0.75)} />
+            )}
             {moving ? <Text style={styles.moving}>Moving</Text> : null}
           </View>
         </BronzeFrame>
@@ -255,7 +264,7 @@ function HeroToken({
             {hero.name}
           </Text>
           <HpBar hp={hero.hp} maxHp={hero.maxHp} height={6} />
-          <Gauge value={hero.gauge} tint={tintOf(hero)} stepMs={stepMs} reduceMotion={reduceMotion} />
+          {isAlly ? null : <Gauge value={hero.gauge} tint={tintOf(hero)} stepMs={stepMs} reduceMotion={reduceMotion} />}
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
       </Pressable>
@@ -444,6 +453,7 @@ export default function Fight() {
       elementOf: (h) => setup?.party[h]?.member.weaponElement,
       isBoss: (e) => fresh.enemies[e]?.isBoss ?? false,
       isBlast: (e) => !!fresh.enemies[e]?.blast,
+      isAlly: (h) => !!fresh.heroes[h]?.ally,
       enemyCount: fresh.enemies.length,
       heroCount: fresh.heroes.length,
     });
@@ -704,7 +714,8 @@ export default function Fight() {
 
       <View style={styles.deckZone}>
         <View style={styles.deck}>
-          {view.heroes.map((hero) => (
+          {/* The ally has no deck: he never acts and carries nothing. */}
+          {view.heroes.filter((h) => !h.ally).map((hero) => (
             <DeckColumn
               key={hero.heroId}
               hero={hero}

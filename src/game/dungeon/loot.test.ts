@@ -56,7 +56,7 @@ describe('taking finds', () => {
       { kind: 'consumable', itemId: 'firebomb' },
       ...(piece ? [piece] : []),
     ];
-    const loot = takeFinds({ gold: 10, xp: 0, gear: [], consumables: { firebomb: 1 }, ore: 0 }, finds);
+    const loot = takeFinds({ gold: 10, xp: 0, gear: [], consumables: { firebomb: 1 }, materials: {} }, finds);
     expect(loot).toMatchObject({ gold: 15, xp: 12, consumables: { firebomb: 3 } });
     expect(loot.gear).toHaveLength(piece ? 1 : 0);
   });
@@ -85,12 +85,12 @@ describe('the new locations’ loot', () => {
 
   it('ore rolls only in the mine, within its ranges by room type', () => {
     const caves = seeds.flatMap((seed) => [...fightLoot(room(seed), cave), ...lootRoom(room(seed, 'loot'), cave), ...bossLoot(room(seed, 'boss'), cave)]);
-    expect(caves.some((f) => f.kind === 'ore')).toBe(false);
+    expect(caves.some((f) => f.kind === 'material')).toBe(false);
     for (const [type, key] of [['fight', 'fight'], ['loot', 'loot'], ['boss', 'boss']] as const) {
-      const amounts = seeds.flatMap((seed) => (type === 'loot' ? lootRoom(room(seed, 'loot'), mine) : type === 'boss' ? bossLoot(room(seed, 'boss'), mine) : fightLoot(room(seed), mine))).flatMap((f) => (f.kind === 'ore' ? [f.amount] : []));
+      const amounts = seeds.flatMap((seed) => (type === 'loot' ? lootRoom(room(seed, 'loot'), mine) : type === 'boss' ? bossLoot(room(seed, 'boss'), mine) : fightLoot(room(seed), mine))).flatMap((f) => (f.kind === 'material' && f.id === 'ore' ? [f.amount] : []));
       expect(amounts.length).toBe(seeds.length); // every room rolls ore
-      expect(Math.min(...amounts)).toBeGreaterThanOrEqual(mine.ore![key as 'fight'][0]);
-      expect(Math.max(...amounts)).toBeLessThanOrEqual(mine.ore![key as 'fight'][1]);
+      expect(Math.min(...amounts)).toBeGreaterThanOrEqual(mine.materials!.ore![key as 'fight']![0]!);
+      expect(Math.max(...amounts)).toBeLessThanOrEqual(mine.materials!.ore![key as 'fight']![1]!);
     }
   });
 

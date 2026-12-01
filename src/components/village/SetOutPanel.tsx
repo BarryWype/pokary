@@ -13,11 +13,12 @@ import { familyById, familyOfThreat } from '@/content/families';
 import { dungeonFx } from '@/content/fx';
 import { locationById, locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
+import { storyRules } from '@/content/story';
 import { isUnlocked, markUnlocksSeen, newlyUnlocked, setOutLocations } from '@/game/locations';
 import type { Profile } from '@/game/profile';
 import type { ThreatId } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
-import { ui } from '@/theme';
+import { bronze, ui } from '@/theme';
 
 /**
  * Where to set out: every location as a card — its vignette on top, then the
@@ -87,6 +88,15 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
         {`Tier ${location.tier}${location.tier > 1 ? ' · harder' : ''} · ${new Set(foes).size} kinds of foe · ${location.daylight ? 'daylight' : `${torches} torches`}`}
       </Text>
       <Text style={styles.advice}>{location.advice}</Text>
+      {/* The woods' card carries Odda's larder meter, smaller, until it's done. */}
+      {location.id === 'huntingWoods' && !profile.story.quests.larder.done ? (
+        <View style={styles.larder}>
+          <View style={styles.meter}>
+            <View style={[styles.meterFill, { width: `${Math.min(100, (profile.story.quests.larder.delivered / storyRules.larderGoal) * 100)}%` }]} />
+          </View>
+          <Text style={styles.muted}>{`Odda’s larder · ${profile.story.quests.larder.delivered} / ${storyRules.larderGoal}`}</Text>
+        </View>
+      ) : null}
       <Text style={styles.heading}>Threats you may meet</Text>
       {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {
         const family = familyById[familyOfThreat(id)];
@@ -137,4 +147,7 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.45 },
   met: { color: ui.goodText },
   lockLines: { gap: 2, marginTop: 4 },
+  larder: { gap: 3, marginTop: 2 },
+  meter: { height: 5, backgroundColor: ui.outline, borderWidth: 1, borderColor: bronze.shadow },
+  meterFill: { height: '100%', backgroundColor: bronze.highlight },
 });

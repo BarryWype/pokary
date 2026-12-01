@@ -138,6 +138,8 @@ const S = {
   banditStockade: strength(1, 3.95),
   // The bandit captain alone.
   banditStockadeBoss: strength(1, D('banditStockadeBoss', 3.77)),
+  // The Hunting Woods' own tier 1 pool (act-one-part-2 §2): tier 1 copies of the wolf den's, the boar thicket's and the rat cellar's mobs. Tuned with scripts/pace so a level 1 squad clears a full map with a little damage.
+  forestEdge: strength(1, D('forestEdge', 4.5)),
   // Tier 2
   wolfDen: strength(2, D('wolfDen', 4.14)),
   barrowMounds: strength(2, D('barrowMounds', 3.32)),
@@ -212,6 +214,14 @@ export const mobs: MobDef[] = [
   mob('wolfPup', 'wolf pup', S.wolfDen, 8, 3, ['beast'], undefined, 'fast'),
   mob('greyWolf', 'grey wolf', S.wolfDen, 14, 4, ['beast'], undefined, 'fast'),
   mob('direWolf', 'dire wolf', S.wolfDen, 20, 5, ['beast'], undefined, 'fast'),
+  // The Hunting Woods' tier 1 copies (act-one-part-2 §2): same names and art, a pool id of their own, at forestEdge's strength.
+  mob('forestWolfPup', 'wolf pup', S.forestEdge, 8, 3, ['beast'], undefined, 'fast'),
+  mob('forestGreyWolf', 'grey wolf', S.forestEdge, 14, 4, ['beast'], undefined, 'fast'),
+  mob('forestThornPiglet', 'thorn piglet', S.forestEdge, 8, 3, ['beast'], 'grass'),
+  mob('forestWildBoar', 'wild boar', S.forestEdge, 14, 4, ['beast'], 'grass', 'slow'),
+  mob('forestGiantRat', 'giant rat', S.forestEdge, 8, 3, ['beast'], undefined, 'fast'),
+  // Old one-eye, the woods' X room: about 40 HP and 6 damage before the room's scale. PLACEHOLDER, tune.
+  mob('oldOneEye', 'old one-eye', S.forestEdge, 40, 6, ['beast'], undefined, 'fast'),
   mob('barrowRat', 'barrow rat', S.barrowMounds, 8, 3, ['beast'], undefined, 'fast'),
   mob('barrowWight', 'barrow wight', S.barrowMounds, 14, 4, ['spirit', 'undead'], undefined, 'normal', 'magic'),
   mob('mouldKnight', 'mould knight', S.barrowMounds, 20, 5, ['undead'], undefined, 'slow'),

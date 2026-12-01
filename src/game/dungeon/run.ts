@@ -3,15 +3,19 @@ import { fightRules } from '@/content/fight';
 import { locationById, runRules } from '@/content/locations';
 import { familyOfThreat } from '@/content/families';
 
+import { storyRules } from '@/content/story';
+
 import { answersMemberOf, type PartyMember } from '../expeditions/simulate';
+import { allyMember } from '../fight/ally';
 import { createFight, outcome, step, type FightHero, type FightOutcome, type InputLog, type RoomFight } from '../fight/fight';
 import { heroAnswers } from '../threats/answers';
 import { threatPenalties } from '../threats/penalties';
 import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
+import type { StoryState } from '../story';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
-import { doorId, generateMap, neighbours } from './generate';
-import { bossLoot, endLoot, fightLoot, lootRoom, takeFinds } from './loot';
+import { doorId, generateMap, neighbours, placeAllyRoom } from './generate';
+import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, takeFinds } from './loot';
 import type { Door, Room, RunHero, RunState } from './types';
 
 // The run through a location's map, room by room. Pure: every function takes
@@ -35,11 +39,15 @@ export function maxCharges(roster: Roster, heroId: string) {
 /**
  * A new run: the location's map from the seed, the squad at their carried HP
  * (max HP minus their wounds, at least 0) with full consumables, standing at
- * the way in.
+ * the way in. On a woods run where Tamsin's been heard of but not rescued, the
+ * map's furthest room becomes his (fed the story state).
  */
-export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}): RunState {
+export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}, story?: StoryState): RunState {
   const location = locationById[locationId];
-  const map = generateMap(location, seed);
+  let map = generateMap(location, seed);
+  if (locationId === 'huntingWoods' && story?.flags.tamsinHeard && !story.flags.tamsinRescued) {
+    map = placeAllyRoom(map, [...storyRules.tamsinEnemies], { id: 'tamsin', hp: storyRules.tamsinHp });
+  }
   return {
     version: 1,
     seed,
@@ -62,7 +70,7 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
       };
     }),
     carry: null,
-    loot: { gold: 0, xp: 0, gear: [], consumables: {}, ore: 0 },
+    loot: { gold: 0, xp: 0, gear: [], consumables: {}, materials: {} },
     pending: null,
     status: 'exploring',
   };
@@ -174,6 +182,8 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
   const location = locationById[run.map.locationId];
   const members = runParty(run, roster);
   const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
+  // A story ally in the room fights beside the party, behind the back row.
+  if (room.ally) party.push({ member: allyMember(room.ally.id, 'Tamsin', room.ally.hp), row: 'back', consumableCharges: 0, potionLeft: false });
   // A story map's X room (location.endRoom) ends the run like a boss, but fights as a normal room: the boss scales,
   // wind-ups and aura are for a pool's real boss, and stacked on the story map's own scale they left the camp hitting for 0.
   const isBoss = BOSSES.has(room.type) && !location.endRoom;
@@ -237,6 +247,11 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
       const finds = lootRoom(room, location);
       return { ...next, loot: takeFinds(next.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
     }
+    case 'felledTree': {
+      // A felled tree: no fight, just its timber to look over.
+      const finds = felledTreeLoot(room, location);
+      return { ...next, loot: takeFinds(next.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
+    }
     default:
       return next;
   }
@@ -261,18 +276,23 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
     ...run,
     pending: null,
     carry: result.carry,
-    heroes: run.heroes.map((h, i) => ({ ...h, ...result.heroes[i] })),
+    // The fight's party may hold a story ally after the squad; the run's heroes map by id.
+    heroes: run.heroes.map((h) => ({ ...h, ...(result.heroes.find((r) => r.heroId === h.heroId) ?? {}) })),
   };
   if (result.result === 'lost') return { ...next, status: 'wiped' };
   if (result.result === 'timeout') return { ...next, at: from };
   // A story map's X room pays its fixed hoard instead of the fight's and the boss's loot.
   const finds = room.type === 'boss' && location.endLoot ? endLoot(room, location) : fightLoot(room, location);
+  // A rescued ally: won with him in the room, he's saved either way; standing, he earns the timber on top.
+  const allyStanding = room.ally ? (result.heroes.find((h) => h.heroId === room.ally!.id)?.out === false) : false;
+  const bonus = room.ally && allyStanding ? [{ kind: 'material' as const, id: 'timber' as const, amount: storyRules.tamsinTimber }] : [];
   const won: RunState = {
     ...next,
+    rescued: room.ally ? room.ally.id : next.rescued,
     visited: [...next.visited, roomId],
     at: roomId,
     keys: room.keyFor ? [...next.keys, room.keyFor] : next.keys,
-    loot: takeFinds(next.loot, finds),
+    loot: takeFinds(takeFinds(next.loot, finds), bonus),
   };
   if (room.type === 'boss') {
     if (location.endLoot) return { ...won, status: 'won' };

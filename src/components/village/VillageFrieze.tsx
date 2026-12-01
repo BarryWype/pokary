@@ -10,7 +10,7 @@ import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { shopFx, villageFx, workshopFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 
-import { preOddaGates, sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
+import { preOddaGates, sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, kitchenSmoke, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
 import { villageLayout as computeLayout } from '@/game/village/layout';
 import type { InnTier } from '@/game/types';
 import { bronze, ui } from '@/theme';
@@ -46,6 +46,8 @@ type Props = {
   lit?: boolean;
   /** The shop is open (after Odda): before that it is shuttered and its panel unreachable. */
   shopOpen?: boolean;
+  /** The kitchen is open: the inn's chimney gets a second, thicker plume. */
+  kitchen?: boolean;
 };
 
 const P = F.pointsPerWu;
@@ -66,7 +68,7 @@ const isDay = () => {
   return h >= villageDayHours.start && h < villageDayHours.end;
 };
 
-export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier, lit = true, shopOpen = true }: Props) {
+export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier, lit = true, shopOpen = true, kitchen = false }: Props) {
   const reduceMotion = useReducedMotion();
   // The frieze is full-width, so the window width is the frame width; onLayout keeps it honest on rotation.
   const { width: windowWidth } = useWindowDimensions();
@@ -325,13 +327,18 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
                 )
               ) : null}
             </Animated.View>
-            {/* 5. chimney smoke (the inn's only once it is lit) */}
+            {/* 5. chimney smoke (the inn's only once it is lit); the kitchen's thicker plume joins once it opens */}
             {lit
               ? innSmokeEmitters[tier].map(([ex, ey], i) =>
                   Array.from({ length: A.smokePuffs }, (_, j) => (
                     <SmokePuff key={`${i}-${j}`} x={(layout.inn.cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
                   )),
                 )
+              : null}
+            {lit && kitchen
+              ? Array.from({ length: A.smokePuffs }, (_, j) => (
+                  <SmokePuff key={`kitchen-${j}`} x={(layout.inn.cx + kitchenSmoke.emitter[0]) * P} y={kitchenSmoke.emitter[1] * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} size={kitchenSmoke.puffPt} />
+                ))
               : null}
             {workshop.state !== 'none'
               ? workshopSmokeEmitters[wsStage].map(([ex, ey], i) =>
@@ -428,7 +435,7 @@ function SkyCritter({ day, widthPt, active }: { day: boolean; widthPt: number; a
 }
 
 /** One smoke puff: a 4 s loop rising from its emitter, started `delay` ms in. */
-function SmokePuff({ x, y, delay, reduceMotion }: { x: number; y: number; delay: number; reduceMotion: boolean }) {
+function SmokePuff({ x, y, delay, reduceMotion, size = 12 }: { x: number; y: number; delay: number; reduceMotion: boolean; size?: number }) {
   const opacity = useSharedValue(0);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -444,8 +451,8 @@ function SmokePuff({ x, y, delay, reduceMotion }: { x: number; y: number; delay:
   }, [delay, reduceMotion, opacity, tx, ty]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateX: tx.value }, { translateY: ty.value }] }));
   return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - 6, top: y - 6 }, style]}>
-      <Image source={villageArt.smoke} fadeDuration={0} resizeMode="stretch" style={{ width: 12, height: 12 }} />
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - size / 2, top: y - size / 2 }, style]}>
+      <Image source={villageArt.smoke} fadeDuration={0} resizeMode="stretch" style={{ width: size, height: size }} />
     </Animated.View>
   );
 }

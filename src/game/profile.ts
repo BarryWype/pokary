@@ -1,14 +1,16 @@
 import { heroClasses } from '@/content/heroes';
 import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
+import type { MaterialId } from '@/content/materials';
 import { baseClasses, rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
+import { storyRules } from '@/content/story';
 
 import type { SquadSlot } from './dungeon/run';
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
-import { newStory, storyAfterRun, type StoryState } from './story';
+import { markTamsinHeard, newStory, storyAfterRun, type StoryState } from './story';
 import { addXp, healingPotion, heroStats } from './team/team';
 import { isKnockedOut } from './taverns/heal';
 import type { GearDef, InnTier, Roster } from './types';
@@ -49,8 +51,8 @@ export type Profile = {
   shop: ShopState;
   /** Bosses beaten per location id (what unlocks the next locations). */
   cleared: Record<string, number>;
-  /** Materials banked from runs (iron ore from the Collapsed Mine). */
-  materials: { ore: number };
+  /** Materials banked from runs (iron ore from the Collapsed Mine, provisions and timber from the Hunting Woods). */
+  materials: Record<MaterialId, number>;
   /** Location ids whose unlock glint has already been shown. */
   seenUnlocks: string[];
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
@@ -83,7 +85,7 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     roomsExplored: 0,
     shop: { tier: 0, stock: {}, gear: [], restockedAt: 0 },
     cleared: {},
-    materials: { ore: 0 },
+    materials: { ore: 0, provisions: 0, timber: 0 },
     seenUnlocks: [],
     seed,
   };
@@ -178,7 +180,7 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   const squad = run.heroes.map((h) => h.heroId);
   const kept = run.status === 'won' || run.status === 'left';
   const location = locationById[run.map.locationId];
-  const story = storyAfterRun(profile.story, run);
+  let story = storyAfterRun(profile.story, run);
   // Wounds: max HP minus the run's end HP (a hero who was out, or a wiped
   // squad, is at max wounds — knocked out). Only after Odda, and never on a story map.
   const wounds = { ...profile.wounds };
@@ -201,7 +203,25 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   const cleared = { ...profile.cleared };
   if (run.status === 'won') cleared[run.map.locationId] = (cleared[run.map.locationId] ?? 0) + 1;
   const materials = { ...profile.materials };
-  if (kept) materials.ore += run.loot.ore;
+  if (kept) for (const [id, n] of Object.entries(run.loot.materials)) materials[id as MaterialId] = (materials[id as MaterialId] ?? 0) + n;
+  // Tamsin is heard of once the provisions brought home in total reach the mark.
+  story = markTamsinHeard(story, materials.provisions ?? 0);
+  // The story recruits: the free one on the first woods run banked (won, left or wiped), then a wanderer every wandererRooms rooms.
+  let recruits = story.recruits;
+  if (run.map.locationId === 'huntingWoods' && !recruits.firstOffered) {
+    recruits = { ...recruits, firstOffered: true, wandererAt: roomsExplored + storyRules.wandererRooms };
+  }
+  // A wanderer waits at the door when one is due, until the kitchen opens; an unhired one is replaced at the next interval.
+  if (recruits.firstOffered && !story.flags.kitchenOpen && recruits.wandererAt !== null && roomsExplored >= recruits.wandererAt) {
+    const rng = createRng(`${profile.seed}|wanderer|${roomsExplored}`);
+    const classId = baseClasses[rng.int(0, baseClasses.length - 1)];
+    recruits = { ...recruits, wanderer: recruit(`w${roomsExplored}`, classId, `${profile.seed}|wanderer|${roomsExplored}`), wandererAt: roomsExplored + storyRules.wandererRooms };
+  }
+  // The kitchen open: wanderers stop coming, and the one at the door goes home.
+  if (story.flags.kitchenOpen) recruits = { ...recruits, wanderer: null, wandererAt: null };
+  story = { ...story, recruits };
+  // The regular tavern offer opens only once the kitchen is (the bridge no longer gates hiring).
+  const offer = story.flags.kitchenOpen ? tavernOffer(profile.seed, runsPlayed) : [];
   let next: Profile = {
     ...profile,
     roster: { heroes, gear: kept ? [...profile.roster.gear, ...run.loot.gear] : profile.roster.gear },
@@ -215,9 +235,9 @@ export function bankRun(profile: Profile, run: RunState): Profile {
     squad: profile.squad.filter((s) => !isKnockedOut({ ...profile, wounds }, s.heroId)),
     runsPlayed,
     roomsExplored,
-    // The free recruit opens on the first run banked after Odda's rescue (the rescue run itself doesn't count).
-    freeRecruit: profile.freeRecruit ?? (profile.story.flags.oddaRescued ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
-    tavern: { offer: tavernOffer(profile.seed, runsPlayed), hired: Array(tavernRules.offerSize).fill(false) },
+    // The free recruit opens on the first woods run banked, won, left or wiped.
+    freeRecruit: profile.freeRecruit ?? (recruits.firstOffered ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
+    tavern: { offer, hired: offer.map(() => false) },
     seed: `${profile.seed}+`,
   };
   next = settleBuildings(next);
@@ -265,6 +285,19 @@ export const rosterCap = (profile: Pick<Profile, 'innTier'>) => rosterCapByInnTi
 
 /** Whether the roster has no room left: a full guild can't hire, but keeps whoever it has, even over the cap. */
 export const rosterFull = (profile: Profile) => profile.roster.heroes.length >= rosterCap(profile);
+
+/** Hires the wanderer at the door for gold; refused when gold is short, the roster full, or there's no wanderer. */
+export function hireWanderer(profile: Profile): Profile {
+  const wanderer = profile.story.recruits.wanderer;
+  const cost = recruitCost(profile);
+  if (!wanderer || rosterFull(profile) || profile.gold < cost) return profile;
+  return {
+    ...profile,
+    gold: profile.gold - cost,
+    roster: { heroes: [...profile.roster.heroes, wanderer.hero], gear: [...profile.roster.gear, ...wanderer.gear] },
+    story: { ...profile.story, recruits: { ...profile.story.recruits, wanderer: null } },
+  };
+}
 
 /** Hires one of the free recruits; refused while the roster is full, and the offer waits for room. */
 export function claimRecruit(profile: Profile, index: number): Profile {

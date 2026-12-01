@@ -8,7 +8,7 @@ import { Text } from '@/components/Text';
 import { affixById } from '@/content/affixes';
 import { gearRules, rarityNames } from '@/content/gear';
 import { gearName, itemById } from '@/content/lookup';
-import { materialById } from '@/content/materials';
+import { materialById, type MaterialId } from '@/content/materials';
 import { wornBy } from '@/game/equipment/bag';
 import { equipGear, type GearSlot } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
@@ -28,7 +28,7 @@ const STAT_NAMES: Record<StatKey | 'luck', string> = {
 };
 
 /** What the tooltip explains: a gear piece, a consumable, a material, or a lockpick. */
-type Tip = { kind: 'gear'; uid: string } | { kind: 'item'; itemId: string } | { kind: 'material'; materialId: string } | { kind: 'lockpick' };
+type Tip = { kind: 'gear'; uid: string } | { kind: 'item'; itemId: string } | { kind: 'material'; materialId: MaterialId } | { kind: 'lockpick' };
 
 const SIDE_PADDING = 8;
 
@@ -74,7 +74,13 @@ export function InventoryPanel() {
       return (
         <>
           <Text style={styles.tipTitle}>{`${material.name} ×${(profile.materials as Record<string, number>)[tip.materialId] ?? 0}`}</Text>
-          <Text style={styles.tipText}>{`Dug up in the Collapsed Mine. Not a consumable — sell it at the store for ${material.sellPrice} gold a piece.`}</Text>
+          <Text style={styles.tipText}>
+            {material.sellPrice !== undefined
+              ? `Not a consumable — sell it at the store for ${material.sellPrice} gold a piece.`
+              : tip.materialId === 'provisions'
+                ? 'Food for the road. Odda takes these for her larder, and her kitchen heals with them.'
+                : 'Building stuff. Tamsin wants this for the workshop.'}
+          </Text>
         </>
       );
     }
@@ -126,7 +132,8 @@ export function InventoryPanel() {
       }),
     ...Object.entries(profile.materials)
       .filter(([, count]) => count > 0)
-      .map(([materialId, count]) => {
+      .map(([id, count]) => {
+        const materialId = id as MaterialId;
         const material = materialById[materialId];
         return { key: `mat|${materialId}`, emoji: material.emoji, icon: material.icon, count, accessibilityLabel: material.name, onPress: () => setTip({ kind: 'material', materialId }) };
       }),

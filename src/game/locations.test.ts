@@ -59,10 +59,10 @@ describe('location unlocks', () => {
     const cellar = profile({}, 'none', ['tavernCellar'], { escaped: true, cellarCleared: true });
     expect(newlyUnlocked(cellar)).toEqual(['goblinTrail']);
     const odda = profile({}, 'none', ['tavernCellar', 'goblinTrail'], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(newlyUnlocked(odda)).toEqual(['cave']);
+    expect(newlyUnlocked(odda)).toEqual(['huntingWoods', 'cave']);
     expect(newlyUnlocked(markUnlocksSeen(odda))).toEqual([]);
     const withWorkshop = profile({ cave: 1 }, 'built', ['tavernCellar', 'goblinTrail', 'cave'], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(newlyUnlocked(withWorkshop)).toEqual(['cemetery', 'mine']);
+    expect(newlyUnlocked(withWorkshop)).toEqual(['huntingWoods', 'cemetery', 'mine']);
     expect(locations.every((l) => typeof l.unlock !== 'undefined')).toBe(true);
   });
 });
@@ -80,9 +80,9 @@ describe('the Set Out list per story stage', () => {
 
   it('after Odda shows every location but the done story ones, locked ones included for their padlocks', () => {
     const odda = profile({}, 'none', [], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(setOutLocations(odda).map((l) => l.id)).toEqual(['cave', 'cemetery', 'mine']);
-    expect(unlockedLocations(odda).map((l) => l.id)).toEqual(['tavernCellar', 'goblinTrail', 'cave']);
+    expect(setOutLocations(odda).map((l) => l.id)).toEqual(['huntingWoods', 'cave', 'cemetery', 'mine']);
+    expect(unlockedLocations(odda).map((l) => l.id)).toEqual(['tavernCellar', 'goblinTrail', 'huntingWoods', 'cave']);
     // Once Odda is rescued both story places are done and gone.
-    expect(setOutLocations(profile({ cave: 1 }, 'built', [], { escaped: true, cellarCleared: true, oddaRescued: true })).map((l) => l.id)).toEqual(['cave', 'cemetery', 'mine']);
+    expect(setOutLocations(profile({ cave: 1 }, 'built', [], { escaped: true, cellarCleared: true, oddaRescued: true })).map((l) => l.id)).toEqual(['huntingWoods', 'cave', 'cemetery', 'mine']);
   });
 });

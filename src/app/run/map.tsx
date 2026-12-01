@@ -11,12 +11,13 @@ import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
-import { dungeonFx, mapFx } from '@/content/fx';
+import { actOneFx, dungeonFx, mapFx } from '@/content/fx';
 import { bakedFx, type FxName } from '@/content/fx.generated';
 import { bossById, mobById } from '@/content/enemies';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
+import { portraits } from '@/content/story';
 import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
@@ -252,7 +253,9 @@ export default function RunMap() {
     if (!at || enteredAt.current === at) return;
     enteredAt.current = at;
     playFx(`r${at}`, mapFx.enter);
-  }, [at, playFx]);
+    // A felled tree chops: a small blunt hit in ash on the room, then the timber's pickup.
+    if (run?.map.rooms[at]?.type === 'felledTree') playFx(`felled-${at}`, actOneFx.felledTree);
+  }, [at, playFx, run]);
   // A key glints where a padlock was, when its door opens (a lockpick, the boss keys). Rubble doors get their own burst.
   const lockedKey = run ? run.map.doors.filter((door) => door.lock !== 'rubble' && !rules.passable(run, door)).map(doorId).join(' ') : '';
   const wasLocked = useRef<string[] | null>(null);
@@ -439,6 +442,7 @@ export default function RunMap() {
                           </BronzeFrame>
                           {bossFlame(room.type)}
                           {fx.fxAt(`r${room.id}`, { style: { left: tile / 2, top: tile * 0.9 } })}
+                          {room.type === 'felledTree' ? fx.fxAt(`felled-${room.id}`, { style: { left: tile / 2, top: tile * 0.9 } }) : null}
                         </View>
                       );
                     }
@@ -460,15 +464,22 @@ export default function RunMap() {
                         style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, selected === room.id && styles.selectedTile, pressed && styles.pressed]}
                       >
                         <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
-                        {preview.length > 0 ? (
+                        {preview.length > 0 || room.ally ? (
                           <View style={styles.previewRow}>
                             {preview.map((id) => {
                               const def = mobById[id] ?? bossById[id];
                               const look = enemyLooks[def.tags[0]] ?? enemyLooks.default;
                               return <GameIcon key={id} emoji={look.emoji} icon={look.icon} size={Math.max(14, Math.round(tile * 0.22))} />;
                             })}
+                            {/* A story ally cornered in the room shows in the preview, so the player knows someone's there. */}
+                            {room.ally ? (
+                              <View style={styles.allyBadge}>
+                                <Image source={portraits.tamsin} style={styles.allyPortrait} resizeMode="contain" fadeDuration={0} />
+                              </View>
+                            ) : null}
                           </View>
                         ) : null}
+                        {room.ally ? <Text style={styles.allyCaption}>Up a broken tree</Text> : null}
                         {door ? (
                           <View style={styles.lockBadge}>
                             <Image source={door.lock === 'rubble' ? mapArt.rubble : mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
@@ -600,6 +611,9 @@ const styles = StyleSheet.create({
   unknown: { color: ui.textMuted },
   unknownOpen: { color: bronze.highlight },
   previewRow: { position: 'absolute', bottom: 3, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 2 },
+  allyBadge: { width: Math.max(14, Math.round(20)), height: Math.max(14, Math.round(20)), borderRadius: 3, borderWidth: 1, borderColor: bronze.highlight, backgroundColor: ui.surface, overflow: 'hidden' },
+  allyPortrait: { width: '100%', height: '100%' },
+  allyCaption: { position: 'absolute', bottom: 22, left: 0, right: 0, textAlign: 'center', fontSize: 9, color: bronze.highlight },
   lockBadge: { position: 'absolute', bottom: 2, right: 2, alignItems: 'center' },
   lockText: { fontSize: 10, color: ui.text, backgroundColor: ui.outline, paddingHorizontal: 2 },
   corridor: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised },

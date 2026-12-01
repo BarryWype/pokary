@@ -9,7 +9,7 @@ import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { guildFx, workshopFx } from '@/content/fx';
-import { buildings, preOddaGates, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
+import { buildings, costLine, preOddaGates, preTamsinSite, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
 import { bridgeOpen } from '@/content/story';
 import { buildProgress, hasWorkshop } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
@@ -43,6 +43,19 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
           <Button small title="✕" accessibilityLabel="Close the site" onPress={onClose} />
         </View>
         <Text style={styles.muted}>{preOddaGates.siteLine}</Text>
+      </>
+    );
+  }
+
+  // The bridge is off for the workshop: until Tamsin is rescued, the west site is just rubble too.
+  if (site === 'west' && !profile.story.flags.tamsinRescued) {
+    return (
+      <>
+        <View style={styles.header}>
+          <Text style={styles.heading}>{villageNames.site}</Text>
+          <Button small title="✕" accessibilityLabel="Close the site" onPress={onClose} />
+        </View>
+        <Text style={styles.muted}>{preTamsinSite}</Text>
       </>
     );
   }
@@ -111,11 +124,15 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
               <View>
                 <Button
                   small
-                  title={`${def.cost} gold`}
-                  disabled={profile.gold < def.cost}
+                  title={costLine(def.cost)}
+                  disabled={profile.gold < def.cost.gold || (profile.materials.timber ?? 0) < (def.cost.timber ?? 0)}
                   onPress={build}
-                  accessibilityLabel={`${sitePanel.buildRow.title} for ${def.cost} gold`}
+                  accessibilityLabel={`${sitePanel.buildRow.title} for ${costLine(def.cost)}`}
                 />
+                <View style={styles.priceRow}>
+                  <Text style={[styles.price, profile.gold < def.cost.gold && styles.bad]}>{`${def.cost.gold}g`}</Text>
+                  <Text style={[styles.price, (profile.materials.timber ?? 0) < (def.cost.timber ?? 0) && styles.bad]}>{`${def.cost.timber} timber`}</Text>
+                </View>
                 <View pointerEvents="none" style={styles.buildFx}>
                   {fx.fxAt('build', { style: styles.fxFoot })}
                   {glintBuild ? <PixelFx name={workshopFx.buildGlint} mode="loop" style={styles.fxFoot} /> : null}
@@ -191,4 +208,7 @@ const styles = StyleSheet.create({
   footer: { fontSize: 12, color: ui.textMuted, paddingVertical: 6 },
   buildFx: { position: 'absolute', left: '50%', top: '100%' },
   fxFoot: { left: 0, top: 0 },
+  priceRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  price: { fontSize: 12, color: ui.textMuted },
+  bad: { color: ui.danger },
 });

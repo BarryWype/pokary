@@ -20,7 +20,7 @@ import { renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { buyItem } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
-import { roomsToRestock, sellOre } from '@/game/village/shop';
+import { roomsToRestock, sellMaterial } from '@/game/village/shop';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
@@ -189,18 +189,24 @@ export function ShopPanel({ onClose }: Props) {
           {gridItems.map((item, i) => fx.fxAt(`slot-${item.key}`, { style: slotStyle(i) }))}
         </View>
       ) : null}
-      {profile.materials.ore > 0 ? (
-        <View style={styles.row}>
-          <GameIcon emoji={materials.ore.emoji} icon={materials.ore.icon} size={24} />
-          <Text style={styles.muted}>{`${profile.materials.ore} ${materials.ore.name}`}</Text>
-          <Button
-            small
-            accessibilityLabel={`Sell all ${materials.ore.name}`}
-            title={`Sell · ${materials.ore.sellPrice} gold each`}
-            onPress={() => updateProfile((p) => sellOre(p, p.materials.ore))}
-          />
-        </View>
-      ) : null}
+      {/* Only the materials that sell (ore) show a sell row; provisions and timber are spent, not sold. */}
+      {(Object.keys(materials) as (keyof typeof materials)[]).map((id) => {
+        const def = materials[id];
+        const have = profile.materials[id] ?? 0;
+        if (!def.sellPrice || have <= 0) return null;
+        return (
+          <View key={id} style={styles.row}>
+            <GameIcon emoji={def.emoji} icon={def.icon} size={24} />
+            <Text style={styles.muted}>{`${have} ${def.name}`}</Text>
+            <Button
+              small
+              accessibilityLabel={`Sell all ${def.name}`}
+              title={`Sell · ${def.sellPrice} gold each`}
+              onPress={() => updateProfile((p) => sellMaterial(p, id, p.materials[id] ?? 0))}
+            />
+          </View>
+        );
+      })}
       <Text style={styles.muted}>{shopText.restockIn(roomsToRestock(profile))}</Text>
 
       {tip ? (

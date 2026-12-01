@@ -81,6 +81,8 @@ export type FightView = {
     heroId: string;
     name: string;
     classId: PartyMember['classId'];
+    /** A story ally (Tamsin): drawn behind the party, never acts, his fall doesn't end the fight. */
+    ally: boolean;
     hp: number;
     maxHp: number;
     out: boolean;
@@ -219,6 +221,8 @@ export function view(state: FightState): FightView {
       heroId: hero.member.heroId,
       name: hero.member.name,
       classId: hero.member.classId,
+      /** A story ally (Tamsin): drawn behind the party, never acts, his fall doesn't end the fight. */
+      ally: !!hero.member.ally,
       hp: Math.max(0, hero.hp),
       maxHp: hero.member.maxHp,
       out: hero.out,
@@ -266,7 +270,8 @@ export function view(state: FightState): FightView {
 export function outcome(state: FightState): FightOutcome | null {
   if (!state.done) return null;
   const heroes = state.world.heroes;
-  const standing = heroes.some((h) => !h.out);
+  // A story ally standing doesn't keep the fight going: only a standing hero does.
+  const standing = heroes.some((h) => !h.out && !h.member.ally);
   return {
     result: state.result.cleared ? 'won' : standing ? 'timeout' : 'lost',
     rounds: state.result.rounds,

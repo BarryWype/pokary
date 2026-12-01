@@ -101,7 +101,7 @@ export const useGameStore = create<GameState>()(
           // The /squad route can be reached with any location param: refuse a locked one.
           const location = locationById[locationId];
           if (!location || !isUnlocked(profile, location)) return;
-          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds) });
+          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds, profile.story) });
         },
         updateRun: withRun,
         enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
@@ -117,7 +117,17 @@ export const useGameStore = create<GameState>()(
         },
         digThrough: (door) => withRun((run, profile) => runRules.digThrough(run, profile.roster, door)),
         recordFight: (inputs, tick) => withRun((run) => runRules.recordInputs(run, inputs, tick)),
-        finishFight: (outcome) => withRun((run) => runRules.resolveFight(run, outcome)),
+        finishFight: (outcome) => {
+          const { run, profile } = get();
+          if (!run || !profile) return;
+          const next = runRules.resolveFight(run, outcome);
+          // A story ally rescued in the fight (run.rescued) sets its flag here, so it survives a mid-run app kill.
+          const rescued = next.rescued && !profile.story.flags.tamsinRescued && next.rescued === 'tamsin';
+          set({
+            run: next,
+            profile: rescued ? { ...profile, story: { ...profile.story, flags: { ...profile.story.flags, tamsinRescued: true } } } : profile,
+          });
+        },
         bankRun: () => {
           const { run, profile } = get();
           if (!run || !profile || run.status === 'exploring') return;

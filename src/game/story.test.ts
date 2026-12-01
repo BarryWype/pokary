@@ -11,7 +11,7 @@ const profile = () => newProfile(offer, picked, 'story-test');
 const finished = (status: RunState['status'], locationId = 'cave'): RunState => {
   const p = profile();
   const run = startRun(p.roster, p.squad, locationId, 'r');
-  return { ...run, status, loot: { gold: 10, xp: 5, gear: [], consumables: {}, ore: 0 } };
+  return { ...run, status, loot: { gold: 10, xp: 5, gear: [], consumables: {}, materials: {} } };
 };
 
 describe('the story flags follow the runs', () => {
@@ -20,7 +20,7 @@ describe('the story flags follow the runs', () => {
     expect(storyAfterRun(newStory(), finished('won', 'goblinTrail')).flags.oddaRescued).toBe(true);
     expect(storyAfterRun(newStory(), finished('left', 'tavernCellar')).flags.cellarCleared).toBe(false);
     expect(storyAfterRun(newStory(), finished('wiped', 'goblinTrail')).flags.oddaRescued).toBe(false);
-    expect(storyAfterRun(newStory(), finished('won', 'cave')).flags).toEqual({ escaped: false, cellarCleared: false, oddaRescued: false });
+    expect(storyAfterRun(newStory(), finished('won', 'cave')).flags).toEqual({ escaped: false, cellarCleared: false, oddaRescued: false, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false });
     // Setting a flag twice changes nothing.
     const once = storyAfterRun(newStory(), finished('won', 'goblinTrail'));
     expect(storyAfterRun(once, finished('won', 'goblinTrail'))).toBe(once);
@@ -39,10 +39,13 @@ describe('storyBeat', () => {
     expect(storyBeat({ story: newStory() })).toBe('escape');
     const escaped = { story: { ...newStory(), flags: { ...newStory().flags, escaped: true } } };
     expect(storyBeat(escaped)).toBe('cellar');
-    const cellar = { story: { ...newStory(), flags: { escaped: true, cellarCleared: true, oddaRescued: false } } };
+    const cellar = { story: { ...newStory(), flags: { ...newStory().flags, escaped: true, cellarCleared: true, oddaRescued: false } } };
     expect(storyBeat(cellar)).toBe('trail');
-    const odda = { story: { ...newStory(), flags: { escaped: true, cellarCleared: true, oddaRescued: true } } };
-    expect(storyBeat(odda)).toBe('odda');
+    const odda = { story: { ...newStory(), flags: { escaped: true, cellarCleared: true, oddaRescued: true, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false } } };
+    // After Odda the beat is the woods until the kitchen opens.
+    expect(storyBeat(odda)).toBe('woods');
+    const kitchen = { story: { ...newStory(), flags: { ...odda.story.flags, kitchenOpen: true }, quests: { larder: { delivered: 40, done: true } } } };
+    expect(storyBeat(kitchen)).toBe('kitchen');
   });
 });
 

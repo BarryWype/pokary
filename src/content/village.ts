@@ -73,6 +73,14 @@ export const workshopSmokeEmitters: Record<0 | 1, [number, number][]> = {
   1: [[12.5, 38]],
 };
 
+/** Odda's kitchen chimney (act-one-part-2 §3): once the kitchen opens, a second, thicker plume on the inn. */
+export const kitchenSmoke = {
+  /** In wu relative to the inn's centre (x) and from the frieze's top (y). */
+  emitter: [-14, 30] as [number, number],
+  /** The puff's side in pt (thicker than the 12 pt hearth plume). */
+  puffPt: 17,
+} as const;
+
 /** Tap targets, in wu relative to the building's centre (the inn's and the workshop's depend on their stage). */
 export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu; workshop: BoxWu[] } = {
   inn: [
@@ -206,13 +214,17 @@ export const buildings = {
     /** The rubble site it rises on. */
     site: 'west',
     name: 'The Workshop',
-    /** Gold, paid when the work starts. */
-    cost: 120,
-    /** Dungeon rooms explored before it stands. */
-    buildRooms: 15,
+    /** Paid when the work starts: coin and timber (Tamsin's price, act-one-part-2 §7). PLACEHOLDER, tune. */
+    cost: { gold: 60, timber: 10 },
+    /** Dungeon rooms explored before it stands. PLACEHOLDER, tune. */
+    buildRooms: 12,
     description: 'Tools, timber and a carpenter who owes the guild a favour.',
   },
 } as const;
+
+/** The build button's price line, e.g. "60g · 10 timber". */
+export const costLine = (cost: { gold: number; timber?: number }): string =>
+  [cost.gold > 0 ? `${cost.gold}g` : null, cost.timber ? `${cost.timber} timber` : null].filter(Boolean).join(' · ');
 
 /** The hammer shown in the renovation and build rows' slot. */
 export const renovationIcon = require('../../assets/icons/rpg/hammer-iron-mallet.png');
@@ -228,6 +240,9 @@ export const preOddaGates = {
   shopTag: 'Shuttered',
   siteLine: 'Rubble.',
 } as const;
+
+/** The west site's line before Tamsin is rescued (act-one-part-2 §7): just rubble, nothing to do — even after Odda. */
+export const preTamsinSite = 'Rubble.' as const;
 
 /** The site panels: the west site can become the workshop; the east stays locked for now. */
 export const sitePanel = {
@@ -256,14 +271,14 @@ export const sitePanel = {
   },
 } as const;
 
-/** The one-time build tutorial, shown on the hall when the workshop can first be afforded. */
+/**
+ * The one-time build tutorial, shown on the hall the first time it gains focus
+ * after Tamsin is rescued (act-one-part-2 §7). Tamsin speaks it, his portrait on
+ * each step.
+ */
 export const buildTutorial = {
   title: ['The empty site', 'Build the workshop', 'Builders at work'],
-  text: [
-    "There's gold in the chest. Time to rebuild.",
-    'The rubble left of the tavern can become a workshop. It opens renovations, shop upgrades and new buildings.',
-    "Builders need time. Every room your mercenaries explore moves the work along.",
-  ],
+  text: ["Here's your spot, left of the inn.", "Timber and coin, and I'll start.", "Keep exploring. I work faster when I'm not being watched."],
   next: 'Next',
   skip: 'Skip',
   done: 'Got it',

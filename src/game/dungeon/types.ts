@@ -1,3 +1,5 @@
+import type { MaterialId } from '@/content/materials';
+
 import type { ActiveThreat, GearInstance } from '../types';
 import type { InputLog } from '../fight/fight';
 import type { Row, RunCarry } from '../expeditions/simulate';
@@ -21,7 +23,7 @@ export type MapTemplate = {
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
 export type Wing = 'A' | 'B' | 'C';
 
-export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss';
+export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss' | 'felledTree';
 
 export type Room = {
   /** "x,y". */
@@ -39,6 +41,8 @@ export type Room = {
   threats: ActiveThreat[];
   /** A wing's end: its fight drops this key for the boss door. */
   keyFor?: Wing;
+  /** A story ally cornered in this room (Tamsin in the woods): he fights on the hero side at this HP. */
+  ally?: { id: string; hp: number };
 };
 
 /** A door between two rooms; a locked one opens with Cunning or a lockpick (side) or with the keys (boss). */
@@ -66,14 +70,14 @@ export type RunHero = {
   potionLeft: boolean;
 };
 
-export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number>; ore: number };
+export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumables: Record<string, number>; materials: Partial<Record<MaterialId, number>> };
 
 /** A choice the run waits on: a room's fight, or the finds of a loot room or a won fight to look over. */
 export type Pending =
   | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; tick: number }
   | { kind: 'loot'; roomId: string; finds: Reward[] };
 
-export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string } | { kind: 'ore'; amount: number };
+export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string } | { kind: 'material'; id: MaterialId; amount: number };
 
 export type RunState = {
   version: 1;
@@ -95,4 +99,6 @@ export type RunState = {
   status: 'exploring' | 'won' | 'left' | 'wiped';
   /** The room whose cave-in trap last sprung, for the map's effect. Transient: never written to the save. */
   lastCaveIn?: string;
+  /** A story ally rescued in this run's fight (e.g. 'tamsin'), set when the fight is won; the store reads it at finishFight. */
+  rescued?: string;
 };

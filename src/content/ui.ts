@@ -12,6 +12,7 @@ export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
   trap: { emoji: '🪤', name: 'Trap' },
   nothing: { emoji: '🕸️', name: 'Nothing here' },
   boss: { emoji: '👑', name: 'Boss' },
+  felledTree: { emoji: '🪓', name: 'A felled tree' },
 };
 
 /** The map's icon for a cleared room, by its mark (game/dungeon/marks.ts); an unexplored room shows a question mark. */
@@ -22,6 +23,7 @@ export const roomMarks: Record<RoomMark, { icon: ImageSourcePropType; name: stri
   trap: { icon: require('../../assets/icons/abilities-scaled/rope-snare.png'), name: 'Trap' },
   nothing: { icon: require('../../assets/icons/abilities-scaled/dust-cloud.png'), name: 'Nothing here' },
   boss: { icon: require('../../assets/icons/relics/banner-black-crown.png'), name: 'Boss' },
+  felledTree: { icon: require('../../assets/images/map/felled_tree.png'), name: 'A felled tree' },
   gate: { icon: require('../../assets/icons/abilities-scaled/stone-tower.png'), name: 'The gatekeeper' },
   keyRoom: { icon: require('../../assets/images/map/key.png'), name: 'A key holder' },
 };
@@ -34,6 +36,7 @@ export const roomMarkHints: Record<RoomMark, string> = {
   trap: 'A trap room: answer the Traps threat, or take the hit.',
   nothing: 'An empty room.',
   boss: 'The boss room: its door needs every key.',
+  felledTree: 'A felled tree: its timber is banked when the run ends.',
   gate: 'The gatekeeper: a fight guarding a wing of the dungeon.',
   keyRoom: 'A key holder guards a key; the boss door needs them all.',
 };

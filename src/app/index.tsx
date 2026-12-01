@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,11 +23,12 @@ import { TavernPanel } from '@/components/village/TavernPanel';
 import { VillageFrieze } from '@/components/village/VillageFrieze';
 import { StoryCard } from '@/components/StoryCard';
 import { dishesText } from '@/content/dishes';
-import { guildFx } from '@/content/fx';
+import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { bridgeOpen, escapeCards, newGameText, storyCards, type StoryCardDef } from '@/content/story';
+import { bridgeOpen, escapeCards, newGameText, portraits, storyCards, type StoryCardDef } from '@/content/story';
 import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
+import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
 import { carriedHp, isKnockedOut, woundsOf } from '@/game/taverns/heal';
@@ -93,15 +94,15 @@ function Hall() {
   const reduceMotion = useReducedMotion();
   // No nav header on this route: keep the top bar clear of the status bar.
   const insets = useSafeAreaInsets();
-  const profile = useGameStore((s) => s.profile)!;
+  const profile = useGameStore((s) => s.profile);
   // Spending gold (hiring, buying, renovating) flashes brass on the gold counter.
   const fx = useFxQueue();
   const playFx = fx.play;
-  const spentFrom = useRef(profile.gold);
+  const spentFrom = useRef(profile?.gold ?? 0);
   useEffect(() => {
-    if (profile.gold < spentFrom.current) playFx('gold', guildFx.spend);
-    spentFrom.current = profile.gold;
-  }, [profile.gold, playFx]);
+    if (profile && profile.gold < spentFrom.current) playFx('gold', guildFx.spend);
+    spentFrom.current = profile?.gold ?? 0;
+  }, [profile, playFx]);
   const params = useLocalSearchParams<{ panel?: string }>();
   const [open, setOpen] = useState<VillageBuilding | null>(null);
   const [nav, setNav] = useState<NavPanel | null>(null);
@@ -117,6 +118,22 @@ function Hall() {
       if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard([storyCards['cellar-1']]);
     }, []),
   );
+  // A one-off glint on the inn the first time each wanderer appears at the door.
+  const wandererSeen = useRef<string | null>(null);
+  const wanderer = profile?.story.recruits.wanderer ?? null;
+  useEffect(() => {
+    if (wanderer && wandererSeen.current !== wanderer.hero.id) {
+      wandererSeen.current = wanderer.hero.id;
+      playFx('wanderer', actOneFx.wanderer);
+    }
+  }, [wanderer, playFx]);
+  // The kitchen opens: the renovation burst over the inn, once.
+  const wasKitchen = useRef(false);
+  const kitchenOpen = profile?.story.flags.kitchenOpen ?? false;
+  useEffect(() => {
+    if (kitchenOpen && !wasKitchen.current) playFx('kitchen', actOneFx.larderDone);
+    wasKitchen.current = kitchenOpen;
+  }, [kitchenOpen, playFx]);
   // The global nav lands here with ?panel=roster|inventory|setOut.
   const paramPanel = (navPanels as readonly string[]).includes(params.panel ?? '') ? (params.panel as NavPanel) : null;
   const shown: HallPanel = paramPanel ?? (open ? panelOfBuilding(open) : nav ?? 'overview');
@@ -130,11 +147,11 @@ function Hall() {
 
   // Re-entering the hall from another route lands on the overview; Android back closes a panel first.
   useFocusEffect(home);
-  // The build tutorial starts when the hall gains focus and the workshop can first be afforded.
+  // The build tutorial starts when the hall gains focus after Tamsin is rescued (his trigger, not gold).
   useFocusEffect(
     useCallback(() => {
       const p = useGameStore.getState().profile;
-      if (p && p.buildings.workshop.state === 'none' && p.gold >= buildings.workshop.cost && !p.seenBuildTutorial) setTut(0);
+      if (p && p.buildings.workshop.state === 'none' && p.story.flags.tamsinRescued && !p.seenBuildTutorial) setTut(0);
     }, []),
   );
   // The workshop's reveal: the first time the hall is shown after it became built, glide to it once.
@@ -149,8 +166,8 @@ function Hall() {
   );
   // Building before ever seeing the tutorial marks it seen (in the store); while it's
   // showing, the build moves it to its last step (adjusted during render, like the frieze's stages).
-  const workshopState = profile.buildings.workshop.state;
-  const seenBuildTutorial = profile.seenBuildTutorial;
+  const workshopState = profile?.buildings.workshop.state ?? ('none' as const);
+  const seenBuildTutorial = profile?.seenBuildTutorial ?? false;
   if (workshopState !== 'none' && tut !== null && tut !== 2) setTut(2);
   useEffect(() => {
     if (workshopState !== 'none' && !seenBuildTutorial) useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
@@ -175,6 +192,9 @@ function Hall() {
     useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
   }, []);
 
+  // The store nulls the profile on "Erase and start over" while this screen is still mounted under the menu: render nothing then.
+  if (!profile) return null;
+
   const wsProgress = buildProgress(profile, 'workshop');
   const workshopView = { state: workshopState, done: wsProgress?.done ?? 0, needed: wsProgress?.needed ?? buildings.workshop.buildRooms };
 
@@ -192,10 +212,19 @@ function Hall() {
           <Text style={styles.villageName}>{villageNames.village}</Text>
           <Text style={styles.guildLine}>{`${villageNames.guild} · ${profile.runsPlayed} runs`}</Text>
         </View>
-        <View>
-          <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
-          <View pointerEvents="none" style={styles.goldFx}>
-            {fx.fxAt('gold', { style: styles.fxFoot })}
+        <View style={styles.counters}>
+          {/* Banked provisions and timber sit next to the gold, but only once some have ever been banked (none before the woods). */}
+          {profile.materials.provisions > 0 || profile.materials.timber > 0 || profile.story.quests.larder.delivered > 0 ? (
+            <>
+              <IconLabel emoji={materials.provisions.emoji} icon={materials.provisions.icon} label={String(profile.materials.provisions)} size={20} />
+              <IconLabel emoji={materials.timber.emoji} icon={materials.timber.icon} label={String(profile.materials.timber)} size={20} />
+            </>
+          ) : null}
+          <View>
+            <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
+            <View pointerEvents="none" style={styles.goldFx}>
+              {fx.fxAt('gold', { style: styles.fxFoot })}
+            </View>
           </View>
         </View>
       </View>
@@ -214,7 +243,12 @@ function Hall() {
         shopTier={profile.shop.tier}
         lit={bridgeOpen(profile)}
         shopOpen={bridgeOpen(profile)}
+        kitchen={profile.story.flags.kitchenOpen}
       />
+      <View pointerEvents="none" style={styles.wandererFx}>
+        {fx.fxAt('wanderer', { style: styles.fxFoot })}
+        {fx.fxAt('kitchen', { style: styles.fxFoot })}
+      </View>
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
           <Animated.View key={shown} entering={reduceMotion ? undefined : FadeIn.duration(150)}>
@@ -232,7 +266,10 @@ function Hall() {
         <View style={[styles.tutorial, tut === 1 && styles.tutorialStep2]} pointerEvents={tut === 1 ? 'box-none' : 'auto'}>
           <View style={styles.tutorialCard}>
             <Panel>
-              <Text style={styles.tutorialTitle}>{buildTutorial.title[tut]}</Text>
+              <View style={styles.tutorialHead}>
+                <Image source={portraits.tamsin} style={styles.tutorialPortrait} resizeMode="contain" fadeDuration={0} />
+                <Text style={styles.tutorialTitle}>{buildTutorial.title[tut]}</Text>
+              </View>
               <Text style={styles.tutorialText}>{buildTutorial.text[tut]}</Text>
               {tut === 0 ? (
                 <Button
@@ -377,6 +414,8 @@ export default function Home() {
 const styles = StyleSheet.create({
   fxFoot: { left: 0, top: 0 },
   goldFx: { position: 'absolute', left: '50%', top: '100%' },
+  /** Over the inn on the frieze, where a wanderer's glint plays. */
+  wandererFx: { position: 'absolute', left: '18%', top: '16%' },
   /** The Zs' top-left, by the card's top-right corner. */
   sleep: { position: 'absolute', right: 96, top: 4 },
   screen: { flex: 1, backgroundColor: ui.background },
@@ -386,6 +425,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 36 },
   lead: { fontSize: 18, textAlign: 'center' },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8 },
+  counters: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   titleBlock: { flex: 1 },
   villageName: { fontSize: 22 },
   guildLine: { fontSize: 12, color: ui.textMuted },
@@ -410,6 +450,8 @@ const styles = StyleSheet.create({
   /** Step 2 doesn't dim or block: the site panel below stays open and its build button tappable. */
   tutorialStep2: { backgroundColor: 'transparent', justifyContent: 'flex-end', paddingBottom: 110 },
   tutorialCard: { alignSelf: 'stretch', maxWidth: 360 },
-  tutorialTitle: { fontSize: 24, marginBottom: 8 },
+  tutorialHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  tutorialPortrait: { width: 44, height: 44 },
+  tutorialTitle: { fontSize: 24, flex: 1 },
   tutorialText: { fontSize: 16, marginBottom: 12 },
 });

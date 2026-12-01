@@ -1,7 +1,7 @@
 import { healRules } from '@/content/heal';
 
 import { newProfile, startingOffer, type Profile } from '../profile';
-import { carriedHp, healAll, healAllCost, healCost, healHero, isKnockedOut, maxHpOf, woundCounts, woundsOf } from './heal';
+import { carriedHp, healAll, healAllCost, healAllProvisions, healAllProvisionsCost, healCost, healHero, healHeroProvisions, healHeroProvisionsCost, isKnockedOut, maxHpOf, woundCounts, woundsOf } from './heal';
 
 const base = () => {
   const offer = startingOffer('heal-test');
@@ -119,5 +119,40 @@ describe('healing', () => {
     // Nobody wounded: unchanged.
     const healthy = withState({}, 100, true);
     expect(healAll(healthy)).toBe(healthy);
+  });
+});
+
+describe('hot meals (provisions)', () => {
+  const withProvisions = (wounds: Record<string, number>, provisions: number): Profile => ({ ...withState(wounds, 0, true), materials: { ore: 0, provisions, timber: 0 } });
+
+  it('prices by HP missing, at least 1, rounded up, no discount', () => {
+    const p = base();
+    const id = p.roster.heroes[0].id;
+    expect(healHeroProvisionsCost(withState({ [id]: 10 }, 0, true), id)).toBe(Math.max(healRules.minPerHero, Math.ceil(healRules.provisionsPerHp * 10)));
+    expect(healHeroProvisionsCost(withState({ [id]: 1 }, 0, true), id)).toBe(healRules.minPerHero);
+    expect(healHeroProvisionsCost(withState({}, 0, true), id)).toBe(0);
+    // Heal all: the whole guild's missing HP at once (the example: ~80 HP missing ≈ 4 provisions).
+    const empty = Object.fromEntries(p.roster.heroes.map((h) => [h.id, maxHpOf(p, h.id)]));
+    const cost = healAllProvisionsCost(withState(empty, 0, true));
+    expect(cost).toBe(Math.max(healRules.minPerHero, Math.ceil(healRules.provisionsPerHp * p.roster.heroes.reduce((sum, h) => sum + maxHpOf(p, h.id), 0))));
+    expect(cost).toBeGreaterThanOrEqual(1);
+  });
+
+  it('heals one hero or the whole guild with provisions, spending them', () => {
+    const p = base();
+    const [a, b] = p.roster.heroes.map((h) => h.id);
+    const hurt = withProvisions({ [a]: 10, [b]: 20 }, 50);
+    const one = healHeroProvisions(hurt, a);
+    expect(one.wounds[a]).toBe(0);
+    expect(one.wounds[b]).toBe(20);
+    expect(one.materials.provisions).toBe(50 - healHeroProvisionsCost(hurt, a));
+    const all = healAllProvisions(hurt);
+    expect(Object.values(all.wounds).every((w) => w === 0)).toBe(true);
+    expect(all.materials.provisions).toBe(50 - healAllProvisionsCost(hurt));
+    // Refused when provisions are short, or nothing to heal.
+    const poor = withProvisions({ [a]: 10 }, 0);
+    expect(healHeroProvisions(poor, a)).toBe(poor);
+    expect(healAllProvisions(poor)).toBe(poor);
+    expect(healAllProvisions(withProvisions({}, 50))).toEqual(withProvisions({}, 50));
   });
 });

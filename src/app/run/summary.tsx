@@ -38,18 +38,32 @@ export default function RunSummary() {
   // Winning the trail plays Odda's cards on the summary, then banks.
   const oddaPending = !!run && run.status === 'won' && run.map.locationId === 'goblinTrail' && !!profile && !profile.story.seenCards.includes('odda-1');
   const [oddaDone, setOddaDone] = useState(false);
+  // The first woods run banked (won, left or wiped) plays the "someone followed you back" card before the free recruit opens.
+  const recruitPending = !!run && run.map.locationId === 'huntingWoods' && !!profile && !profile.story.recruits.firstOffered && !profile.story.seenCards.includes('first-recruit');
+  const [recruitDone, setRecruitDone] = useState(false);
+  // A rescued story ally (Tamsin) plays his cards on the summary, then banks.
+  const tamsinPending = !!run && run.rescued === 'tamsin' && !!profile && !profile.story.seenCards.includes('tamsin-1');
+  const [tamsinDone, setTamsinDone] = useState(false);
   if (!run || run.status === 'exploring') return null;
   const headline = headlines[run.status];
   const kept = run.status !== 'wiped';
   const cleared = run.visited.length - 1;
   const showOdda = oddaPending && !oddaDone;
+  const showRecruit = recruitPending && !recruitDone;
+  const showTamsin = tamsinPending && !tamsinDone;
+  const cards = showOdda ? storySequences.odda.map((id) => storyCards[id]) : showRecruit ? [storyCards['first-recruit']] : showTamsin ? storySequences.tamsin.map((id) => storyCards[id]) : null;
+  const onCardsDone = () => {
+    if (showOdda) setOddaDone(true);
+    if (showRecruit) setRecruitDone(true);
+    if (showTamsin) setTamsinDone(true);
+  };
   return (
     <View style={styles.screen}>
-      {showOdda ? (
+      {cards ? (
         <StoryCard
-          cards={storySequences.odda.map((id) => storyCards[id])}
+          cards={cards}
           onShow={(card) => updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
-          onDone={() => setOddaDone(true)}
+          onDone={onCardsDone}
         />
       ) : null}
       <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}>
@@ -72,9 +86,10 @@ export default function RunSummary() {
         {Object.entries(run.loot.consumables).map(([id, count]) => (
           <IconLabel key={id} emoji={itemById[id].emoji} icon={itemById[id].icon} label={`${count} ${itemById[id].name}`} labelStyle={!kept && styles.lost} />
         ))}
-        {run.loot.ore > 0 ? (
-          <IconLabel emoji={materialById.ore.emoji} icon={materialById.ore.icon} label={`${run.loot.ore} ${materialById.ore.name}`} labelStyle={!kept && styles.lost} />
-        ) : null}
+        {Object.entries(run.loot.materials).map(([id, count]) => {
+          const material = materialById[id as keyof typeof materialById];
+          return <IconLabel key={id} emoji={material.emoji} icon={material.icon} label={`${count} ${material.name}`} labelStyle={!kept && styles.lost} />;
+        })}
         {!kept ? (
           <>
             <Text style={styles.lost}>The squad comes home knocked out (0 HP). Levels and gear stay.</Text>
@@ -85,7 +100,7 @@ export default function RunSummary() {
       <View>
         <Button
           title={kept ? 'Bank the loot' : 'Back to the guild'}
-          disabled={banking || showOdda}
+          disabled={banking || !!cards}
           onPress={() => (kept && !reduceMotion ? setBanking(true) : bankRun())}
         />
         {banking ? (

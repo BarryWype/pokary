@@ -150,6 +150,8 @@ export type PartyMember = {
   classKeywords?: Keyword[];
   /** The Alchemist's second slot: a healing consumable. */
   potion?: ConsumableDef | null;
+  /** A story ally fighting beside the party (Tamsin): targetable, never acts, and his fall doesn't end the fight. */
+  ally?: boolean;
 };
 
 /** A member's affixes grouped by effect kind, in their order, built once per affix record: fights ask for them on every hit. */
@@ -635,6 +637,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
   // while the keyword sets are only ever read.
   const heroes: HeroState[] = heroStart.map((hero) => ({ ...hero }));
   const alive = () => heroes.filter((h) => !h.out);
+  /** The party's fighters: a story ally's fall never ends the fight, only a hero's does. */
+  const fightersAlive = () => heroes.some((h) => !h.out && !h.member.ally);
   /** What the running round showed, for the fight screen; drained after each round. */
   const events: FightEvent[] = [];
   /** The running fight, as the fight screen reads it between rounds. */
@@ -1562,6 +1566,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       }
       if (buffer) note(buffer.h.member.heroId, 'buff');
       for (const hero of attackers) {
+        // A story ally never acts: he has no attack and no clock.
+        if (hero.member.ally) continue;
         // A row swap costs the hero this attack.
         if (hero.skipNext) {
           hero.skipNext = false;
@@ -1752,8 +1758,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       // Nobody is hurt between these reads, so one pass over the conscious heroes serves.
       const living = alive();
       // While anyone stands in front, only the front row can be struck — unless the enemy reaches the back row.
+      // A story ally stands behind the back row, but the wolves cornering him reach him all the same.
       const front = living.filter((h) => h.row === 'front');
-      const reachable = !enemy.def.reachesBack && front.length > 0 ? front : living;
+      const inReach = !enemy.def.reachesBack && front.length > 0 ? front : living;
+      const reachable = [...new Set([...inReach, ...living.filter((h) => h.member.ally)])];
       // A taunt pulls every single-target attack onto its hero; a distraction leaves the weakest ally alone.
       const taunting = ctx.taunt && living.find((h) => h.member.heroId === ctx.taunt!.heroId);
       const spared = ctx.shield && reachable.length > 1 ? reachable.reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low)) : undefined;
@@ -1761,14 +1769,17 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       const attackerTags = enemyTags(enemy.def);
       // A Dragon's gaze makes its wearer a less likely target.
       const threatOf = (h: HeroState) =>
-        h.member.threat *
-        (h.row === 'back' ? formationRules.backRowWeight : 1) *
-        (1 - affixTotal(h.member, 'targetWeight') / 100) *
-        (has(h, 'guard', attackerTags)
-          ? isStrong(h, 'guard', attackerTags)
-            ? gearKeywordRules.strong.guard.targetWeight
-            : gearKeywordRules.guard.targetWeight
-          : 1);
+        // A story ally carries his own target weight (storyRules.tamsinTargetWeight), no formation factor.
+        h.member.ally
+          ? h.member.threat
+          : h.member.threat *
+            (h.row === 'back' ? formationRules.backRowWeight : 1) *
+            (1 - affixTotal(h.member, 'targetWeight') / 100) *
+            (has(h, 'guard', attackerTags)
+              ? isStrong(h, 'guard', attackerTags)
+                ? gearKeywordRules.strong.guard.targetWeight
+                : gearKeywordRules.guard.targetWeight
+              : 1);
       return { sweeping, pool, taunting, threatOf };
     };
     /** Rolls the enemy's next target from the combat stream, with today's weights. */
@@ -2239,7 +2250,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               result.cleared = true;
               return;
             }
-            if (alive().length === 0) return;
+            if (!fightersAlive()) return;
           }
           // A waiting mound's timer runs on the clock; at 0 it rises.
           for (const enemy of enemies) {
@@ -2258,6 +2269,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           // A boss event, the first time the boss crosses each of its HP shares.
           checkBossEvents(false);
           for (const hero of alive()) {
+            // A story ally has no clock: his gauge never fills.
+            if (hero.member.ally) {
+              hero.gauge = 0;
+              continue;
+            }
             // Fleet-footed: haste while in the back row.
             const rowHaste = hero.member.abilities.find((a) => a.kind === 'backRowHaste');
             const extra = rowHaste && hero.row === 'back' ? rowHaste.multiplier : 1;
@@ -2280,6 +2296,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           for (const actor of full) {
             if (actor.side === 'hero') {
               const hero = actor.actor as HeroState;
+              // A story ally has no clock: his gauge never fills past acting.
+              if (hero.member.ally) {
+                hero.gauge = 0;
+                continue;
+              }
               if (hero.out || hero.gauge < 1) continue;
               // Nothing to hit while only mounds wait: the hero holds their gauge full and doesn't waste the action.
               if (living().length > 0) {
@@ -2312,7 +2333,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               result.cleared = true;
               return;
             }
-            if (alive().length === 0) return;
+            if (!fightersAlive()) return;
           }
         }
       } finally {
@@ -2426,7 +2447,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           enemiesAttack(round);
           if (tally) tally.threat(penaltyThreat.exposed, 'taken', Object.values(result.taken).reduce((sum, n) => sum + n, 0) - takenBefore);
         }
-        if (alive().length === 0) return;
+        if (!fightersAlive()) return;
         // Raised enemies strike every round and are never targeted; a special's summons fight beside them.
         for (const ally of [...raisedAllies, ...ctx.summons]) {
           const target = enemies.find((e) => e.hp > 0);
@@ -2447,7 +2468,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           return;
         }
         if (!ambushed) enemiesAttack(round);
-        if (alive().length === 0) return;
+        if (!fightersAlive()) return;
         heroesAttack(slow);
         if (allGone()) {
           result.cleared = true;

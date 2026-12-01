@@ -6,4 +6,6 @@ export const healRules = {
   minPerHero: 1,
   /** Odda's lifelong discount: half price, never free. PLACEHOLDER, tune. */
   oddaDiscount: 0.5,
+  /** A hot meal's price per HP missing, in provisions: at least 1, rounded up, no discount. PLACEHOLDER, tune. */
+  provisionsPerHp: 0.05,
 } as const;

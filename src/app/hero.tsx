@@ -41,7 +41,7 @@ import { gearFamilyTags } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import { dismissHero, type Profile } from '@/game/profile';
-import { carriedHp, healCost, healHero, woundsOf } from '@/game/taverns/heal';
+import { carriedHp, healCost, healHero, healHeroProvisions, healHeroProvisionsCost, woundsOf } from '@/game/taverns/heal';
 import { hasPotionSlot, heroStats } from '@/game/team/team';
 import type { GearDef, GearInstance, HeroState } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -545,7 +545,7 @@ export default function HeroSheet() {
               <>
                 <HpBar hp={carriedHp(profile, hero.id)} maxHp={stats.hp} height={8} />
                 <Text style={styles.muted}>{`Carries ${carriedHp(profile, hero.id)} / ${stats.hp} HP into the next run`}</Text>
-                <View>
+                <View style={styles.healButtons}>
                   <Button
                     small
                     title={`Heal · ${healCost(profile, hero.id).price}g`}
@@ -557,6 +557,20 @@ export default function HeroSheet() {
                       fx.play('heal-spend', guildFx.spend);
                     }}
                   />
+                  {/* The kitchen's hot meal: heal from the sheet with provisions too, once it's open. */}
+                  {profile.story.flags.kitchenOpen ? (
+                    <Button
+                      small
+                      title={`Heal · ${healHeroProvisionsCost(profile, hero.id)} provisions`}
+                      disabled={(profile.materials.provisions ?? 0) < healHeroProvisionsCost(profile, hero.id)}
+                      accessibilityLabel={`Heal ${hero.name} for ${healHeroProvisionsCost(profile, hero.id)} provisions`}
+                      onPress={() => {
+                        updateProfile((p) => healHeroProvisions(p, hero.id));
+                        fx.play(`heal-${hero.id}`, fightFx.heal);
+                        fx.play('heal-spend', guildFx.spend);
+                      }}
+                    />
+                  ) : null}
                   <View pointerEvents="none" style={styles.healFx}>
                     {fx.fxAt('heal-spend', { style: styles.fxFoot })}
                   </View>
@@ -670,5 +684,6 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, flex: 1 },
   unequip: { fontSize: 14, color: ui.text, textDecorationLine: 'underline' },
   healFx: { position: 'absolute', left: '50%', top: '100%' },
+  healButtons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   fxFoot: { left: 0, top: 0 },
 });

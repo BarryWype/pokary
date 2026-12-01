@@ -1,4 +1,4 @@
-import { dungeonFx, fightFx } from '@/content/fx';
+import { actOneFx, dungeonFx, fightFx } from '@/content/fx';
 import type { FxName } from '@/content/fx.generated';
 import type { Element } from '@/game/elements';
 import type { FightEvent } from '@/game/expeditions/simulate';
@@ -12,6 +12,8 @@ type Round = {
   isBoss: (enemy: number) => boolean;
   /** A blast mob (the mine's sappers), for the Blastmaster lighting every fuse. */
   isBlast?: (enemy: number) => boolean;
+  /** A story ally among the heroes (Tamsin): his knock-out poofs like an enemy's fall. */
+  isAlly?: (hero: number) => boolean;
   enemyCount: number;
   heroCount: number;
 };
@@ -48,7 +50,7 @@ export function fxOfRound(events: FightEvent[], round: Round): { plays: [string,
     else if (e.kind === 'heal') put(`h${e.hero}`, fightFx.heal, RANK.heal);
     else if (e.kind === 'revive') put(`h${e.hero}`, fightFx.revive, RANK.heal);
     else if (e.kind === 'enemyDown') put(`e${e.enemy}`, round.isBoss(e.enemy) ? fightFx.bossDown : fightFx.enemyDown, RANK.down);
-    else if (e.kind === 'heroDown') put(`h${e.hero}`, fightFx.heroDown, RANK.down);
+    else if (e.kind === 'heroDown') put(`h${e.hero}`, round.isAlly?.(e.hero) ? actOneFx.tamsinDown : fightFx.heroDown, RANK.down);
     else if (e.kind === 'consumable' && e.itemId === 'smokeBomb') for (let i = 0; i < round.enemyCount; i++) put(`e${i}`, fightFx.smokeBomb, RANK.hit);
     else if (e.kind === 'consumable' && e.itemId === 'holyWater') for (let i = 0; i < round.heroCount; i++) put(`h${i}`, dungeonFx.consecrate, RANK.heal);
     else if (e.kind === 'rise') put(`e${e.enemy}`, dungeonFx.undeadRise, RANK.down);

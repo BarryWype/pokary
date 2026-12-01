@@ -88,13 +88,13 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       special.set(id, 'wingEnd');
     }
   }
+  const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
   if (small) {
-    // A small story map: no gate, antechamber, wings or weight draws — each room keeps its fixed type.
-    for (const [id, char] of charOf) if (char !== 'S' && char !== 'X') types.set(id, fixedTypes.get(id) ?? 'nothing');
+    // A small map: no gate, antechamber or wings — each room keeps its fixed type, or is drawn from the location's own roomWeights (the woods).
+    for (const [id, char] of charOf) if (char !== 'S' && char !== 'X') types.set(id, fixedTypes.get(id) ?? (location.roomWeights ? weightOf(location.roomWeights) : 'nothing'));
   } else {
     const sideRooms = new Set(doors.filter((d) => d.lock === 'side').flatMap((d) => [d.a, d.b]).filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1));
     for (const id of sideRooms) types.set(id, 'loot');
-    const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
     const outer = shuffled(rng, [...charOf].filter(([id, char]) => char === 'o' && !types.has(id)).map(([id]) => id));
     for (const id of outer) types.set(id, weightOf(mapRules.outerWeights));
     // A fight right by the way in.
@@ -125,8 +125,12 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     if (special.get(id) === 'wingEnd') return { enemies: [rival, weakMobs[rng.int(0, weakMobs.length - 1)]], scale: mapRules.scales.miniBoss };
     if (type === 'fight') return { enemies: bandOf(), scale: 1 };
     if (type === 'boss') {
-      // A story map's camp keeps its own guard instead of the pools' boss.
-      if (location.endRoom) return { enemies: [...location.endRoom.enemies], scale: location.endRoom.scale ?? 1 };
+      // A story map's camp keeps its own guard instead of the pools' boss; `also` rides along with its chance.
+      if (location.endRoom) {
+        const enemies = [...location.endRoom.enemies];
+        if (location.endRoom.also && rng.chance(location.endRoom.also.chance)) enemies.push(location.endRoom.also.mob);
+        return { enemies, scale: location.endRoom.scale ?? 1 };
+      }
       return { enemies: [boss], scale: 1 };
     }
     return { enemies: [], scale: 1 };
@@ -172,4 +176,38 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     };
   }
   return { locationId: location.id, templateId: template.id, mirrored, seed, width, height, rooms, doors, start };
+}
+
+/**
+ * Tamsin's room (act-one-part-2 §6): on a woods run where he's been heard of
+ * but not yet rescued, the room furthest from the way in that isn't the X
+ * room becomes his — a fight room with the fixed wolves and him cornered in it.
+ * Returns the map unchanged when there's no such room.
+ */
+export function placeAllyRoom(map: DungeonMap, enemies: string[], ally: { id: string; hp: number }): DungeonMap {
+  const dist = new Map<string, number>([[map.start, 0]]);
+  const queue = [map.start];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    for (const next of neighbours(map.doors, id)) {
+      if (!dist.has(next)) {
+        dist.set(next, dist.get(id)! + 1);
+        queue.push(next);
+      }
+    }
+  }
+  let pick: string | null = null;
+  for (const [id, room] of Object.entries(map.rooms)) {
+    if (id === map.start || room.type === 'boss') continue;
+    if ((dist.get(id) ?? -1) > (pick === null ? -1 : (dist.get(pick) ?? -1))) pick = id;
+  }
+  if (!pick) return map;
+  const room = map.rooms[pick];
+  return {
+    ...map,
+    rooms: {
+      ...map.rooms,
+      [pick]: { ...room, type: 'fight', enemies: [...enemies], scale: 1, threats: [{ id: 'beasts', level: 1 }], ally },
+    },
+  };
 }

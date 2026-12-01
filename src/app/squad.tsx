@@ -22,9 +22,11 @@ const choicesFor = (stock: Record<string, number>, own: string | null) => [
 export default function Squad() {
   const router = useRouter();
   const { location } = useLocalSearchParams<{ location?: string }>();
-  const profile = useGameStore((s) => s.profile)!;
+  const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const startRun = useGameStore((s) => s.startRun);
+  // The store nulls the profile on "Erase and start over" while this screen is still mounted under the menu: render nothing then.
+  if (!profile) return null;
   const inSquad = (id: string) => profile.squad.find((s) => s.heroId === id);
   return (
     <View style={styles.screen}>

@@ -52,7 +52,7 @@ jest.mock('expo-router', () => ({
 const offer = startingOffer('screens');
 const freshProfile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
 /** The usual test guild: past the escape, the cellar and Odda's rescue, so the world is open as it used to be. */
-const profile = { ...freshProfile, story: { ...freshProfile.story, flags: { escaped: true, cellarCleared: true, oddaRescued: true } } };
+const profile = { ...freshProfile, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
 const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
 /** The run inside the fight room next to the way in. */
 const inFight = () => {
@@ -208,7 +208,7 @@ describe('the screens', () => {
 
   it('opens the hall’s building panels from the frieze and renovates the inn (workshop built)', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 100, buildings: { workshop: { state: 'built' } } }, run: null });
+      useGameStore.setState({ profile: { ...profile, gold: 100, buildings: { workshop: { state: 'built' } }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true, tamsinRescued: true } } }, run: null });
     });
     const tree = render(<Home />);
     expect(textOf(tree)).toContain('Dungeons');
@@ -248,8 +248,9 @@ describe('the screens', () => {
     const { tavern: _tavern, ...v4profile } = profile;
     const migrated = migrateV4toV5({ offer: null, profile: v4profile, run: null } as never);
     expect(migrated.profile!.tavern).toEqual({ offer: [], hired: [] });
+    const opened = { ...migrated.profile!, story: { ...migrated.profile!.story, flags: { ...migrated.profile!.story.flags, kitchenOpen: true } } };
     act(() => {
-      useGameStore.setState({ profile: migrated.profile, run: null });
+      useGameStore.setState({ profile: opened, run: null });
     });
     const tree = render(<Home />);
     act(() => {
@@ -266,6 +267,27 @@ describe('the screens', () => {
       useGameStore.setState({ profile, run: fresh(), entered: true });
     });
     expect(textOf(render(<Home />))).toContain('/run/map');
+  });
+
+  it('does not crash when the save is erased while the hall and squad screens are still mounted under the menu', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null, entered: true });
+    });
+    const home = render(<Home />);
+    const squad = render(<Squad />);
+    expect(textOf(home)).toContain('Hollowmere');
+    // "Erase and start over" from the menu nulls the profile while both screens stay mounted.
+    act(() => {
+      useGameStore.getState().newGame();
+    });
+    expect(useGameStore.getState().profile).toBeNull();
+    // The hall swaps to the new-game screen; the squad screen renders nothing instead of crashing.
+    expect(textOf(home)).toContain('Who carries you out?');
+    expect(textOf(squad)).toBe('null');
+    act(() => {
+      home.unmount();
+      squad.unmount();
+    });
   });
 
   it('shows the location and the squad', () => {
@@ -327,7 +349,7 @@ describe('the screens', () => {
 
   it('puffs dust on a recruit’s card as they are hired', () => {
     const recruit = startingOffer('tavern-fx')[0];
-    const withOffer = { ...profile, gold: 500, tavern: { offer: [recruit], hired: [false] } };
+    const withOffer = { ...profile, gold: 500, tavern: { offer: [recruit], hired: [false] }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true } } };
     act(() => {
       useGameStore.setState({ profile: withOffer, run: null, entered: true });
     });

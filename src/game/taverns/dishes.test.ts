@@ -1,8 +1,10 @@
 import { dishesRules } from '@/content/dishes';
 import { newProfile, startingOffer } from '@/game/profile';
 
-import { anyWounded, canWashUp, cleanliness, dealPlates, isClean, washUpHeal, wipe, type Plate } from './dishes';
-import { healAllCost } from './heal';
+import { larderTeaseLine } from '@/content/story';
+
+import { anyWounded, canWashUp, cleanliness, dealPlates, isClean, sinkTeaseLine, washUpHeal, wipe, type Plate } from './dishes';
+import { healAllCost, healAllProvisionsCost } from './heal';
 
 /** Scrubs `passes` zig-zag strokes down the plate, one row per pass, and returns the plate. */
 function scrub(plate: Plate, passes: number): Plate {
@@ -117,5 +119,32 @@ describe('canWashUp', () => {
     // Exactly enough gold still counts as able to pay.
     const exact = { ...wounded, gold: healAllCost(wounded).price };
     expect(canWashUp(exact)).toBe(false);
+  });
+
+  it('counts provisions too: the dishes open only when the guild can afford neither gold nor a hot meal', () => {
+    const base = profile();
+    const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
+    const mealPrice = healAllProvisionsCost(wounded);
+    expect(mealPrice).toBeGreaterThan(0);
+    // Gold only: no dishes. Provisions only: no dishes. Both: no. Neither: yes.
+    const goldOnly = { ...wounded, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
+    expect(canWashUp(goldOnly)).toBe(false);
+    const provisionsOnly = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0 } };
+    expect(canWashUp(provisionsOnly)).toBe(false);
+    const both = { ...wounded, gold: healAllCost(wounded).price, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
+    expect(canWashUp(both)).toBe(false);
+    const neither = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice - 1, timber: 0 } };
+    expect(canWashUp(neither)).toBe(true);
+  });
+
+  it('teases with the larder line when it is the provisions that could pay', () => {
+    const base = profile();
+    const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
+    const mealPrice = healAllProvisionsCost(wounded);
+    const provisionsCouldPay = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
+    expect(sinkTeaseLine(provisionsCouldPay)).toBe(larderTeaseLine);
+    // Gold can pay: one of the usual lines, not the larder one.
+    const goldCanPay = { ...wounded, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
+    expect(sinkTeaseLine(goldCanPay)).not.toBe(larderTeaseLine);
   });
 });

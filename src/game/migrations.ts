@@ -1,3 +1,5 @@
+import type { MaterialId } from '@/content/materials';
+
 import type { Row } from './expeditions/simulate';
 import type { RunState } from './dungeon/types';
 import type { Profile } from './profile';
@@ -5,7 +7,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -104,7 +106,7 @@ export function migrateV5toV6(_save: unknown): Save {
 type SaveV6 = Omit<Save, 'profile'> & {
   profile: (Omit<Profile, 'cleared' | 'materials' | 'seenUnlocks'> & {
     cleared?: Record<string, number>;
-    materials?: { ore: number };
+    materials?: Partial<Record<MaterialId, number>>;
     seenUnlocks?: string[];
   }) | null;
 };
@@ -122,7 +124,7 @@ export function migrateV6toV7(save: SaveV6): Save {
     profile: {
       ...save.profile,
       cleared: save.profile.cleared ?? {},
-      materials: save.profile.materials ?? { ore: 0 },
+      materials: { ore: 0, provisions: 0, timber: 0, ...save.profile.materials },
       seenUnlocks: save.profile.seenUnlocks ?? [],
     },
   };
@@ -137,8 +139,17 @@ export function migrateV7toV8(_save: unknown): Save {
   return { offer: null, profile: null, run: null };
 }
 
+/**
+ * v8 → v9: Act I part 2 changed the saved state (materials beyond ore, the
+ * story quests and recruits, the woods). Before the first public build, older
+ * saves reset to a fresh save, which lands on the new-game screen.
+ */
+export function migrateV8toV9(_save: unknown): Save {
+  return { offer: null, profile: null, run: null };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

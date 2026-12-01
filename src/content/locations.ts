@@ -9,9 +9,11 @@ import { cemeteryTemplates } from './templates/cemetery';
 import { caveTemplates } from './templates/cave';
 import { mineTemplates } from './templates/mine';
 import { cellarTemplates, trailTemplates } from './templates/trail';
+import { woodsTemplates } from './templates/woods';
+import type { MaterialId } from './materials';
 
-/** The room types a zone's free cells are drawn from. */
-type FillableRoomType = Exclude<RoomType, 'start' | 'boss'>;
+/** The room types a dungeon's free cells are drawn from (felledTree is the woods' own). */
+type FillableRoomType = Exclude<RoomType, 'start' | 'boss' | 'felledTree'>;
 
 /** The restless dead (§2 of doc/design/new-dungeons-prompt.md): what rises, when, and what finishes it for good. */
 export type RestlessRules = {
@@ -31,8 +33,8 @@ export type LocationDef = {
   name: string;
   emoji: string;
   tier: number;
-  /** 'story' places are one-time (done, they vanish from Set Out); 'dungeon' is the repeatable kind. */
-  kind: 'story' | 'dungeon';
+  /** 'story' places are one-time (done, they vanish from Set Out); 'dungeon' is the repeatable kind; 'repeatable' is a story-era zone that never vanishes. */
+  kind: 'story' | 'dungeon' | 'repeatable';
   templates: MapTemplate[];
   /** The PQ dungeons whose fights and bosses fill the rooms. */
   pools: string[];
@@ -47,8 +49,10 @@ export type LocationDef = {
   daylight?: true;
   /** Multiplies every room's enemy HP and damage, on top of the usual scales. PLACEHOLDER, tune. */
   enemyScale?: number;
-  /** The X room's enemies and scale, by mob or boss id, instead of the pools' boss. */
-  endRoom?: { enemies: string[]; scale?: number };
+  /** The X room's enemies and scale, by mob or boss id, instead of the pools' boss; `also` rides along with a chance. */
+  endRoom?: { enemies: string[]; scale?: number; also?: { mob: string; chance: number } };
+  /** A small map's free rooms drawn by weight instead of fixed types (the woods' own). */
+  roomWeights?: Partial<Record<RoomType, number>>;
   /** A fixed hoard for the X room, instead of the usual boss loot. */
   endLoot?: { gold: number; items: string[]; gear?: { slot: 'weapon' | 'armor' | 'helmet' | 'offhand'; rarity: 'common' } };
   /** Torches the run starts with; runRules.torches when absent. */
@@ -63,8 +67,8 @@ export type LocationDef = {
   rewards?: { gold?: Partial<Record<string, [number, number]>>; xp?: Partial<Record<string, number>> };
   /** Consumables only this location drops, added to lootRules.consumables. */
   extraConsumables?: { itemId: string; weight: number }[];
-  /** A material banked from this location's rooms (§5). */
-  ore?: { fight: [number, number]; loot: [number, number]; boss: [number, number] };
+  /** The materials banked from this location's rooms, per room slot (§5; the mine keeps exactly its ore numbers). */
+  materials?: Partial<Record<MaterialId, { fight?: [number, number]; loot?: [number, number]; boss?: [number, number]; felledTree?: [number, number] }>>;
   /** The location's own pixel art: the map panel's floor tile, the Set Out card's emblem and vignette. */
   art: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
 };
@@ -135,6 +139,36 @@ export const locations: LocationDef[] = [
     },
   },
   {
+    id: 'huntingWoods',
+    name: 'The Hunting Woods',
+    emoji: '🌲',
+    tier: 1,
+    kind: 'repeatable',
+    templates: woodsTemplates,
+    pools: ['forestEdge'],
+    threatWeights: { beasts: 5, darkness: 2 },
+    advice: 'Torches, and watch for what hunts back.',
+    unlock: { flag: 'oddaRescued' },
+    // Not daylight: six torches, then the dark. PLACEHOLDER, tune.
+    torches: 6,
+    // The woods' own room weights for a small map. PLACEHOLDER, tune.
+    roomWeights: { fight: 4, loot: 2, felledTree: 1, nothing: 1 },
+    // Old one-eye at the far end, alone or with a wolf pup. PLACEHOLDER, tune.
+    endRoom: { enemies: ['oldOneEye'], scale: 0.4, also: { mob: 'forestWolfPup', chance: 0.5 } },
+    // Lower than the caves: a full clear pays about 25 to 35 gold. PLACEHOLDER, tune.
+    rewards: { gold: { fight: [2, 5], loot: [5, 12], boss: [12, 18] } },
+    // A full clear gives about 11 to 13 provisions and 3 to 6 timber. PLACEHOLDER, tune.
+    materials: {
+      provisions: { fight: [1, 2], loot: [2, 3], boss: [4, 4] },
+      timber: { loot: [1, 2], felledTree: [3, 3] },
+    },
+    art: {
+      floor: require('../../assets/images/map/forest_floor.png'),
+      emblem: require('../../assets/images/locations/woods_emblem.png'),
+      vignette: require('../../assets/images/locations/woods_vignette.png'),
+    },
+  },
+  {
     id: 'cave',
     name: 'The Gnawing Caves',
     emoji: '🕳️',
@@ -185,7 +219,7 @@ export const locations: LocationDef[] = [
     torches: 10,
     caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
     rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },
-    ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] },
+    materials: { ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] } },
     art: {
       floor: require('../../assets/images/map/mine_rock.png'),
       emblem: require('../../assets/images/locations/mine_emblem.png'),

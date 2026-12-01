@@ -69,3 +69,37 @@ export function healAll(profile: Profile): Profile {
   for (const hero of profile.roster.heroes) if (wounds[hero.id] > 0) wounds[hero.id] = 0;
   return { ...profile, gold: profile.gold - price, wounds };
 }
+
+/** The HP the guild is missing in total (what a hot meal would cook for). */
+const missingHp = (profile: Pick<Profile, 'roster' | 'wounds'>): number =>
+  profile.roster.heroes.reduce((sum, h) => sum + woundsOf(profile, h.id), 0);
+
+/** Healing the whole guild with hot meals: provisions per HP missing, at least 1, rounded up, no discount. */
+export function healAllProvisionsCost(profile: Pick<Profile, 'roster' | 'wounds'>): number {
+  const missing = missingHp(profile);
+  if (missing <= 0) return 0;
+  return Math.max(healRules.minPerHero, Math.ceil(healRules.provisionsPerHp * missing));
+}
+
+/** Healing one hero with a hot meal: the same per-HP price for their wounds alone. */
+export function healHeroProvisionsCost(profile: Pick<Profile, 'roster' | 'wounds'>, heroId: string): number {
+  const missing = woundsOf(profile, heroId);
+  if (missing <= 0) return 0;
+  return Math.max(healRules.minPerHero, Math.ceil(healRules.provisionsPerHp * missing));
+}
+
+/** Heals one hero with provisions (the kitchen's hot meal): refuses when provisions are short or there is nothing to heal. */
+export function healHeroProvisions(profile: Profile, heroId: string): Profile {
+  const price = healHeroProvisionsCost(profile, heroId);
+  if (price <= 0 || (profile.materials.provisions ?? 0) < price) return profile;
+  return { ...profile, materials: { ...profile.materials, provisions: (profile.materials.provisions ?? 0) - price }, wounds: { ...profile.wounds, [heroId]: 0 } };
+}
+
+/** Heals every wounded hero with provisions: refuses when provisions are short or nobody is wounded. */
+export function healAllProvisions(profile: Profile): Profile {
+  const price = healAllProvisionsCost(profile);
+  if (price <= 0 || (profile.materials.provisions ?? 0) < price) return profile;
+  const wounds = { ...profile.wounds };
+  for (const hero of profile.roster.heroes) if (wounds[hero.id] > 0) wounds[hero.id] = 0;
+  return { ...profile, materials: { ...profile.materials, provisions: (profile.materials.provisions ?? 0) - price }, wounds };
+}
