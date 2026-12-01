@@ -10,7 +10,7 @@ import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { shopFx, villageFx, workshopFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 
-import { sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
+import { preOddaGates, sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
 import { villageLayout as computeLayout } from '@/game/village/layout';
 import type { InnTier } from '@/game/types';
 import { bronze, ui } from '@/theme';
@@ -42,6 +42,10 @@ type Props = {
   highlight?: VillageBuilding | null;
   /** The shop's tier, so an upgrade can burst over it. */
   shopTier?: number;
+  /** The inn is lit (after Odda): before that, no lights layer and no smoke. */
+  lit?: boolean;
+  /** The shop is open (after Odda): before that it is shuttered and its panel unreachable. */
+  shopOpen?: boolean;
 };
 
 const P = F.pointsPerWu;
@@ -62,7 +66,7 @@ const isDay = () => {
   return h >= villageDayHours.start && h < villageDayHours.end;
 };
 
-export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier }: Props) {
+export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier, lit = true, shopOpen = true }: Props) {
   const reduceMotion = useReducedMotion();
   // The frieze is full-width, so the window width is the frame width; onLayout keeps it honest on rotation.
   const { width: windowWidth } = useWindowDimensions();
@@ -162,6 +166,16 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
     shownShopTier.current = shopTier;
     playFx('shop-burst', shopFx.upgradeBurst);
   }, [shopTier, playFx]);
+
+  // The inn lights up once Odda is rescued: the existing lights cross-fade in and the smoke starts, with the renovation burst once.
+  const wasLit = useRef(lit);
+  useEffect(() => {
+    if (lit && !wasLit.current) {
+      playFx('inn-dust', villageFx.renovate.dust);
+      playFx('inn-burst', villageFx.renovate.burst);
+    }
+    wasLit.current = lit;
+  }, [lit, playFx]);
 
   // Glide to a building once when `glideTo` changes (no onSelect: the panel isn't opened).
   const glidedTo = useRef<VillageBuilding | null>(null);
@@ -282,7 +296,7 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
                 </Animated.View>
               </>
             )}
-            {/* 4. lit windows and lanterns, flickering on their own layer */}
+            {/* 4. lit windows and lanterns, flickering on their own layer (the inn's only once it is lit) */}
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightsStyle]}>
               {building(layout.shop.cx, villageBoxes.shop, villageArt.shop.lights)}
               {building(layout.lamp.cx, villageBoxes.lamp, villageArt.lamp.lights)}
@@ -298,23 +312,27 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
                     </>
                   )
                 : null}
-              {prevTier === null ? (
-                building(layout.inn.cx, villageBoxes.inn, inn.lights)
-              ) : (
-                <>
-                  {building(layout.inn.cx, villageBoxes.inn, innPrev!.lights)}
-                  <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, innFadeStyle]}>
-                    {building(layout.inn.cx, villageBoxes.inn, inn.lights)}
-                  </Animated.View>
-                </>
-              )}
+              {lit ? (
+                prevTier === null ? (
+                  building(layout.inn.cx, villageBoxes.inn, inn.lights)
+                ) : (
+                  <>
+                    {building(layout.inn.cx, villageBoxes.inn, innPrev!.lights)}
+                    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, innFadeStyle]}>
+                      {building(layout.inn.cx, villageBoxes.inn, inn.lights)}
+                    </Animated.View>
+                  </>
+                )
+              ) : null}
             </Animated.View>
-            {/* 5. chimney smoke */}
-            {innSmokeEmitters[tier].map(([ex, ey], i) =>
-              Array.from({ length: A.smokePuffs }, (_, j) => (
-                <SmokePuff key={`${i}-${j}`} x={(layout.inn.cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
-              )),
-            )}
+            {/* 5. chimney smoke (the inn's only once it is lit) */}
+            {lit
+              ? innSmokeEmitters[tier].map(([ex, ey], i) =>
+                  Array.from({ length: A.smokePuffs }, (_, j) => (
+                    <SmokePuff key={`${i}-${j}`} x={(layout.inn.cx + ex) * P} y={ey * P} delay={j * A.smokeStaggerSeconds * 1000} reduceMotion={reduceMotion} />
+                  )),
+                )
+              : null}
             {workshop.state !== 'none'
               ? workshopSmokeEmitters[wsStage].map(([ex, ey], i) =>
                   Array.from({ length: A.smokePuffs }, (_, j) => (
@@ -335,12 +353,14 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
             {/* 7. tap targets and name tags */}
             {targets.map(({ b, cx, hot }) => {
               const shown = b === 'inn' || open === b || highlight === b;
-              const tagText = b === 'inn' ? villageNames.inn : b === 'shop' ? villageNames.shop : b === 'west' ? westTag : villageNames.site;
+              const shuttered = b === 'shop' && !shopOpen;
+              const tagText = shuttered ? preOddaGates.shopTag : b === 'inn' ? villageNames.inn : b === 'shop' ? villageNames.shop : b === 'west' ? westTag : villageNames.site;
               return (
                 <Pressable
                   key={b}
                   accessibilityRole="button"
-                  accessibilityLabel={b === 'west' ? westTag : villageLabels[b]}
+                  accessibilityLabel={shuttered ? preOddaGates.shopTag : b === 'west' ? westTag : villageLabels[b]}
+                  disabled={shuttered}
                   hitSlop={6}
                   onPress={() => select(b)}
                   style={{ position: 'absolute', left: (cx + hot.x) * P, top: hot.y * P, width: hot.w * P, height: hot.h * P }}

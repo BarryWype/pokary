@@ -11,7 +11,7 @@ import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
 import { doorId, generateMap, neighbours } from './generate';
-import { bossLoot, fightLoot, lootRoom, takeFinds } from './loot';
+import { bossLoot, endLoot, fightLoot, lootRoom, takeFinds } from './loot';
 import type { Door, Room, RunHero, RunState } from './types';
 
 // The run through a location's map, room by room. Pure: every function takes
@@ -32,8 +32,12 @@ export function maxCharges(roster: Roster, heroId: string) {
   return healingPotion(itemId) ? fightRules.consumableCharges.potion : fightRules.consumableCharges.other;
 }
 
-/** A new run: the location's map from the seed, the squad at full HP with full consumables, standing at the way in. */
-export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string): RunState {
+/**
+ * A new run: the location's map from the seed, the squad at their carried HP
+ * (max HP minus their wounds, at least 0) with full consumables, standing at
+ * the way in.
+ */
+export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}): RunState {
   const location = locationById[locationId];
   const map = generateMap(location, seed);
   return {
@@ -51,7 +55,7 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
       return {
         heroId: slot.heroId,
         row: slot.row,
-        hp: partyMember(roster, hero).maxHp,
+        hp: Math.max(0, partyMember(roster, hero).maxHp - (wounds[slot.heroId] ?? 0)),
         out: false,
         consumableCharges: maxCharges(roster, slot.heroId),
         potionLeft: hasPotionSlot(hero) && !!hero.equipment.potion,
@@ -170,7 +174,10 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
   const location = locationById[run.map.locationId];
   const members = runParty(run, roster);
   const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
-  const fight: RoomFight = { name: room.type, enemies: roomEnemies(room), isBoss: BOSSES.has(room.type), threats: roomThreats(run, room), tier: location.tier, restless: location.restless };
+  // A story map's X room (location.endRoom) ends the run like a boss, but fights as a normal room: the boss scales,
+  // wind-ups and aura are for a pool's real boss, and stacked on the story map's own scale they left the camp hitting for 0.
+  const isBoss = BOSSES.has(room.type) && !location.endRoom;
+  const fight: RoomFight = { name: room.type, enemies: roomEnemies(room), isBoss, threats: roomThreats(run, room), tier: location.tier, restless: location.restless };
   return { party, room: fight, seed: room.seed, carry: run.carry ?? undefined };
 }
 
@@ -212,11 +219,13 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
   if (!canEnter(run, id)) return run;
   const room = run.map.rooms[id];
   const location = locationById[run.map.locationId];
+  // Daylight: no torch burns and the dark never rises.
+  const daylight = location.daylight === true;
   let next: RunState = {
     ...run,
     pending: null,
-    torches: Math.max(0, run.torches - 1),
-    darkness: run.torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
+    torches: daylight ? run.torches : Math.max(0, run.torches - 1),
+    darkness: daylight || run.torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
     lastCaveIn: undefined,
   };
   if (isFightRoom(room)) return { ...next, pending: { kind: 'fight', roomId: id, from: run.at, inputs: [], tick: 0 } };
@@ -256,7 +265,8 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   };
   if (result.result === 'lost') return { ...next, status: 'wiped' };
   if (result.result === 'timeout') return { ...next, at: from };
-  const finds = fightLoot(room, location);
+  // A story map's X room pays its fixed hoard instead of the fight's and the boss's loot.
+  const finds = room.type === 'boss' && location.endLoot ? endLoot(room, location) : fightLoot(room, location);
   const won: RunState = {
     ...next,
     visited: [...next.visited, roomId],
@@ -264,7 +274,10 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
     keys: room.keyFor ? [...next.keys, room.keyFor] : next.keys,
     loot: takeFinds(next.loot, finds),
   };
-  if (room.type === 'boss') return { ...won, status: 'won', loot: takeFinds(won.loot, bossLoot(room, location)) };
+  if (room.type === 'boss') {
+    if (location.endLoot) return { ...won, status: 'won' };
+    return { ...won, status: 'won', loot: takeFinds(won.loot, bossLoot(room, location)) };
+  }
   return { ...won, pending: { kind: 'loot', roomId, finds } };
 }
 

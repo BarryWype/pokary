@@ -1,5 +1,5 @@
 import { heroClasses } from '@/content/heroes';
-import { runRules } from '@/content/locations';
+import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
 import { baseClasses, rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
@@ -8,7 +8,9 @@ import type { SquadSlot } from './dungeon/run';
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
-import { addXp, healingPotion } from './team/team';
+import { newStory, storyAfterRun, type StoryState } from './story';
+import { addXp, healingPotion, heroStats } from './team/team';
+import { isKnockedOut } from './taverns/heal';
 import type { GearDef, InnTier, Roster } from './types';
 import { settleBuildings, type BuildingId, type BuildingState } from './village/build';
 import { restockIfDue, rollStock, type ShopState } from './village/shop';
@@ -24,8 +26,10 @@ export type Profile = {
   lockpicks: number;
   gold: number;
   runsPlayed: number;
-  /** Heroes sitting out after a wipe, with the runs they still sit out. */
-  injured: Record<string, number>;
+  /** Act I's story state: the beats reached and the story cards already shown. */
+  story: StoryState;
+  /** Each hero's wounds: HP missing, carried between runs (src/game/taverns/heal.ts). */
+  wounds: Record<string, number>;
   squad: SquadSlot[];
   /** The tavern's free recruit after the first run: its offer, until one is taken. */
   freeRecruit: { offer: Recruit[]; claimed: boolean } | null;
@@ -67,7 +71,8 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     lockpicks: 0,
     gold: 0,
     runsPlayed: 0,
-    injured: {},
+    story: newStory(),
+    wounds: {},
     squad: chosen.map((r, i) => ({ heroId: r.hero.id, row: i === 0 ? 'front' : 'back' })),
     freeRecruit: null,
     tavern: { offer: [], hired: [] },
@@ -85,11 +90,9 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
   return { ...base, shop: rollStock(base) };
 }
 
-export const isInjured = (profile: Profile, heroId: string) => (profile.injured[heroId] ?? 0) > 0;
-
 /**
  * Kicks a hero out of the guild for good: out of the roster, the squad and the
- * injured list. Their equipped pieces stay in the stash, unequipped.
+ * wounds. Their equipped pieces stay in the stash, unequipped.
  */
 export function dismissHero(profile: Profile, heroId: string): Profile {
   if (!profile.roster.heroes.some((h) => h.id === heroId)) return profile;
@@ -97,15 +100,15 @@ export function dismissHero(profile: Profile, heroId: string): Profile {
     ...profile,
     roster: { ...profile.roster, heroes: profile.roster.heroes.filter((h) => h.id !== heroId) },
     squad: profile.squad.filter((s) => s.heroId !== heroId),
-    injured: Object.fromEntries(Object.entries(profile.injured).filter(([id]) => id !== heroId)),
+    wounds: Object.fromEntries(Object.entries(profile.wounds).filter(([id]) => id !== heroId)),
   };
 }
 
-/** Puts a hero in the squad (a free spot, or in place of `replace`) or takes them out. */
+/** Puts a hero in the squad (a free spot, or in place of `replace`) or takes them out. A knocked-out hero can't join. */
 export function setSquad(profile: Profile, heroId: string, inSquad: boolean, replace?: string): Profile {
   const without = profile.squad.filter((s) => s.heroId !== heroId && s.heroId !== (inSquad ? replace : undefined));
   if (!inSquad) return { ...profile, squad: without };
-  if (isInjured(profile, heroId) || without.length >= squadSize) return profile;
+  if (isKnockedOut(profile, heroId) || without.length >= squadSize) return profile;
   return { ...profile, squad: [...without, { heroId, row: 'back' }] };
 }
 
@@ -161,18 +164,33 @@ export function equipConsumable(profile: Profile, heroId: string, itemId: string
 /**
  * A finished run back home. Won or left: its gold, gear and consumables are
  * banked and the squad shares its XP. Wiped: the loot is lost and the squad
- * sits out the next run. Either way the injured heal a run, the run's explored
+ * comes home knocked out (0 HP, wounds at max). Either way the run's explored
  * rooms are counted (won, left or wiped: the rooms were explored either way),
- * the first run opens the tavern's free recruit, and the buildings and the
- * shop settle against the new roomsExplored.
+ * a won story run sets its story flag, the first run banked after Odda's
+ * rescue opens the tavern's free recruit, and the buildings and the shop
+ * settle against the new roomsExplored.
+ *
+ * Wounds are recorded from the run's end HP — but never before Odda is
+ * rescued, and never on a story map (kind 'story'): the escort patches itself
+ * up on the road, and a story wipe just means retry.
  */
 export function bankRun(profile: Profile, run: RunState): Profile {
   const squad = run.heroes.map((h) => h.heroId);
   const kept = run.status === 'won' || run.status === 'left';
-  const injured = Object.fromEntries(
-    Object.entries(profile.injured).flatMap(([id, runs]) => (runs - 1 > 0 && !squad.includes(id) ? [[id, runs - 1]] : [])),
-  );
-  if (!kept) for (const id of squad) injured[id] = runRules.injuredRuns;
+  const location = locationById[run.map.locationId];
+  const story = storyAfterRun(profile.story, run);
+  // Wounds: max HP minus the run's end HP (a hero who was out, or a wiped
+  // squad, is at max wounds — knocked out). Only after Odda, and never on a story map.
+  const wounds = { ...profile.wounds };
+  if (story.flags.oddaRescued && location.kind !== 'story') {
+    for (const h of run.heroes) {
+      const hero = profile.roster.heroes.find((x) => x.id === h.heroId);
+      if (!hero) continue;
+      const maxHp = heroStats(profile.roster, hero).hp;
+      const endHp = run.status === 'wiped' || h.out ? 0 : h.hp;
+      wounds[h.heroId] = Math.max(0, Math.round(maxHp - endHp));
+    }
+  }
   const consumables = { ...profile.consumables };
   if (kept) for (const [id, count] of Object.entries(run.loot.consumables)) consumables[id] = (consumables[id] ?? 0) + count;
   const heroes = profile.roster.heroes.map((h) => (kept && squad.includes(h.id) ? addXp(h, run.loot.xp) : h));
@@ -191,12 +209,14 @@ export function bankRun(profile: Profile, run: RunState): Profile {
     gold: profile.gold + (kept ? run.loot.gold : 0),
     cleared,
     materials,
-    injured,
-    // Injured heroes leave the squad.
-    squad: profile.squad.filter((s) => !(injured[s.heroId] > 0)),
+    story,
+    wounds,
+    // Knocked-out heroes leave the squad.
+    squad: profile.squad.filter((s) => !isKnockedOut({ ...profile, wounds }, s.heroId)),
     runsPlayed,
     roomsExplored,
-    freeRecruit: profile.freeRecruit ?? (runsPlayed === 1 ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
+    // The free recruit opens on the first run banked after Odda's rescue (the rescue run itself doesn't count).
+    freeRecruit: profile.freeRecruit ?? (profile.story.flags.oddaRescued ? { offer: freeRecruitOffer(profile, squad), claimed: false } : null),
     tavern: { offer: tavernOffer(profile.seed, runsPlayed), hired: Array(tavernRules.offerSize).fill(false) },
     seed: `${profile.seed}+`,
   };

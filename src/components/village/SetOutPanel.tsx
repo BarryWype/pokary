@@ -13,7 +13,7 @@ import { familyById, familyOfThreat } from '@/content/families';
 import { dungeonFx } from '@/content/fx';
 import { locationById, locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { isUnlocked, markUnlocksSeen, newlyUnlocked } from '@/game/locations';
+import { isUnlocked, markUnlocksSeen, newlyUnlocked, setOutLocations } from '@/game/locations';
 import type { Profile } from '@/game/profile';
 import type { ThreatId } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -63,6 +63,8 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
     const d = dungeonById[id];
     return [...d.encounters.flatMap((e) => (e.type === 'fight' ? e.mobs.map((m) => m.mobId) : [])), d.boss.id];
   });
+  // A story map's camp shows its own guard, not the pool's boss.
+  if (location.endRoom) foes.push(...location.endRoom.enemies);
   const names = [...new Set(foes)].map((id) => (mobById[id] ?? bossById[id]).name);
   const torches = location.torches ?? runRules.torches;
   const lines = unlockLines(profile, location);
@@ -82,7 +84,7 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
         {!open ? <GameIcon emoji="🔒" icon={undefined} size={22} /> : null}
       </View>
       <Text style={styles.muted}>
-        {`Tier ${location.tier}${location.tier > 1 ? ' · harder' : ''} · ${new Set(foes).size} kinds of foe · ${torches} torches`}
+        {`Tier ${location.tier}${location.tier > 1 ? ' · harder' : ''} · ${new Set(foes).size} kinds of foe · ${location.daylight ? 'daylight' : `${torches} torches`}`}
       </Text>
       <Text style={styles.advice}>{location.advice}</Text>
       <Text style={styles.heading}>Threats you may meet</Text>
@@ -113,9 +115,12 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
 }
 
 export function SetOutPanel() {
+  const profile = useGameStore((s) => s.profile);
+  if (!profile) return null;
+  // Before Odda only the open story places show (locked locations aren't shown at all); done story locations never show.
   return (
     <>
-      {locations.map((location) => (
+      {setOutLocations(profile).map((location) => (
         <LocationCard key={location.id} location={location} />
       ))}
     </>

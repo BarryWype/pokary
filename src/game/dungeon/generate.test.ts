@@ -105,3 +105,61 @@ test('uses every template, plain and mirrored', () => {
   const seen = new Set(seeds.map((seed) => generateMap(cave, seed)).map((m) => `${m.templateId}:${m.mirrored}`));
   expect(seen.size).toBe(caveTemplates.length * 2);
 });
+
+describe('the small story maps', () => {
+  const storySeeds = Array.from({ length: 60 }, (_, i) => `story${i}`);
+
+  test('the cellar: two rooms, S and X side by side, the camp holds 2 goblin runts, no locks, no threats', () => {
+    for (const seed of storySeeds) {
+      const map = generateMap(locationById.tavernCellar, seed);
+      const rooms = Object.values(map.rooms);
+      expect(rooms).toHaveLength(2);
+      expect(rooms.filter((r) => r.type === 'start')).toHaveLength(1);
+      const camp = rooms.find((r) => r.type === 'boss')!;
+      expect(camp.enemies).toEqual(['goblinRunt', 'goblinRunt']);
+      expect(map.doors).toHaveLength(1);
+      expect(map.doors.every((d) => !d.lock)).toBe(true);
+      expect(rooms.every((r) => r.threats.length === 0)).toBe(true);
+      // S and X side by side: same row, one column apart.
+      const start = rooms.find((r) => r.type === 'start')!;
+      expect(start.y).toBe(camp.y);
+      expect(Math.abs(start.x - camp.x)).toBe(1);
+    }
+  });
+
+  test('the trail: 5 rooms, the fixed types (a fight by the way in, a fork of one fight and one loot sack), the camp’s guard at mini-boss × enemy scale', () => {
+    const trail = locationById.goblinTrail;
+    for (const seed of storySeeds) {
+      const map = generateMap(trail, seed);
+      const rooms = Object.values(map.rooms);
+      expect(rooms).toHaveLength(5);
+      expect(rooms.filter((r) => r.type === 'fight')).toHaveLength(2);
+      expect(rooms.filter((r) => r.type === 'loot')).toHaveLength(1);
+      expect(rooms.filter((r) => r.type === 'boss')).toHaveLength(1);
+      expect(map.doors.every((d) => !d.lock)).toBe(true);
+      expect(rooms.every((r) => r.threats.length === 0)).toBe(true);
+      // The fight by the way in.
+      const start = rooms.find((r) => r.type === 'start')!;
+      expect(neighbours(map.doors, start.id).map((id) => map.rooms[id].type)).toContain('fight');
+      // The camp’s guard: the raid leader with 2 runts, at the mini-boss scale times the location’s enemy scale.
+      const camp = rooms.find((r) => r.type === 'boss')!;
+      expect(camp.enemies).toEqual(['goblinRaidLeader', 'goblinRunt', 'goblinRunt']);
+      expect(camp.scale).toBeCloseTo(trail.enemyScale ?? 1);
+      // The fork: two rooms side by side (same row), both leading on to the camp.
+      const toCamp = map.doors.filter((d) => d.a === camp.id || d.b === camp.id).map((d) => (d.a === camp.id ? d.b : d.a));
+      expect(toCamp).toHaveLength(2);
+      const fork = toCamp.map((id) => map.rooms[id]);
+      expect(fork[0].y).toBe(fork[1].y);
+      expect(Math.abs(fork[0].x - fork[1].x)).toBe(2);
+      expect(fork.map((r) => r.type).sort()).toEqual(['fight', 'loot']);
+      // Every room reachable.
+      const seen = new Set([map.start]);
+      const queue = [map.start];
+      while (queue.length > 0) {
+        const id = queue.shift()!;
+        for (const next of neighbours(map.doors, id)) if (!seen.has(next)) { seen.add(next); queue.push(next); }
+      }
+      expect(seen.size).toBe(rooms.length);
+    }
+  });
+});

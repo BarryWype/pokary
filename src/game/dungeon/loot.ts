@@ -80,3 +80,24 @@ export function bossLoot(room: Room, location: LocationDef): Reward[] {
   if (ore) finds.push({ kind: 'ore', amount: roll(rng, ore) });
   return finds;
 }
+
+/**
+ * A story map's fixed hoard for the X room (location.endLoot), instead of the
+ * usual boss loot: the gold and items it names, the boss's XP, and its gear
+ * piece (a random one of the named slot at the location's tier, like the shop's).
+ */
+export function endLoot(room: Room, location: LocationDef): Reward[] {
+  const rng = createRng(`${room.seed}|endloot`);
+  const spec = location.endLoot!;
+  const finds: Reward[] = [
+    { kind: 'gold', amount: spec.gold },
+    { kind: 'xp', amount: xpOf(location, 'boss') },
+  ];
+  for (const itemId of spec.items) finds.push({ kind: 'consumable', itemId });
+  if (spec.gear) {
+    const pool = items.filter((i): i is GearDef => i.slot === spec.gear!.slot && i.tier === location.tier);
+    const item = pool[rng.int(0, pool.length - 1)];
+    finds.push({ kind: 'gear', piece: makeGearPiece(`${room.seed}|endgear`, item.id, spec.gear.rarity) });
+  }
+  return finds;
+}

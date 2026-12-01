@@ -197,6 +197,8 @@ export const mobs: MobDef[] = [
   mob('goblinRunt', 'goblin runt', S.goblinWarren, 8, 3, ['goblinoid'], undefined, 'fast'),
   mob('goblin', 'goblin', S.goblinWarren, 14, 4, ['goblinoid']),
   mob('goblinSlinger', 'goblin slinger', S.goblinWarren, 14, 5, ['goblinoid']),
+  // The raid leader of the Goblin Trail's camp (act-one-part-1 §3.3): a mini-boss mob, the camp's hardest hitter. PLACEHOLDER, tune.
+  mob('goblinRaidLeader', 'goblin raid leader', S.goblinWarren, 30, 5, ['goblinoid']),
   mob('millRat', 'mill rat', S.millRuins, 8, 3, ['beast'], undefined, 'fast'),
   mob('squatter', 'squatter', S.millRuins, 14, 4, ['humanoid']),
   mob('millBrute', 'mill brute', S.millRuins, 16, 5, ['humanoid'], undefined, 'slow'),

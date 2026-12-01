@@ -7,12 +7,14 @@ import { Button } from '@/components/Button';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { IconLabel } from '@/components/IconLabel';
 import { Panel } from '@/components/Panel';
+import { StoryCard } from '@/components/StoryCard';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
 import { summaryFx } from '@/content/fx';
-import { runRules } from '@/content/locations';
 import { gearName, itemById } from '@/content/lookup';
 import { materialById } from '@/content/materials';
+import { storyCards, storySequences } from '@/content/story';
+import { markCardSeen } from '@/game/story';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
@@ -26,17 +28,31 @@ const headlines = {
 export default function RunSummary() {
   const run = useRunRoute('summary');
   const bankRun = useGameStore((s) => s.bankRun);
+  const profile = useGameStore((s) => s.profile);
+  const updateProfile = useGameStore((s) => s.updateProfile);
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const [headlineFx, setHeadlineFx] = useState(true);
   /** Banking plays a burst of brass on the button, then banks. */
   const [banking, setBanking] = useState(false);
+  // Winning the trail plays Odda's cards on the summary, then banks.
+  const oddaPending = !!run && run.status === 'won' && run.map.locationId === 'goblinTrail' && !!profile && !profile.story.seenCards.includes('odda-1');
+  const [oddaDone, setOddaDone] = useState(false);
   if (!run || run.status === 'exploring') return null;
   const headline = headlines[run.status];
   const kept = run.status !== 'wiped';
   const cleared = run.visited.length - 1;
+  const showOdda = oddaPending && !oddaDone;
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}>
+    <View style={styles.screen}>
+      {showOdda ? (
+        <StoryCard
+          cards={storySequences.odda.map((id) => storyCards[id])}
+          onShow={(card) => updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={() => setOddaDone(true)}
+        />
+      ) : null}
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}>
       <View>
         {/* Confetti for a won run, falling feathers for a lost squad. */}
         {headlineFx && run.status !== 'left' ? (
@@ -61,7 +77,7 @@ export default function RunSummary() {
         ) : null}
         {!kept ? (
           <>
-            <Text style={styles.lost}>{`The squad sits out the next ${runRules.injuredRuns} run to heal. Levels and gear stay.`}</Text>
+            <Text style={styles.lost}>The squad comes home knocked out (0 HP). Levels and gear stay.</Text>
             <Text style={styles.muted}>{dishesText.summaryHint}</Text>
           </>
         ) : null}
@@ -69,7 +85,7 @@ export default function RunSummary() {
       <View>
         <Button
           title={kept ? 'Bank the loot' : 'Back to the guild'}
-          disabled={banking}
+          disabled={banking || showOdda}
           onPress={() => (kept && !reduceMotion ? setBanking(true) : bankRun())}
         />
         {banking ? (
@@ -78,7 +94,8 @@ export default function RunSummary() {
           </View>
         ) : null}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

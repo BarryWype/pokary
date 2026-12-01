@@ -1,5 +1,5 @@
 import { fightRules } from '@/content/fight';
-import { runRules } from '@/content/locations';
+import { locationById, runRules } from '@/content/locations';
 
 import type { FightOutcome } from '../fight/fight';
 import { heroOffer } from '../roster/recruit';
@@ -51,6 +51,62 @@ describe('starting a run', () => {
     expect(run.torches).toBe(runRules.torches);
     expect(run.heroes.map((h) => h.hp)).toEqual(runParty(run, roster).map((m) => m.maxHp));
     expect(run.heroes.map((h) => h.consumableCharges)).toEqual([2, 2, 2].map(() => fightRules.consumableCharges.potion));
+  });
+
+  it('starts each hero at their carried HP: max HP minus their wounds, clamped at 0', () => {
+    const warrior = byClass('warrior');
+    const maxHp = runParty(fresh(), roster).find((m) => m.heroId === warrior)!.maxHp;
+    const wounded = startRun(roster, squad(), 'cave', 'run-seed', { [warrior]: 5 });
+    expect(wounded.heroes.find((h) => h.heroId === warrior)!.hp).toBe(maxHp - 5);
+    const down = startRun(roster, squad(), 'cave', 'run-seed', { [warrior]: 9999 });
+    expect(down.heroes.find((h) => h.heroId === warrior)!.hp).toBe(0);
+  });
+
+  it('a daylight location never burns a torch and the dark never rises', () => {
+    const run = startRun(roster, squad(), 'goblinTrail', 'trail-seed');
+    expect(locationById.goblinTrail.daylight).toBe(true);
+    const next = Object.values(run.map.rooms).find((r) => canEnter(run, r.id))!;
+    const after = enterRoom(run, roster, next.id);
+    expect(after.torches).toBe(run.torches);
+    expect(after.darkness).toBe(0);
+  });
+
+  it('a story map’s camp pays its fixed hoard instead of the boss loot, and wins the run', () => {
+    const run = startRun(roster, squad(), 'goblinTrail', 'trail-seed');
+    const camp = Object.values(run.map.rooms).find((r) => r.type === 'boss')!;
+    expect(camp.enemies).toEqual(['goblinRaidLeader', 'goblinRunt', 'goblinRunt']);
+    expect(camp.scale).toBeCloseTo(0.6);
+    const fighting = { ...run, pending: { kind: 'fight' as const, roomId: camp.id, from: run.at, inputs: [], tick: 0 } };
+    const resolved = resolveFight(fighting, won(fighting));
+    expect(resolved.status).toBe('won');
+    expect(resolved.loot.gold).toBe(25);
+    expect(resolved.loot.consumables.healingPotion).toBe(1);
+    expect(resolved.loot.gear).toHaveLength(1);
+    expect(resolved.loot.xp).toBeGreaterThan(0);
+    // The cellar’s camp: 5 gold, no items.
+    const cellar = startRun(roster, squad(), 'tavernCellar', 'cellar-seed');
+    const cellarCamp = Object.values(cellar.map.rooms).find((r) => r.type === 'boss')!;
+    expect(cellarCamp.enemies).toEqual(['goblinRunt', 'goblinRunt']);
+    const cellarFight = { ...cellar, pending: { kind: 'fight' as const, roomId: cellarCamp.id, from: cellar.at, inputs: [], tick: 0 } };
+    const cellarWon = resolveFight(cellarFight, won(cellarFight));
+    expect(cellarWon.status).toBe('won');
+    expect(cellarWon.loot.gold).toBe(5);
+    expect(cellarWon.loot.consumables).toEqual({});
+  });
+
+  it('a story map’s camp fights as a normal room, so the trail’s camp still hits back', () => {
+    const run = startRun(roster, squad(), 'goblinTrail', 'trail-seed');
+    const camp = Object.values(run.map.rooms).find((r) => r.type === 'boss')!;
+    const { room } = roomFight(run, roster, camp.id);
+    expect(room.isBoss).toBe(false);
+    // Every camp enemy deals at least 1 after the fight's damage scale; the raid leader hits hardest.
+    const dealt = room.enemies.map((e) => Math.round(e.damage * fightRules.enemyDamageScale));
+    expect(Math.min(...dealt)).toBeGreaterThanOrEqual(1);
+    expect(dealt[0]).toBe(Math.max(...dealt));
+    // A pool's real boss keeps the boss treatment.
+    const cave = startRun(roster, squad(), 'cave', 'run-seed');
+    const bossRoom = Object.values(cave.map.rooms).find((r) => r.type === 'boss')!;
+    expect(roomFight(cave, roster, bossRoom.id).room.isBoss).toBe(true);
   });
 });
 

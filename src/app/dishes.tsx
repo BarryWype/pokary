@@ -17,7 +17,8 @@ import { dishesRules, dishesText, grimeColors, plateKinds } from '@/content/dish
 import { guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { villageNames } from '@/content/village';
-import { canWashUp, cleanliness, dealPlates, healInjured, isClean, onPlate, wipe, type GridPos, type Plate } from '@/game/taverns/dishes';
+import { canWashUp, cleanliness, dealPlates, washUpHeal, isClean, onPlate, wipe, type GridPos, type Plate } from '@/game/taverns/dishes';
+import { woundsOf } from '@/game/taverns/heal';
 import { heroStats } from '@/game/team/team';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, ui } from '@/theme';
@@ -110,8 +111,8 @@ export default function Dishes() {
       if (i + 1 >= plates.length) {
         store.finished = true;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        const healedIds = profile ? profile.roster.heroes.filter((h) => (profile.injured[h.id] ?? 0) > 0).map((h) => h.id) : [];
-        updateProfile(healInjured);
+        const healedIds = profile ? profile.roster.heroes.filter((h) => woundsOf(profile, h.id) > 0).map((h) => h.id) : [];
+        updateProfile(washUpHeal);
         setHealed(healedIds);
         setFinished(true);
       } else {

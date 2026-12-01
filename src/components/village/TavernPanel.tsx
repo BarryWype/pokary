@@ -1,23 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
+import { StoryCard } from '@/components/StoryCard';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
-import { guildFx, workshopFx } from '@/content/fx';
+import { fightFx, guildFx, workshopFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { rosterCapByInnTier } from '@/content/roster';
+import { bridgeOpen, portraits, tavernBoarded, teaseCard, type StoryCardDef } from '@/content/story';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { claimRecruit, hireRecruit, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
-import { canWashUp } from '@/game/taverns/dishes';
+import { teaseLine } from '@/game/story';
+import { anyWounded, canWashUp } from '@/game/taverns/dishes';
+import { healAll, healAllCost, woundCounts } from '@/game/taverns/heal';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, sheet, ui } from '@/theme';
@@ -28,8 +32,9 @@ type Props = {
 };
 
 /**
- * The tavern panel: the inn's renovation row on top, then the free recruit
- * (once, after the first run) and the new faces looking for work, hired for gold.
+ * The tavern panel. Before Odda: boarded up, nothing to do. After: Odda's
+ * healing row on top, then the renovation row, the free recruit (once, after
+ * the first run banked past the rescue) and the new faces looking for work.
  */
 export function TavernPanel({ onClose }: Props) {
   const router = useRouter();
@@ -37,6 +42,8 @@ export function TavernPanel({ onClose }: Props) {
   const updateProfile = useGameStore((s) => s.updateProfile);
   const renovateInn = useGameStore((s) => s.renovateInn);
   const fx = useFxQueue();
+  // Odda stopping the player at the kitchen when the guild can pay: one teasing card, then a glint on the heal row.
+  const [tease, setTease] = useState<StoryCardDef | null>(null);
 
   // First time this panel opens after the workshop stands: a one-off glint over the row it unlocked.
   useEffect(() => {
@@ -49,11 +56,31 @@ export function TavernPanel({ onClose }: Props) {
   }, []);
 
   if (!profile) return null;
+
+  // Before Odda the inn is boarded up: the escape card's line, nothing to do.
+  if (!bridgeOpen(profile)) {
+    return (
+      <>
+        <View style={styles.header}>
+          <Text style={styles.heading}>{villageNames.inn}</Text>
+          <Button small title="✕" accessibilityLabel="Close the tavern" onPress={onClose} />
+        </View>
+        <Panel>
+          <Text style={styles.renoTitle}>{tavernBoarded.title}</Text>
+          <Text style={styles.muted}>{tavernBoarded.line}</Text>
+        </Panel>
+      </>
+    );
+  }
+
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
   const full = rosterFull(profile);
   const cost = recruitCost(profile);
   const next = innRenovations.find((r) => r.toTier === profile.innTier + 1);
   const workshop = hasWorkshop(profile);
+  const wounds = woundCounts(profile);
+  const healAllPrice = healAllCost(profile);
+  const canAffordHeal = profile.gold >= healAllPrice.price;
 
   const renovate = () => {
     const before = profile.innTier;
@@ -62,13 +89,69 @@ export function TavernPanel({ onClose }: Props) {
     if (after !== undefined && after !== before) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   };
 
+  /** Heal the whole guild: the heal effect staggered over the row per healed hero, and a spend burst over the button. */
+  const heal = () => {
+    const woundedIds = profile.roster.heroes.filter((h) => (profile.wounds[h.id] ?? 0) > 0).map((h) => h.id);
+    updateProfile((p) => healAll(p));
+    woundedIds.forEach((id, i) => setTimeout(() => fx.play(`heal-${id}`, fightFx.heal), i * 60));
+    fx.play('heal-spend', guildFx.spend);
+  };
+  // The heal effects waiting over the row, one anchor per wounded hero.
+  const woundedFx = profile.roster.heroes
+    .filter((h) => (profile.wounds[h.id] ?? 0) > 0)
+    .map((h, i) => fx.fxAt(`heal-${h.id}`, { style: { left: 24 + i * 30, top: 34 } }));
+
+  /** The kitchen row: washing up when the guild is broke; when it can pay, Odda's card instead and a glint on the heal row. */
+  const washUp = () => {
+    if (canWashUp(profile)) {
+      router.push('/dishes');
+    } else {
+      setTease(teaseCard(teaseLine(profile.seed)));
+      setTimeout(() => fx.play('heal-glint', guildFx.navGlint), 350);
+    }
+  };
+
   return (
     <>
       <View style={styles.header}>
         <Text style={styles.heading}>{villageNames.inn}</Text>
         <Button small title="✕" accessibilityLabel="Close the tavern" onPress={onClose} />
       </View>
-      {canWashUp(profile) ? (
+      {wounds.wounded > 0 ? (
+        <Panel>
+          <View style={styles.renoRow}>
+            <View style={styles.portrait}>
+              <Image source={portraits.odda} style={styles.portraitImg} resizeMode="contain" fadeDuration={0} />
+            </View>
+            <View style={styles.renoLines}>
+              <Text style={styles.renoTitle}>Odda’s care</Text>
+              <Text style={styles.muted}>
+                {wounds.knockedOut > 0
+                  ? `${wounds.wounded} wounded · ${wounds.knockedOut} knocked out`
+                  : `${wounds.wounded} wounded`}
+              </Text>
+            </View>
+            <View>
+              <Button
+                small
+                accessibilityLabel={`Heal all for ${healAllPrice.price} gold`}
+                title={`Heal all · ${healAllPrice.price}g`}
+                disabled={!canAffordHeal}
+                onPress={heal}
+              />
+              <View style={styles.priceRow}>
+                <Text style={[styles.fullPrice, !canAffordHeal && styles.bad]}>{`${healAllPrice.full}g`}</Text>
+              </View>
+              <View pointerEvents="none" style={styles.renoFx}>
+                {fx.fxAt('heal-spend', { style: styles.fxFoot })}
+                {fx.fxAt('heal-glint', { style: styles.fxFoot })}
+                {woundedFx}
+              </View>
+            </View>
+          </View>
+        </Panel>
+      ) : null}
+      {anyWounded(profile) ? (
         <Panel>
           <View style={styles.renoRow}>
             <ItemSlot state="ready" icon={require('../../../assets/icons/alchemy/bowl-grey-ash.png')} size={44} accessibilityLabel={dishesText.washOfferTitle} />
@@ -76,7 +159,7 @@ export function TavernPanel({ onClose }: Props) {
               <Text style={styles.renoTitle}>{dishesText.washOfferTitle}</Text>
               <Text style={styles.muted}>{dishesText.washOfferLine}</Text>
             </View>
-            <Button small accessibilityLabel="Wash up" title={dishesText.washButton} onPress={() => router.push('/dishes')} />
+            <Button small accessibilityLabel="Wash up" title={dishesText.washButton} onPress={washUp} />
           </View>
         </Panel>
       ) : null}
@@ -158,6 +241,7 @@ export function TavernPanel({ onClose }: Props) {
         <Text style={styles.footerText}>{`Roster ${profile.roster.heroes.length} / ${rosterCap(profile)}`}</Text>
         <Text style={styles.footerText}>New faces after your next run</Text>
       </View>
+      {tease ? <StoryCard cards={[tease]} onDone={() => setTease(null)} /> : null}
     </>
   );
 }
@@ -220,6 +304,10 @@ const styles = StyleSheet.create({
   renoFx: { position: 'absolute', left: '50%', top: 0 },
   chip: { alignSelf: 'flex-start', backgroundColor: ui.surfaceSelected, borderWidth: 1, borderColor: bronze.body, paddingHorizontal: 8, paddingVertical: 1, marginBottom: 6 },
   chipText: { fontSize: 13, color: bronze.highlight },
+  portraitImg: { width: 44, height: 44 },
+  priceRow: { alignItems: 'center' },
+  fullPrice: { fontSize: 12, color: ui.textMuted, textDecorationLine: 'line-through' },
+  bad: { color: ui.danger },
   recruit: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.rim, padding: 8 },
   dimmed: { opacity: 0.45 },
   portraitFx: { position: 'absolute', left: 8 + 25, top: 8 + 50 },

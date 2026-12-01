@@ -2,7 +2,8 @@ import { dishesRules, type GrimeKind, type PlateKind } from '@/content/dishes';
 import { squadSize } from '@/content/roster';
 
 import { createRng } from '../generation/rng';
-import { isInjured, type Profile } from '../profile';
+import type { Profile } from '../profile';
+import { healAllCost, woundsOf } from './heal';
 
 /**
  * A plate to wash: its kind, the grime per grid cell (0 outside the plate's
@@ -132,19 +133,28 @@ export function cleanliness(plate: Plate): number {
 /** A plate is done when it reaches the clean target. */
 export const isClean = (plate: Plate) => cleanliness(plate) >= dishesRules.cleanTarget;
 
-/** Whether any hero is sitting out injured: the kitchen's offer stands. */
-export const canWashUp = (profile: Profile) => profile.roster.heroes.some((h) => isInjured(profile, h.id));
+/**
+ * Whether the kitchen's offer stands: some hero is wounded, and the guild
+ * can't afford Odda's healing — the dishwashing is the broke guild's way out,
+ * not a coupon.
+ */
+export const canWashUp = (profile: Profile) =>
+  profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0) && profile.gold < healAllCost(profile).price;
+
+/** Whether any hero is wounded at all (the tavern's "Help in the kitchen" row stays visible). */
+export const anyWounded = (profile: Profile) => profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0);
 
 /**
- * The innkeeper's patch-up: every injury cleared. If the wipe emptied the
- * squad, the healed heroes go back in (up to the squad size, the first in
- * front) so the guild can set out at once; a non-empty squad is untouched.
+ * Washing up at the inn: every hero's wounds cleared for free. If the wipe
+ * emptied the squad, the healed heroes go back in (up to the squad size, the
+ * first in front) so the guild can set out at once; a non-empty squad is
+ * untouched.
  */
-export function healInjured(profile: Profile): Profile {
-  const injured: Record<string, number> = {};
+export function washUpHeal(profile: Profile): Profile {
+  const wounds: Record<string, number> = {};
   let squad = profile.squad;
   if (squad.length === 0) {
     squad = profile.roster.heroes.slice(0, squadSize).map((h, i) => ({ heroId: h.id, row: i === 0 ? ('front' as const) : ('back' as const) }));
   }
-  return { ...profile, injured, squad };
+  return { ...profile, wounds, squad };
 }

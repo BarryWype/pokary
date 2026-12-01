@@ -13,10 +13,11 @@ import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
 import { dungeonFx, mapFx } from '@/content/fx';
 import { bakedFx, type FxName } from '@/content/fx.generated';
+import { bossById, mobById } from '@/content/enemies';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { mapArt, roomMarkHints, roomMarks } from '@/content/ui';
+import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
 import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
 import { roomMark } from '@/game/dungeon/marks';
@@ -312,7 +313,11 @@ export default function RunMap() {
   /** Drag a card one place sideways; the rightmost card becomes the frontline. */
   const reorder = (heroId: string, dir: 1 | -1) => updateRun((r) => ({ ...r, heroes: rules.reorderParty(r.heroes, heroId, dir) }));
   const leader = members.find((m, i) => run.heroes[i].row === 'front' && !run.heroes[i].out) ?? members[0];
-  const lowTorches = run.torches <= LOW_TORCHES;
+  // Daylight maps never burn a torch; the chip and the warning stay hidden.
+  const daylight = location.daylight === true;
+  const lowTorches = !daylight && run.torches <= LOW_TORCHES;
+  // Maps with no locked doors (the small story maps) hide the keys chip.
+  const hasLocks = run.map.doors.some((d) => d.lock);
   const tile = Math.round(cell * TILE_SHARE);
   const pad = (cell - tile) / 2;
   const corridor = Math.max(6, Math.round(cell * 0.14));
@@ -349,13 +354,17 @@ export default function RunMap() {
         </View>
 
         <View style={styles.chips}>
-          <Chip frameKey="map|torches" icon={mapArt.torch} fx={focused ? (lowTorches ? mapFx.torchLow : mapFx.torch) : undefined} label={`${run.torches}/${startTorches}`} accessibilityLabel={`Torches: ${run.torches} of ${startTorches}`} warn={lowTorches}>
-            <View style={styles.meter}>
-              <View style={[styles.meterFill, { width: `${(Math.min(run.torches, startTorches) / startTorches) * 100}%` }, lowTorches && styles.meterLow]} />
-            </View>
-          </Chip>
+          {daylight ? null : (
+            <Chip frameKey="map|torches" icon={mapArt.torch} fx={focused ? (lowTorches ? mapFx.torchLow : mapFx.torch) : undefined} label={`${run.torches}/${startTorches}`} accessibilityLabel={`Torches: ${run.torches} of ${startTorches}`} warn={lowTorches}>
+              <View style={styles.meter}>
+                <View style={[styles.meterFill, { width: `${(Math.min(run.torches, startTorches) / startTorches) * 100}%` }, lowTorches && styles.meterLow]} />
+              </View>
+            </Chip>
+          )}
           <Chip frameKey="map|gold" icon={mapArt.gold} label={String(run.loot.gold)} accessibilityLabel={`Gold: ${run.loot.gold}`} />
-          <Chip frameKey="map|keys" icon={mapArt.key} label={`${run.keys.length}/${runRules.keysForBoss}`} accessibilityLabel={`Boss keys: ${run.keys.length} of ${runRules.keysForBoss}`} />
+          {hasLocks ? (
+            <Chip frameKey="map|keys" icon={mapArt.key} label={`${run.keys.length}/${runRules.keysForBoss}`} accessibilityLabel={`Boss keys: ${run.keys.length} of ${runRules.keysForBoss}`} />
+          ) : null}
           <Chip frameKey="map|picks" icon={mapArt.lockpicks} label={`×${profile.lockpicks}`} accessibilityLabel={`Lockpicks: ${profile.lockpicks}`} />
         </View>
 
@@ -385,7 +394,22 @@ export default function RunMap() {
                     const [ax, ay] = door.a.split(',').map(Number);
                     const [bx, by] = door.b.split(',').map(Number);
                     const across = ay === by;
+                    const down = ax === bx;
                     const locked = !rules.passable(run, door);
+                    // A diagonal door (the trail's fork) draws an elbow: across on a's row, then down b's column.
+                    if (!across && !down) {
+                      const hx = originX + (Math.min(ax, bx) + 1) * cell - pad - 2;
+                      const hy = originY + ay * cell + (cell - corridor) / 2;
+                      const vx = originX + bx * cell + (cell - corridor) / 2;
+                      const vy = originY + (Math.min(ay, by) + 1) * cell - pad - 2;
+                      return (
+                        <View key={doorId(door)}>
+                          <View style={[styles.corridor, styles.corridorAcross, { left: hx, top: hy, width: Math.abs(bx - ax) * cell + 2 * pad + 4, height: corridor }]} />
+                          <View style={[styles.corridor, styles.corridorDown, { left: vx, top: vy, width: corridor, height: Math.abs(by - ay) * cell + 2 * pad + 4 }]} />
+                          {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { left: (hx + vx) / 2, top: (hy + vy) / 2, width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
+                        </View>
+                      );
+                    }
                     const x = originX + (across ? (Math.min(ax, bx) + 1) * cell - pad - 2 : ax * cell + (cell - corridor) / 2);
                     const y = originY + (across ? ay * cell + (cell - corridor) / 2 : (Math.min(ay, by) + 1) * cell - pad - 2);
                     const w = across ? 2 * pad + 4 : corridor;
@@ -420,6 +444,8 @@ export default function RunMap() {
                     }
                     const open = rules.canEnter(run, room.id);
                     const door = rules.lockedDoor(run, room.id);
+                    // A frontier room with enemies shows their preview (the trail's fork: a first choice).
+                    const preview = [...new Set(room.enemies)].slice(0, 3);
                     return (
                       <Pressable
                         key={room.id}
@@ -434,6 +460,15 @@ export default function RunMap() {
                         style={({ pressed }) => [styles.tileAt, styles.unknownTile, place, open && styles.open, selected === room.id && styles.selectedTile, pressed && styles.pressed]}
                       >
                         <Text style={[styles.unknown, { fontSize: tile * 0.42 }, open && styles.unknownOpen]}>?</Text>
+                        {preview.length > 0 ? (
+                          <View style={styles.previewRow}>
+                            {preview.map((id) => {
+                              const def = mobById[id] ?? bossById[id];
+                              const look = enemyLooks[def.tags[0]] ?? enemyLooks.default;
+                              return <GameIcon key={id} emoji={look.emoji} icon={look.icon} size={Math.max(14, Math.round(tile * 0.22))} />;
+                            })}
+                          </View>
+                        ) : null}
                         {door ? (
                           <View style={styles.lockBadge}>
                             <Image source={door.lock === 'rubble' ? mapArt.rubble : mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
@@ -564,6 +599,7 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: ui.surfaceSelected },
   unknown: { color: ui.textMuted },
   unknownOpen: { color: bronze.highlight },
+  previewRow: { position: 'absolute', bottom: 3, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 2 },
   lockBadge: { position: 'absolute', bottom: 2, right: 2, alignItems: 'center' },
   lockText: { fontSize: 10, color: ui.text, backgroundColor: ui.outline, paddingHorizontal: 2 },
   corridor: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceRaised },

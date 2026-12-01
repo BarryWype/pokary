@@ -1,4 +1,4 @@
-/** Washing up at the inn: a free heal for injured heroes, paid in scrubbing. */
+/** Washing up at the inn: a free heal for wounded heroes, paid in scrubbing. */
 
 export const dishesRules = {
   /** Plates to wash before the innkeeper patches the squad up. */
@@ -34,7 +34,7 @@ export const dishesText = {
   title: 'The kitchen',
   flavour: 'Scrub these and I’ll see to your lot. Clean, mind — I can tell.',
   washOfferTitle: 'Help in the kitchen',
-  washOfferLine: 'Wash the dishes and the innkeeper will patch up your injured heroes.',
+  washOfferLine: 'Wash the dishes and the innkeeper will patch up your wounded heroes.',
   washButton: 'Wash up',
   plateOf: (done: number, total: number) => `Plate ${done} / ${total}`,
   resultTitle: 'The innkeeper patches up your heroes',

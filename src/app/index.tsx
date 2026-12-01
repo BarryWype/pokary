@@ -6,9 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
-import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
-import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
 import { HpBar } from '@/components/HpBar';
@@ -23,24 +21,26 @@ import { ShopPanel } from '@/components/village/ShopPanel';
 import { SitePanel } from '@/components/village/SitePanel';
 import { TavernPanel } from '@/components/village/TavernPanel';
 import { VillageFrieze } from '@/components/village/VillageFrieze';
+import { StoryCard } from '@/components/StoryCard';
 import { dishesText } from '@/content/dishes';
 import { guildFx } from '@/content/fx';
-import { bakedFx } from '@/content/fx.generated';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
+import { bridgeOpen, escapeCards, newGameText, storyCards, type StoryCardDef } from '@/content/story';
 import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
-import { isInjured, rosterCap } from '@/game/profile';
+import { markCardSeen } from '@/game/story';
+import { rosterCap } from '@/game/profile';
+import { carriedHp, isKnockedOut, woundsOf } from '@/game/taverns/heal';
 import { heroStats } from '@/game/team/team';
 import { buildProgress, markWorkshopRevealed } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
-/** A new player picks their first three heroes from the offer. */
-function NewGame() {
+/** A new player picks their first three heroes from the offer: who carries the wounded captain out. */
+function NewGame({ onPicked }: { onPicked: (picked: string[]) => void }) {
   const insets = useSafeAreaInsets();
   const offer = useGameStore((s) => s.offer);
   const beginOffer = useGameStore((s) => s.beginOffer);
-  const startGame = useGameStore((s) => s.startGame);
   const [picked, setPicked] = useState<string[]>([]);
   if (!offer) {
     return (
@@ -58,14 +58,16 @@ function NewGame() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < squadSize ? [...p, id] : p));
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
-      <Text style={styles.lead}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
+      <Text style={styles.title}>{newGameText.title}</Text>
+      <Text style={styles.lead}>{newGameText.line}</Text>
+      <Text style={styles.muted}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
       {offer.map(({ hero }) => (
         <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
           <HeroCard hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
         </BronzeFrame>
       ))}
       <BronzeFrame size="small" frameKey="hire" style={styles.pickFrame}>
-        <Button title={`Hire these ${squadSize}`} disabled={picked.length !== squadSize} onPress={() => startGame(picked)} />
+        <Button title={newGameText.button} disabled={picked.length !== squadSize} onPress={() => onPicked(picked)} />
       </BronzeFrame>
     </ScrollView>
   );
@@ -107,6 +109,14 @@ function Hall() {
   const [tut, setTut] = useState<0 | 1 | 2 | null>(null);
   const [glide, setGlide] = useState<VillageBuilding | null>(null);
   const [tag, setTag] = useState<VillageBuilding | null>(null);
+  // The cellar-cleared story card, shown once when the hall regains focus after the cellar's first win.
+  const [beatCard, setBeatCard] = useState<StoryCardDef[] | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const p = useGameStore.getState().profile;
+      if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard([storyCards['cellar-1']]);
+    }, []),
+  );
   // The global nav lands here with ?panel=roster|inventory|setOut.
   const paramPanel = (navPanels as readonly string[]).includes(params.panel ?? '') ? (params.panel as NavPanel) : null;
   const shown: HallPanel = paramPanel ?? (open ? panelOfBuilding(open) : nav ?? 'overview');
@@ -193,6 +203,8 @@ function Hall() {
         tier={profile.innTier}
         open={open}
         onSelect={(b) => {
+          // The shuttered shop's panel is not reachable before Odda.
+          if (b === 'shop' && !bridgeOpen(profile)) return;
           setNav(null);
           setOpen(open === b ? null : b);
         }}
@@ -200,6 +212,8 @@ function Hall() {
         glideTo={glide}
         highlight={tag}
         shopTier={profile.shop.tier}
+        lit={bridgeOpen(profile)}
+        shopOpen={bridgeOpen(profile)}
       />
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
@@ -248,6 +262,13 @@ function Hall() {
           else if (entry === 'settings') router.push({ pathname: '/menu', params: { from: 'game' } });
         }}
       />
+      {beatCard ? (
+        <StoryCard
+          cards={beatCard}
+          onShow={(card) => useGameStore.getState().updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={() => setBeatCard(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -276,25 +297,25 @@ function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: strin
       {squad.map((h) => {
         const heroClass = heroClasses[h.classId];
         const maxHp = heroStats(profile.roster, h).hp;
+        const carried = carriedHp(profile, h.id);
         return (
           <Pressable key={h.id} accessibilityRole="button" accessibilityLabel={`Sheet: ${h.name}`} onPress={() => onHero(h.id)} style={styles.member}>
             <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={32} />
             <View style={styles.memberLines}>
               <Text style={styles.memberName}>{`${h.name} · ${heroClass.name}, level ${h.level}`}</Text>
-              <HpBar hp={isInjured(profile, h.id) ? 0 : maxHp} maxHp={maxHp} />
+              <HpBar hp={carried} maxHp={maxHp} />
             </View>
-            {isInjured(profile, h.id) ? <Text style={styles.bad}>Injured</Text> : null}
+            {isKnockedOut(profile, h.id) ? <Text style={styles.bad}>Knocked out</Text> : null}
           </Pressable>
         );
       })}
-      <Text style={styles.hint}>{profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => isInjured(profile, h.id)) ? dishesText.overviewHint : hallOverview.hint}</Text>
+      <Text style={styles.hint}>{profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => woundsOf(profile, h.id) > 0) ? dishesText.overviewHint : hallOverview.hint}</Text>
     </>
   );
 }
 
-/** The roster panel: the guild's heroes, with their squad mark and injuries. */
+/** The roster panel: the guild's heroes, with their squad mark and wounds. */
 function RosterPanel({ profile, onHero }: { profile: Guild; onHero: (id: string) => void }) {
-  const focused = useScreenFocused();
   return (
     <>
       <View style={styles.header}>
@@ -304,12 +325,11 @@ function RosterPanel({ profile, onHero }: { profile: Guild; onHero: (id: string)
       {profile.roster.heroes.map((hero) => (
         <HeroCard key={hero.id} hero={hero} roster={profile.roster} onPress={() => onHero(hero.id)}>
           {profile.squad.some((s) => s.heroId === hero.id) ? <Text style={styles.squadMark}>In the squad</Text> : null}
-          {isInjured(profile, hero.id) ? <IconLabel emoji="🩹" label="Injured: sits out the next run" labelStyle={styles.bad} /> : null}
-          {/* An injured hero sleeps it off: Zs float up over the card. */}
-          {isInjured(profile, hero.id) && focused ? (
-            <View pointerEvents="none" style={styles.sleep}>
-              <PixelFx name={guildFx.injured} mode="loop" style={{ left: bakedFx[guildFx.injured].pivot[0], top: bakedFx[guildFx.injured].pivot[1] }} />
-            </View>
+          {woundsOf(profile, hero.id) > 0 ? (
+            <>
+              <HpBar hp={carriedHp(profile, hero.id)} maxHp={heroStats(profile.roster, hero).hp} height={8} />
+              {isKnockedOut(profile, hero.id) ? <IconLabel emoji="🩹" label="Knocked out · heal at the inn" labelStyle={styles.bad} /> : null}
+            </>
           ) : null}
         </HeroCard>
       ))}
@@ -321,11 +341,37 @@ export default function Home() {
   const profile = useGameStore((s) => s.profile);
   const running = useGameStore((s) => !!s.run);
   const entered = useGameStore((s) => s.entered);
+  const startGame = useGameStore((s) => s.startGame);
+  const updateProfile = useGameStore((s) => s.updateProfile);
+  // The escape cards play after the pick, over the hall that opens on the dark inn.
+  const [escape, setEscape] = useState<StoryCardDef[] | null>(null);
+  const onPicked = (picked: string[]) => {
+    const offer = useGameStore.getState().offer;
+    startGame(picked);
+    if (offer) {
+      setEscape(escapeCards(offer, picked));
+      // The escape beat is reached as the cards play.
+      updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true } } }));
+    }
+  };
   // Every launch opens on the main menu; Continue comes back here.
   if (!entered) return <Redirect href="/menu" />;
   // A run in progress (the app was closed mid-run) picks up on the map; the map sends a fight on to its screen.
   if (profile && running) return <Redirect href="/run/map" />;
-  return profile ? <Hall /> : <NewGame />;
+  return profile ? (
+    <View style={styles.screen}>
+      <Hall />
+      {escape ? (
+        <StoryCard
+          cards={escape}
+          onShow={(card) => updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={() => setEscape(null)}
+        />
+      ) : null}
+    </View>
+  ) : (
+    <NewGame onPicked={onPicked} />
+  );
 }
 
 const styles = StyleSheet.create({

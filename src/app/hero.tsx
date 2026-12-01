@@ -23,12 +23,13 @@ import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
+import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
 import { InventoryGrid } from '@/components/InventoryGrid';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { familyById } from '@/content/families';
-import { guildFx } from '@/content/fx';
+import { fightFx, guildFx } from '@/content/fx';
 import { gearRules, rarityNames } from '@/content/gear';
 import { heroClasses, xpToNextLevel } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
@@ -40,6 +41,7 @@ import { gearFamilyTags } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import { dismissHero, type Profile } from '@/game/profile';
+import { carriedHp, healCost, healHero, woundsOf } from '@/game/taverns/heal';
 import { hasPotionSlot, heroStats } from '@/game/team/team';
 import type { GearDef, GearInstance, HeroState } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -539,6 +541,28 @@ export default function HeroSheet() {
             <Text style={styles.statsText}>{`HP ${stats.hp} · Power ${stats.power} · Magic ${stats.magic} · Armour ${stats.armour} · Resistance ${stats.resistance}`}</Text>
             <Text style={styles.statsText}>{`Evasion ${stats.evasion} · Speed ${stats.speed} · Crit ${stats.crit} · Luck ${stats.luck}`}</Text>
             <Text style={styles.statsText}>{`Acts every ${actionTime(stats.speed, 'hero').toFixed(1)} s`}</Text>
+            {woundsOf(profile, hero.id) > 0 ? (
+              <>
+                <HpBar hp={carriedHp(profile, hero.id)} maxHp={stats.hp} height={8} />
+                <Text style={styles.muted}>{`Carries ${carriedHp(profile, hero.id)} / ${stats.hp} HP into the next run`}</Text>
+                <View>
+                  <Button
+                    small
+                    title={`Heal · ${healCost(profile, hero.id).price}g`}
+                    disabled={profile.gold < healCost(profile, hero.id).price}
+                    accessibilityLabel={`Heal ${hero.name} for ${healCost(profile, hero.id).price} gold`}
+                    onPress={() => {
+                      updateProfile((p) => healHero(p, hero.id));
+                      fx.play(`heal-${hero.id}`, fightFx.heal);
+                      fx.play('heal-spend', guildFx.spend);
+                    }}
+                  />
+                  <View pointerEvents="none" style={styles.healFx}>
+                    {fx.fxAt('heal-spend', { style: styles.fxFoot })}
+                  </View>
+                </View>
+              </>
+            ) : null}
           </Panel>
 
           <Button title="Inventory" emoji="🎒" onPress={() => router.push('/inventory')} />
@@ -645,4 +669,6 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6 },
   hint: { fontSize: 12, flex: 1 },
   unequip: { fontSize: 14, color: ui.text, textDecorationLine: 'underline' },
+  healFx: { position: 'absolute', left: '50%', top: '100%' },
+  fxFoot: { left: 0, top: 0 },
 });

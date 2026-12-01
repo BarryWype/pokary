@@ -1,21 +1,41 @@
+import { bridgeOpen, storyLocationDone } from '@/content/story';
 import { locations, type LocationDef } from '@/content/locations';
 
 import type { Profile } from './profile';
 
 // Which locations the guild can set out to (doc/design/new-dungeons-prompt.md
-// §4): each location's `unlock` conditions, checked against the profile.
+// §4, and act-one-part-1 §2): each location's `unlock` conditions, checked
+// against the profile, and the Set Out list per story stage.
 
 /** Whether the location is open to this guild: no unlock, or every condition set met. */
-export function isUnlocked(profile: Pick<Profile, 'cleared' | 'buildings'>, location: LocationDef): boolean {
+export function isUnlocked(profile: Pick<Profile, 'cleared' | 'buildings' | 'story'>, location: LocationDef): boolean {
   const { unlock } = location;
   if (!unlock) return true;
   if (unlock.clearedLocation && !(profile.cleared[unlock.clearedLocation] > 0)) return false;
   if (unlock.building && profile.buildings[unlock.building]?.state !== 'built') return false;
+  if (unlock.flag && !profile.story.flags[unlock.flag]) return false;
   return true;
 }
 
 /** Every location this guild has open. */
-export const unlockedLocations = (profile: Pick<Profile, 'cleared' | 'buildings'>) => locations.filter((l) => isUnlocked(profile, l));
+export const unlockedLocations = (profile: Pick<Profile, 'cleared' | 'buildings' | 'story'>) => locations.filter((l) => isUnlocked(profile, l));
+
+/** A one-time story location that is done (its flag is set): it disappears from Set Out. */
+export const isStoryDone = (profile: Pick<Profile, 'story'>, location: LocationDef): boolean => {
+  const flag = storyLocationDone[location.id];
+  return location.kind === 'story' && !!flag && profile.story.flags[flag];
+};
+
+/**
+ * The Set Out list per story stage. Before Odda (the bridge closed) only the
+ * open story places show — locked locations aren't shown at all. After Odda
+ * the list is as it has always been: every location, the locked ones dimmed
+ * behind their padlocks. Done story locations never show.
+ */
+export function setOutLocations(profile: Profile): LocationDef[] {
+  if (!bridgeOpen(profile)) return unlockedLocations(profile).filter((l) => !isStoryDone(profile, l));
+  return locations.filter((l) => !isStoryDone(profile, l));
+}
 
 /** Newly unlocked locations whose glint has not been shown yet (played once, then recorded in `seenUnlocks`). Open-from-the-start locations (no unlock) never glint. */
 export function newlyUnlocked(profile: Profile): string[] {

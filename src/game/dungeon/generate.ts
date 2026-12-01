@@ -61,6 +61,16 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const { cells, doors, width, height } = parseTemplate(template, mirrored);
   const charOf = new Map(cells.map(({ cell, char }) => [roomId(cell), char]));
   const start = roomId(cells.find((c) => c.char === 'S')!.cell);
+  const small = template.small === true;
+  /** The template's fixed room types, keyed by cell and flipped with the mirror. */
+  const fixedTypes = new Map<string, RoomType>();
+  if (template.fixedTypes) {
+    for (const [cell, type] of Object.entries(template.fixedTypes)) {
+      if (!type) continue;
+      const [x, y] = cell.split(',').map(Number);
+      fixedTypes.set(roomId(mirrored ? [width - 1 - x, y] : [x, y]), type);
+    }
+  }
 
   // Types: the fixed rooms first, then the outer and wing rooms drawn by weight.
   const types = new Map<string, RoomType>();
@@ -78,22 +88,28 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       special.set(id, 'wingEnd');
     }
   }
-  const sideRooms = new Set(doors.filter((d) => d.lock === 'side').flatMap((d) => [d.a, d.b]).filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1));
-  for (const id of sideRooms) types.set(id, 'loot');
-  const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
-  const outer = shuffled(rng, [...charOf].filter(([id, char]) => char === 'o' && !types.has(id)).map(([id]) => id));
-  for (const id of outer) types.set(id, weightOf(mapRules.outerWeights));
-  // A fight right by the way in.
-  const byStart = neighbours(doors, start).filter((id) => charOf.get(id) === 'o');
-  if (!byStart.some((id) => types.get(id) === 'fight')) {
-    const swap = byStart.find((id) => !sideRooms.has(id)) ?? byStart[0];
-    const fight = outer.find((id) => types.get(id) === 'fight');
-    if (fight && fight !== swap) types.set(fight, types.get(swap)!);
-    types.set(swap, 'fight');
-  }
-  for (const wing of ['a', 'b', 'c']) {
-    const rooms = [...charOf].filter(([, char]) => char === wing).map(([id]) => id);
-    for (const id of rooms) types.set(id, weightOf(mapRules.wingWeights));
+  if (small) {
+    // A small story map: no gate, antechamber, wings or weight draws — each room keeps its fixed type.
+    for (const [id, char] of charOf) if (char !== 'S' && char !== 'X') types.set(id, fixedTypes.get(id) ?? 'nothing');
+  } else {
+    const sideRooms = new Set(doors.filter((d) => d.lock === 'side').flatMap((d) => [d.a, d.b]).filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1));
+    for (const id of sideRooms) types.set(id, 'loot');
+    const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
+    const outer = shuffled(rng, [...charOf].filter(([id, char]) => char === 'o' && !types.has(id)).map(([id]) => id));
+    for (const id of outer) types.set(id, weightOf(mapRules.outerWeights));
+    // A fight right by the way in.
+    const byStart = neighbours(doors, start).filter((id) => charOf.get(id) === 'o');
+    if (!byStart.some((id) => types.get(id) === 'fight')) {
+      const swap = byStart.find((id) => !sideRooms.has(id)) ?? byStart[0];
+      const fight = outer.find((id) => types.get(id) === 'fight');
+      if (fight && fight !== swap) types.set(fight, types.get(swap)!);
+      types.set(swap, 'fight');
+    }
+    for (const wing of ['a', 'b', 'c']) {
+      const rooms = [...charOf].filter(([, char]) => char === wing).map(([id]) => id);
+      for (const id of rooms) types.set(id, weightOf(mapRules.wingWeights));
+    }
+    for (const [id, type] of fixedTypes) if (types.get(id) !== 'start' && types.get(id) !== 'boss') types.set(id, type);
   }
 
   // Enemies: the pools' fights and bosses.
@@ -108,7 +124,11 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     if (special.get(id) === 'gate') return { enemies: [rival], scale: mapRules.scales.gatekeeper };
     if (special.get(id) === 'wingEnd') return { enemies: [rival, weakMobs[rng.int(0, weakMobs.length - 1)]], scale: mapRules.scales.miniBoss };
     if (type === 'fight') return { enemies: bandOf(), scale: 1 };
-    if (type === 'boss') return { enemies: [boss], scale: 1 };
+    if (type === 'boss') {
+      // A story map's camp keeps its own guard instead of the pools' boss.
+      if (location.endRoom) return { enemies: [...location.endRoom.enemies], scale: location.endRoom.scale ?? 1 };
+      return { enemies: [boss], scale: 1 };
+    }
     return { enemies: [], scale: 1 };
   };
 
@@ -130,6 +150,8 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     const id = roomId([x, y]);
     const type = types.get(id)!;
     const { enemies, scale } = enemiesOf(id, type);
+    // The location's enemyScale multiplies every room's enemies, on top of the room's own scale.
+    const roomScale = scale * (location.enemyScale ?? 1);
     const fighting = enemies.length > 0;
     const zone = ZONES[char];
     const count =
@@ -144,7 +166,7 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       type,
       seed: `${seed}|room|${id}`,
       enemies,
-      scale,
+      scale: roomScale,
       threats,
       ...(WING_ENDS[char] ? { keyFor: WING_ENDS[char] } : {}),
     };

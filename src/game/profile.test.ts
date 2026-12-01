@@ -1,4 +1,3 @@
-import { runRules } from '@/content/locations';
 import { rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
 
@@ -6,13 +5,17 @@ import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { migrateSave, SAVE_VERSION } from './migrations';
 import { bankRun, buyItem, claimRecruit, dismissHero, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
+import { maxHpOf } from './taverns/heal';
+import { newStory } from './story';
 import { renovateInn } from './village/renovate';
 
 const offer = startingOffer('profile');
 const picked = [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id];
 const profile = () => newProfile(offer, picked, 'p');
-const finished = (status: RunState['status'], gold = 30, xp = 100): RunState => {
-  const run = startRun(profile().roster, profile().squad, 'cave', 'r');
+/** A guild that has rescued Odda. */
+const oddaProfile = () => ({ ...profile(), story: { ...newStory(), flags: { ...newStory().flags, oddaRescued: true } } });
+const finished = (status: RunState['status'], gold = 30, xp = 100, locationId = 'cave'): RunState => {
+  const run = startRun(profile().roster, profile().squad, locationId, 'r');
   return { ...run, status, loot: { gold, xp, gear: [offer[1].gear[0]], consumables: { firebomb: 1 }, ore: 0 } };
 };
 
@@ -23,12 +26,12 @@ describe('the guild', () => {
     expect(p.squad.map((s) => s.row)).toEqual(['front', 'back', 'back']);
   });
 
-  it('kicks a hero out of the guild: roster, squad and injuries, gear stays in the stash', () => {
-    const p = { ...profile(), injured: { [picked[0]]: 1 } };
+  it('kicks a hero out of the guild: roster, squad and wounds, gear stays in the stash', () => {
+    const p = { ...profile(), wounds: { [picked[0]]: 3 } };
     const kicked = dismissHero(p, picked[0]);
     expect(kicked.roster.heroes.map((h) => h.id)).toEqual(picked.slice(1));
     expect(kicked.squad.map((s) => s.heroId)).not.toContain(picked[0]);
-    expect(kicked.injured).toEqual({});
+    expect(kicked.wounds).toEqual({});
     expect(kicked.roster.gear).toEqual(p.roster.gear);
     // Unknown hero: nothing changes.
     expect(dismissHero(p, 'nobody')).toBe(p);
@@ -43,20 +46,37 @@ describe('the guild', () => {
     expect(p.runsPlayed).toBe(1);
   });
 
-  it('loses a wipe’s loot and sits the squad out for a run; levels and gear stay', () => {
-    const p = bankRun(profile(), finished('wiped'));
+  it('loses a wipe’s loot; after Odda the squad comes home knocked out and can’t be picked until healed', () => {
+    const p = bankRun(oddaProfile(), finished('wiped'));
     expect(p.gold).toBe(0);
-    expect(p.roster.gear).toEqual(profile().roster.gear);
-    expect(Object.values(p.injured)).toEqual(picked.map(() => runRules.injuredRuns));
+    expect(p.roster.gear).toEqual(oddaProfile().roster.gear);
+    // Wiped: every squad hero is at max wounds (0 HP) — knocked out, and out of the squad.
+    for (const id of picked) expect(p.wounds[id]).toBe(maxHpOf(p, id));
     expect(p.squad).toEqual([]);
     expect(setSquad(p, picked[0], true).squad).toEqual([]);
-    // They sit out one run, then heal.
-    const after = bankRun({ ...p, squad: [] }, { ...finished('left'), heroes: [] });
-    expect(after.injured).toEqual({});
   });
 
-  it('offers a free recruit after the first run, of a family the squad lacked, once', () => {
-    const p = bankRun(profile(), finished('left'));
+  it('records wounds from a kept run’s end HP after Odda, and none before her or on a story map', () => {
+    const run = finished('left');
+    const hurt = { ...run, heroes: run.heroes.map((h, i) => ({ ...h, hp: i === 0 ? 1 : h.hp, out: i === 1 })) };
+    const before = oddaProfile();
+    const after = bankRun(before, hurt);
+    // Wounds are measured against the max HP the heroes went in with (before the run's XP).
+    expect(after.wounds[picked[0]]).toBe(maxHpOf(before, picked[0]) - 1);
+    // A hero who was out is at max wounds.
+    expect(after.wounds[picked[1]]).toBe(maxHpOf(before, picked[1]));
+    // Before Odda: no wounds recorded, even on a dungeon.
+    expect(bankRun(profile(), hurt).wounds).toEqual({});
+    // On a story map (after Odda): no wounds recorded either — the place stays open to retry.
+    expect(bankRun(before, { ...hurt, map: { ...hurt.map, locationId: 'goblinTrail' } }).wounds).toEqual({});
+    expect(bankRun(before, finished('wiped', 0, 0, 'tavernCellar')).wounds).toEqual({});
+  });
+
+  it('offers a free recruit on the first run banked after Odda’s rescue, of a family the squad lacked, once', () => {
+    // Not before Odda, and not on the rescue run itself.
+    expect(bankRun(profile(), finished('left')).freeRecruit).toBeNull();
+    expect(bankRun(profile(), finished('won', 0, 0, 'goblinTrail')).freeRecruit).toBeNull();
+    const p = bankRun(oddaProfile(), finished('left'));
     const families = p.freeRecruit!.offer.map((r) => r.hero.classId);
     expect(families.length).toBeGreaterThan(0);
     for (const classId of families) expect(p.roster.heroes.map((h) => h.classId)).not.toContain(classId);
@@ -118,7 +138,7 @@ describe('the guild', () => {
   });
 
   it('caps the roster: a full guild can’t hire, the free recruit waits, and renovating makes room', () => {
-    const p = bankRun(profile(), finished('left'));
+    const p = bankRun(oddaProfile(), finished('left'));
     const cap = rosterCap(p);
     const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
     const full = { ...p, gold: 1000, buildings: { workshop: { state: 'built' as const } }, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };

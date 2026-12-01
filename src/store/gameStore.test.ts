@@ -26,6 +26,8 @@ describe('the save', () => {
     store.beginOffer();
     const offer = useGameStore.getState().offer!;
     useGameStore.getState().startGame(offer.slice(0, 3).map((r) => r.hero.id));
+    // Past Odda's rescue, so the caves are open.
+    useGameStore.getState().updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true, oddaRescued: true } } }));
     useGameStore.getState().startRun('cave');
     const run = useGameStore.getState().run!;
     const room = neighbours(run.map.doors, run.map.start).find((id) => run.map.rooms[id].type === 'fight')!;
@@ -60,6 +62,7 @@ describe('the save', () => {
   it('keeps a fight’s input log and round, to replay it where the app lost it', async () => {
     useGameStore.getState().beginOffer();
     useGameStore.getState().startGame(useGameStore.getState().offer!.slice(0, 3).map((r) => r.hero.id));
+    useGameStore.getState().updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true, oddaRescued: true } } }));
     useGameStore.getState().startRun('cave');
     const run = useGameStore.getState().run!;
     const room = neighbours(run.map.doors, run.map.start).find((id) => run.map.rooms[id].type === 'fight')!;

@@ -8,10 +8,12 @@ import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
+import { StoryCard } from '@/components/StoryCard';
 import { Text } from '@/components/Text';
 import { menuFx } from '@/content/fx';
+import type { StoryCardDef } from '@/content/story';
 import { mapArt } from '@/content/ui';
-import { hasProgress, menuLead } from '@/game/menu';
+import { hasProgress, menuLead, storyReplay } from '@/game/menu';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, ui } from '@/theme';
 
@@ -47,8 +49,11 @@ export default function Menu() {
   const [confirming, setConfirming] = useState(false);
   const focused = useScreenFocused();
   const [note, setNote] = useState<string | null>(null);
+  // "Replay the story so far" plays every seen card in order, changing nothing.
+  const [replay, setReplay] = useState<StoryCardDef[] | null>(null);
   const save = { profile, run, offer };
   const lead = menuLead(save, fromGame);
+  const replayCards = storyReplay(save);
 
   const goOn = () => {
     enter();
@@ -141,6 +146,11 @@ export default function Menu() {
                         }}
                       />
                     </Item>
+                    {replayCards.length > 0 ? (
+                      <Item frameKey="replay">
+                        <Button small title="Replay the story so far" onPress={() => setReplay(replayCards)} />
+                      </Item>
+                    ) : null}
                     {note ? <Text style={styles.note}>{note}</Text> : null}
                   </>
                 ) : null}
@@ -153,6 +163,7 @@ export default function Menu() {
           {`Version ${Constants.expoConfig?.version ?? '?'} · Icons: Anvil's RPG icons by Ponk (CC BY 4.0) · Alegreya (SIL OFL)`}
         </Text>
       </ScrollView>
+      {replay ? <StoryCard cards={replay} onDone={() => setReplay(null)} /> : null}
     </View>
   );
 }

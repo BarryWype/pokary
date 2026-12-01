@@ -5,7 +5,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
 
@@ -128,8 +128,17 @@ export function migrateV6toV7(save: SaveV6): Save {
   };
 }
 
+/**
+ * v7 → v8: Act I part 1 changed the profile's shape (story state and wounds
+ * replace the injury rule). Before the first public build, older saves reset
+ * to a fresh save, which lands on the new-game screen.
+ */
+export function migrateV7toV8(_save: unknown): Save {
+  return { offer: null, profile: null, run: null };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

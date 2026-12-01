@@ -1,7 +1,8 @@
 import { dishesRules } from '@/content/dishes';
 import { newProfile, startingOffer } from '@/game/profile';
 
-import { canWashUp, cleanliness, dealPlates, healInjured, isClean, wipe, type Plate } from './dishes';
+import { anyWounded, canWashUp, cleanliness, dealPlates, isClean, washUpHeal, wipe, type Plate } from './dishes';
+import { healAllCost } from './heal';
 
 /** Scrubs `passes` zig-zag strokes down the plate, one row per pass, and returns the plate. */
 function scrub(plate: Plate, passes: number): Plate {
@@ -70,33 +71,51 @@ describe('wipe', () => {
   });
 });
 
-describe('healInjured', () => {
+describe('washUpHeal', () => {
   const profile = () => {
     const offer = startingOffer('dishes-test');
     return newProfile(offer, [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id], 'dishes-test');
   };
 
-  it('clears every injury and refills an empty squad, first hero in front', () => {
-    const p = { ...profile(), injured: Object.fromEntries(profile().roster.heroes.map((h) => [h.id, 1])), squad: [] };
-    const healed = healInjured(p);
-    expect(healed.injured).toEqual({});
+  it('clears every hero’s wounds and refills an empty squad, first hero in front', () => {
+    const base = profile();
+    const p = { ...base, wounds: Object.fromEntries(base.roster.heroes.map((h) => [h.id, 5])), squad: [] as typeof base.squad };
+    const healed = washUpHeal(p);
+    expect(healed.wounds).toEqual({});
     expect(healed.squad).toHaveLength(3);
     expect(healed.squad[0].row).toBe('front');
     expect(healed.squad.slice(1).every((s) => s.row === 'back')).toBe(true);
   });
 
   it('leaves a non-empty squad alone', () => {
-    const p = { ...profile(), injured: { [profile().roster.heroes[0].id]: 1 } };
-    const healed = healInjured(p);
-    expect(healed.injured).toEqual({});
+    const base = profile();
+    const p = { ...base, wounds: { [base.roster.heroes[0].id]: 3 } };
+    const healed = washUpHeal(p);
+    expect(healed.wounds).toEqual({});
     expect(healed.squad).toEqual(p.squad);
   });
 });
 
 describe('canWashUp', () => {
-  it('is true only while a hero is injured', () => {
-    const p = newProfile(startingOffer('gate'), [startingOffer('gate')[0].hero.id], 'gate');
-    expect(canWashUp(p)).toBe(false);
-    expect(canWashUp({ ...p, injured: { [p.roster.heroes[0].id]: 1 } })).toBe(true);
+  const profile = () => {
+    const offer = startingOffer('gate');
+    return newProfile(offer, [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id], 'gate');
+  };
+
+  it('is true only while a hero is wounded and the guild cannot afford Odda’s healing', () => {
+    const base = profile();
+    const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 3 } };
+    expect(canWashUp(base)).toBe(false);
+    expect(anyWounded(base)).toBe(false);
+    // Wounded and broke: the kitchen is the way out.
+    expect(canWashUp(wounded)).toBe(true);
+    expect(anyWounded(wounded)).toBe(true);
+    // Wounded but able to pay the heal row: no washing up.
+    const rich = { ...wounded, gold: healAllCost(wounded).price + 10 };
+    expect(canWashUp(rich)).toBe(false);
+    expect(anyWounded(rich)).toBe(true);
+    // Exactly enough gold still counts as able to pay.
+    const exact = { ...wounded, gold: healAllCost(wounded).price };
+    expect(canWashUp(exact)).toBe(false);
   });
 });

@@ -9,7 +9,8 @@ import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { guildFx, workshopFx } from '@/content/fx';
-import { buildings, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
+import { buildings, preOddaGates, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
+import { bridgeOpen } from '@/content/story';
 import { buildProgress, hasWorkshop } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
@@ -32,6 +33,19 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
   const startBuilding = useGameStore((s) => s.startBuilding);
   const fx = useFxQueue();
   if (!profile) return null;
+
+  // Before Odda the sites are just rubble: nothing to do.
+  if (!bridgeOpen(profile)) {
+    return (
+      <>
+        <View style={styles.header}>
+          <Text style={styles.heading}>{villageNames.site}</Text>
+          <Button small title="✕" accessibilityLabel="Close the site" onPress={onClose} />
+        </View>
+        <Text style={styles.muted}>{preOddaGates.siteLine}</Text>
+      </>
+    );
+  }
 
   if (site === 'east') {
     const note = hasWorkshop(profile) ? sitePanel.clearRow.comingLater : sitePanel.clearRow.needsWorkshop;

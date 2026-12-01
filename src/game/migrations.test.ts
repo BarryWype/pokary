@@ -101,11 +101,25 @@ describe('v6 → v7', () => {
     expect(migrated.profile!.buildings).toEqual({ workshop: { state: 'built' } });
     // A null profile passes through.
     expect(migrateV6toV7({ offer: null, profile: null, run: null } as never).profile).toBeNull();
-    // migrateSave lifts a v6 save to v7 without resetting it.
+    // migrateSave lifts a v6 save through v7, and the v7 → v8 step resets it (pre-first-build).
     const { migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    const lifted = run(v6 as never, 6);
-    expect(v).toBe(7);
-    expect(lifted.profile!.materials).toEqual({ ore: 0 });
-    expect(lifted.profile!.gold).toBe(77);
+    expect(v).toBe(8);
+    expect(run(v6 as never, 6)).toEqual({ offer: null, profile: null, run: null });
+  });
+});
+
+describe('v7 → v8', () => {
+  it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
+    const { migrateV7toV8, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
+    expect(v).toBe(8);
+    const v7 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [] }, run: null };
+    expect(migrateV7toV8(v7 as never)).toEqual({ offer: null, profile: null, run: null });
+    // migrateSave lifts a v7 save to v8 by resetting it.
+    expect(run(v7 as never, 7)).toEqual({ offer: null, profile: null, run: null });
+    // A v7 save with a run in progress resets too.
+    expect(run({ ...v7, run: { status: 'exploring' } } as never, 7).run).toBeNull();
+    // The current version passes through untouched.
+    const current: Save = { offer: null, profile: null, run: null };
+    expect(run(current, v)).toEqual(current);
   });
 });

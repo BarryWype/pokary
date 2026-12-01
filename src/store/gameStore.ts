@@ -101,7 +101,7 @@ export const useGameStore = create<GameState>()(
           // The /squad route can be reached with any location param: refuse a locked one.
           const location = locationById[locationId];
           if (!location || !isUnlocked(profile, location)) return;
-          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`) });
+          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds) });
         },
         updateRun: withRun,
         enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),

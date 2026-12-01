@@ -8,7 +8,15 @@ export type Cell = [x: number, y: number];
 export type DoorLock = 'side' | 'boss' | 'rubble';
 
 /** A hand-drawn map (see content/templates/). */
-export type MapTemplate = { id: string; rows: string[]; doors: { a: Cell; b: Cell; lock?: DoorLock }[] };
+export type MapTemplate = {
+  id: string;
+  rows: string[];
+  doors: { a: Cell; b: Cell; lock?: DoorLock }[];
+  /** Small story maps: no gate, antechamber, wings or boss door — just S, rooms and X. */
+  small?: true;
+  /** Rooms whose type is fixed instead of drawn, keyed by the template's own "x,y" cells. */
+  fixedTypes?: Partial<Record<string, RoomType>>;
+};
 
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
 export type Wing = 'A' | 'B' | 'C';

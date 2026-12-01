@@ -223,6 +223,12 @@ export const workshopGate = {
   locked: 'Locked',
 } as const;
 
+/** The gates before Odda is rescued (act-one-part-1 §2): the shop is shuttered, the sites are just rubble. */
+export const preOddaGates = {
+  shopTag: 'Shuttered',
+  siteLine: 'Rubble.',
+} as const;
+
 /** The site panels: the west site can become the workshop; the east stays locked for now. */
 export const sitePanel = {
   blurb: 'Rubble from the old village. Clear it, and something new can rise here.',

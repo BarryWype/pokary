@@ -50,7 +50,9 @@ jest.mock('expo-router', () => ({
 }));
 
 const offer = startingOffer('screens');
-const profile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
+const freshProfile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
+/** The usual test guild: past the escape, the cellar and Odda's rescue, so the world is open as it used to be. */
+const profile = { ...freshProfile, story: { ...freshProfile.story, flags: { escaped: true, cellarCleared: true, oddaRescued: true } } };
 const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
 /** The run inside the fight room next to the way in. */
 const inFight = () => {
@@ -307,15 +309,15 @@ describe('the screens', () => {
     expect(textOf(tree)).toContain('Pick heroes to see the families they carry.');
   });
 
-  it('flashes brass on the hall’s gold counter when gold is spent, and lets injured heroes sleep on the roster', () => {
-    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 } };
+  it('flashes brass on the hall’s gold counter when gold is spent, and tags a knocked-out hero on the roster', () => {
+    const hurt = { ...profile, wounds: { [profile.roster.heroes[0].id]: 9999 } };
     act(() => {
       useGameStore.setState({ profile: hurt, run: null, entered: true });
     });
     const tree = render(<Home />);
     act(() => tree.root.findAll((n) => n.props.accessibilityLabel === 'Roster' && typeof n.props.onPress === 'function')[0].props.onPress());
+    expect(textOf(tree)).toContain('Knocked out');
     const playing = () => tree.root.findAllByType(PixelFx).map((n) => n.props.name);
-    expect(playing().filter((name) => name === 'sleep')).toHaveLength(1);
     expect(playing()).not.toContain('collect-burst');
     act(() => {
       useGameStore.setState({ profile: { ...hurt, gold: hurt.gold - 10 } });
@@ -867,10 +869,11 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.pending).toBeNull();
   });
 
-  it('offers washing up at the tavern only while a hero is injured', () => {
-    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+  it('before Odda the tavern is boarded up; after, washing up is offered only while a hero is wounded and the guild is broke', () => {
+    const odda = { ...profile, story: { ...profile.story, flags: { ...profile.story.flags, oddaRescued: true } } };
+    // Before Odda: the inn's panel is boarded up.
     act(() => {
-      useGameStore.setState({ profile: hurt, run: null, entered: true });
+      useGameStore.setState({ profile: freshProfile, run: null, entered: true });
     });
     let tree = render(<Home />);
     act(() => {
@@ -879,13 +882,28 @@ describe('the screens', () => {
       }
     });
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Boarded up');
+    act(() => tree.unmount());
+    // After Odda, a wounded hero with an empty purse: the kitchen offer stands.
+    const hurt = { ...odda, wounds: { [profile.roster.heroes[0].id]: 5 }, squad: [], gold: 0 };
+    act(() => {
+      useGameStore.setState({ profile: hurt, run: null, entered: true });
+    });
+    tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
     expect(textOf(tree)).toContain('Help in the kitchen');
+    expect(textOf(tree)).toContain('Odda’s care');
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Wash up' })[0].props.onPress());
     expect(mockRouter.push).toHaveBeenCalledWith('/dishes');
     act(() => tree.unmount());
-    // Nobody injured: no offer.
+    // Nobody wounded: no offer.
     act(() => {
-      useGameStore.setState({ profile, run: null, entered: true });
+      useGameStore.setState({ profile: odda, run: null, entered: true });
     });
     tree = render(<Home />);
     act(() => {
@@ -901,8 +919,8 @@ describe('the screens', () => {
   const plateNode = (tree: ReactTestRenderer) =>
     tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && /^Plate \d+ of \d+, \d+% clean$/.test(n.props.accessibilityLabel))[0];
 
-  it('washing up all five plates heals the injured heroes and refills the squad', () => {
-    const hurt = { ...profile, injured: Object.fromEntries(profile.roster.heroes.map((h) => [h.id, 1])), squad: [] };
+  it('washing up all five plates clears the heroes’ wounds and refills the squad', () => {
+    const hurt = { ...profile, wounds: Object.fromEntries(profile.roster.heroes.map((h) => [h.id, 5])), squad: [] };
     act(() => {
       useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
     });
@@ -912,13 +930,13 @@ describe('the screens', () => {
       act(() => jest.advanceTimersByTime(500));
     }
     const after = useGameStore.getState().profile!;
-    expect(after.injured).toEqual({});
+    expect(after.wounds).toEqual({});
     expect(after.squad).toHaveLength(3);
     expect(textOf(tree)).toContain('patches up your heroes');
   });
 
   it('splashes rinse water over a plate as it comes clean', () => {
-    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+    const hurt = { ...profile, wounds: { [profile.roster.heroes[0].id]: 5 }, squad: [] };
     act(() => {
       useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
     });
@@ -928,8 +946,8 @@ describe('the screens', () => {
     expect(splashed()).toBe(true);
   });
 
-  it('leaving the kitchen midway heals nobody and keeps the injuries', () => {
-    const hurt = { ...profile, injured: { [profile.roster.heroes[0].id]: 1 }, squad: [] };
+  it('leaving the kitchen midway heals nobody and keeps the wounds', () => {
+    const hurt = { ...profile, wounds: { [profile.roster.heroes[0].id]: 5 }, squad: [] };
     act(() => {
       useGameStore.setState({ profile: hurt, run: null, offer: null, entered: true });
     });
@@ -937,6 +955,6 @@ describe('the screens', () => {
     act(() => plateNode(tree).props.onAccessibilityAction({ nativeEvent: { actionName: 'Scrub' } }));
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Leave the kitchen' })[0].props.onPress());
     expect(mockRouter.back).toHaveBeenCalled();
-    expect(useGameStore.getState().profile!.injured).toEqual(hurt.injured);
+    expect(useGameStore.getState().profile!.wounds).toEqual(hurt.wounds);
   });
 });

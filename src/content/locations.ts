@@ -1,12 +1,14 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import type { MapTemplate, RoomType } from '@/game/dungeon/types';
+import type { StoryState } from '@/game/story';
 import type { Tag, ThreatId } from '@/game/types';
 import type { BuildingId } from '@/game/village/build';
 
 import { cemeteryTemplates } from './templates/cemetery';
 import { caveTemplates } from './templates/cave';
 import { mineTemplates } from './templates/mine';
+import { cellarTemplates, trailTemplates } from './templates/trail';
 
 /** The room types a zone's free cells are drawn from. */
 type FillableRoomType = Exclude<RoomType, 'start' | 'boss'>;
@@ -29,6 +31,8 @@ export type LocationDef = {
   name: string;
   emoji: string;
   tier: number;
+  /** 'story' places are one-time (done, they vanish from Set Out); 'dungeon' is the repeatable kind. */
+  kind: 'story' | 'dungeon';
   templates: MapTemplate[];
   /** The PQ dungeons whose fights and bosses fill the rooms. */
   pools: string[];
@@ -37,7 +41,16 @@ export type LocationDef = {
   /** One line for the Set Out card on what to bring. */
   advice: string;
   /** What opens it (§4 of the brief); null when it is open from the start. */
-  unlock: { clearedLocation?: string; building?: BuildingId } | null;
+  unlock: { clearedLocation?: string; building?: BuildingId; /** A story flag that must be set (profile.story.flags). */
+  flag?: keyof StoryState['flags'] } | null;
+  /** Daylight: no torch burns and the dark never rises (the torch chip is hidden). */
+  daylight?: true;
+  /** Multiplies every room's enemy HP and damage, on top of the usual scales. PLACEHOLDER, tune. */
+  enemyScale?: number;
+  /** The X room's enemies and scale, by mob or boss id, instead of the pools' boss. */
+  endRoom?: { enemies: string[]; scale?: number };
+  /** A fixed hoard for the X room, instead of the usual boss loot. */
+  endLoot?: { gold: number; items: string[]; gear?: { slot: 'weapon' | 'armor' | 'helmet' | 'offhand'; rarity: 'common' } };
   /** Torches the run starts with; runRules.torches when absent. */
   torches?: number;
   /** The threat that rises with each room entered after the last torch; 'darkness' when absent. */
@@ -56,66 +69,6 @@ export type LocationDef = {
   art: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
 };
 
-export const locations: LocationDef[] = [
-  {
-    id: 'cave',
-    name: 'The Gnawing Caves',
-    emoji: '🕳️',
-    tier: 1,
-    templates: caveTemplates,
-    pools: ['ratCellar', 'goblinWarren'],
-    threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
-    advice: 'Bring torches and a lockpick or two.',
-    unlock: null,
-    art: {
-      floor: require('../../assets/images/map/stone.png'),
-      emblem: require('../../assets/images/locations/cave_emblem.png'),
-      vignette: require('../../assets/images/locations/cave_vignette.png'),
-    },
-  },
-  {
-    id: 'cemetery',
-    name: 'The Old Cemetery',
-    emoji: '🪦',
-    tier: 1,
-    templates: cemeteryTemplates,
-    pools: ['oldGraveyard', 'chapelCrypt'],
-    threatWeights: { holy: 6, darkness: 3, traps: 2, beasts: 1 },
-    advice: 'Bring fire or faith: the dead get back up.',
-    unlock: { clearedLocation: 'cave' },
-    exhaustThreat: 'holy',
-    restless: { tag: 'undead', except: ['spirit'], delaySeconds: 3, hpShare: 0.7, times: 1 },
-    extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
-    art: {
-      floor: require('../../assets/images/map/grave_soil.png'),
-      emblem: require('../../assets/images/locations/cemetery_emblem.png'),
-      vignette: require('../../assets/images/locations/cemetery_vignette.png'),
-    },
-  },
-  {
-    id: 'mine',
-    name: 'The Collapsed Mine',
-    emoji: '⛏️',
-    tier: 2,
-    templates: mineTemplates,
-    pools: ['koboldDiggings', 'deepWorkings'],
-    threatWeights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 },
-    advice: 'Bring hammers and keep the torches: the tunnels give way.',
-    unlock: { clearedLocation: 'cave', building: 'workshop' },
-    torches: 10,
-    caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
-    rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },
-    ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] },
-    art: {
-      floor: require('../../assets/images/map/mine_rock.png'),
-      emblem: require('../../assets/images/locations/mine_emblem.png'),
-      vignette: require('../../assets/images/locations/mine_vignette.png'),
-    },
-  },
-];
-
-export const locationById: Record<string, LocationDef> = Object.fromEntries(locations.map((l) => [l.id, l]));
-
 /** How rooms are filled from a template (see game/dungeon/generate.ts). */
 export const mapRules = {
   /** The outer rooms besides the way in, the gatekeeper, the wing ends and the side room, by weight. */
@@ -133,14 +86,122 @@ export const mapRules = {
   scales: { miniBoss: 0.75, gatekeeper: 0.85 },
 };
 
+export const locations: LocationDef[] = [
+  {
+    id: 'tavernCellar',
+    name: 'The Ransacked Cellar',
+    emoji: '🍺',
+    tier: 1,
+    kind: 'story',
+    templates: cellarTemplates,
+    pools: ['goblinWarren'],
+    threatWeights: {},
+    advice: 'A short fight under the inn: the first fight plays its help.',
+    unlock: { flag: 'escaped' },
+    daylight: true,
+    // The first fight: two runts at the trail's reduced strength. PLACEHOLDER, tune.
+    enemyScale: 0.6,
+    endRoom: { enemies: ['goblinRunt', 'goblinRunt'] },
+    // PLACEHOLDER, tune.
+    endLoot: { gold: 5, items: [] },
+    art: {
+      floor: require('../../assets/images/map/stone.png'),
+      emblem: require('../../assets/images/locations/cellar_emblem.png'),
+      vignette: require('../../assets/images/locations/cave_vignette.png'),
+    },
+  },
+  {
+    id: 'goblinTrail',
+    name: 'The Goblin Trail',
+    emoji: '🌲',
+    tier: 1,
+    kind: 'story',
+    templates: trailTemplates,
+    pools: ['goblinWarren'],
+    threatWeights: {},
+    advice: 'Daylight, no keys: pick your fights.',
+    unlock: { flag: 'cellarCleared' },
+    daylight: true,
+    // PLACEHOLDER, tune.
+    enemyScale: 0.6,
+    // The camp fights at the trail's own strength (enemyScale): the raid leader is tougher on his own stats, not a scaled-down boss.
+    endRoom: { enemies: ['goblinRaidLeader', 'goblinRunt', 'goblinRunt'] },
+    // PLACEHOLDER, tune.
+    endLoot: { gold: 25, items: ['healingPotion'], gear: { slot: 'weapon', rarity: 'common' } },
+    art: {
+      floor: require('../../assets/images/map/forest_floor.png'),
+      emblem: require('../../assets/images/locations/trail_emblem.png'),
+      vignette: require('../../assets/images/locations/trail_vignette.png'),
+    },
+  },
+  {
+    id: 'cave',
+    name: 'The Gnawing Caves',
+    emoji: '🕳️',
+    tier: 1,
+    kind: 'dungeon',
+    templates: caveTemplates,
+    pools: ['ratCellar', 'goblinWarren'],
+    threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
+    advice: 'Bring torches and a lockpick or two.',
+    unlock: { flag: 'oddaRescued' },
+    art: {
+      floor: require('../../assets/images/map/stone.png'),
+      emblem: require('../../assets/images/locations/cave_emblem.png'),
+      vignette: require('../../assets/images/locations/cave_vignette.png'),
+    },
+  },
+  {
+    id: 'cemetery',
+    name: 'The Old Cemetery',
+    emoji: '🪦',
+    tier: 1,
+    kind: 'dungeon',
+    templates: cemeteryTemplates,
+    pools: ['oldGraveyard', 'chapelCrypt'],
+    threatWeights: { holy: 6, darkness: 3, traps: 2, beasts: 1 },
+    advice: 'Bring fire or faith: the dead get back up.',
+    unlock: { clearedLocation: 'cave', flag: 'oddaRescued' },
+    exhaustThreat: 'holy',
+    restless: { tag: 'undead', except: ['spirit'], delaySeconds: 3, hpShare: 0.7, times: 1 },
+    extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
+    art: {
+      floor: require('../../assets/images/map/grave_soil.png'),
+      emblem: require('../../assets/images/locations/cemetery_emblem.png'),
+      vignette: require('../../assets/images/locations/cemetery_vignette.png'),
+    },
+  },
+  {
+    id: 'mine',
+    name: 'The Collapsed Mine',
+    emoji: '⛏️',
+    tier: 2,
+    kind: 'dungeon',
+    templates: mineTemplates,
+    pools: ['koboldDiggings', 'deepWorkings'],
+    threatWeights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 },
+    advice: 'Bring hammers and keep the torches: the tunnels give way.',
+    unlock: { clearedLocation: 'cave', building: 'workshop', flag: 'oddaRescued' },
+    torches: 10,
+    caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
+    rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },
+    ore: { fight: [0, 1], loot: [1, 3], boss: [3, 5] },
+    art: {
+      floor: require('../../assets/images/map/mine_rock.png'),
+      emblem: require('../../assets/images/locations/mine_emblem.png'),
+      vignette: require('../../assets/images/locations/mine_vignette.png'),
+    },
+  },
+];
+
+export const locationById: Record<string, LocationDef> = Object.fromEntries(locations.map((l) => [l.id, l]));
+
 /** The run's rules (see game/dungeon/run.ts). */
 export const runRules = {
   torches: 12,
   /** With no torch left, every new room raises the Darkness threat by this much. */
   darknessPerRoom: 1,
   keysForBoss: 2,
-  /** Heroes back from a wipe sit out this many runs. */
-  injuredRuns: 1,
 };
 
 /** What rooms pay (see game/dungeon/loot.ts). */

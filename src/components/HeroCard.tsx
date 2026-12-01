@@ -22,6 +22,8 @@ type Props = {
   roster: Pick<Roster, 'gear'>;
   selected?: boolean;
   onPress?: () => void;
+  /** Greyed out (e.g. knocked out on the squad screen). */
+  dimmed?: boolean;
   /** Shown under the card's lines: toggles, badges. */
   children?: ReactNode;
 };
@@ -37,7 +39,7 @@ function tagInfo(family: FamilyId, count: number): { title: string; body: string
 }
 
 /** A hero: class, level badge, tappable family tags, icon stats, special and passive. */
-export function HeroCard({ hero, roster, selected, onPress, children }: Props) {
+export function HeroCard({ hero, roster, selected, onPress, dimmed, children }: Props) {
   const heroClass = heroClasses[hero.classId];
   const stats = heroStats(roster, hero);
   const special = specials[hero.special];
@@ -46,7 +48,7 @@ export function HeroCard({ hero, roster, selected, onPress, children }: Props) {
   const [openTag, setOpenTag] = useState<{ family: FamilyId; count: number } | null>(null);
   const openInfo = openTag ? tagInfo(openTag.family, openTag.count) : null;
   return (
-    <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} disabled={!onPress} style={[styles.card, selected && styles.selected]}>
+    <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} disabled={!onPress} style={[styles.card, selected && styles.selected, dimmed && styles.dimmed]}>
       {/* The bronze level badge overlaps the card's top-left corner. */}
       <View style={styles.levelBadge}>
         <Text style={styles.levelText}>{String(hero.level)}</Text>
@@ -107,6 +109,7 @@ export function HeroCard({ hero, roster, selected, onPress, children }: Props) {
 const styles = StyleSheet.create({
   card: { borderWidth: pixel.outline, borderColor: ui.outline, backgroundColor: ui.surface, padding: 8, gap: 6, marginBottom: 8, marginTop: 6, marginLeft: 8 },
   selected: { borderColor: ui.blood, backgroundColor: ui.surfaceSelected },
+  dimmed: { opacity: 0.45, filter: [{ grayscale: 1 }] },
   levelBadge: {
     position: 'absolute',
     top: -12,
