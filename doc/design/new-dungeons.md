@@ -202,3 +202,13 @@ Baked like the rest (`src/content/fx.ts`, game palettes only), grouped in a new 
 1. **Ore's use.** Proposed: the Forge (designed next) costs ore; meanwhile the shop buys it. Alternative: shop tier 2 costs ore too.
 2. **Rising once vs. every time.** Proposed: once. "Every time until finished" is much harsher and could softlock a squad with no answer (it's capped by the 100 s clock, but feels bad).
 3. **Mine unlock.** Proposed: caves' boss + workshop. Alternative: also require the cemetery cleared, making it a strict chain.
+
+## 7. TODO: dungeon rotation and regional resources
+
+Not part of this brief's build. The idea and its assessment now live in **`doc/TODO.md`** (the project's TODO list), under "Dungeon rotation and regional resources". The early-game draft (`doc/design/early-game-progression.md`) adds the first common resources (provisions and timber).
+
+### How it touches this brief
+
+- **Iron ore** (§2.8) becomes the first of these resources: the mine's, and later one other hard or normal dungeon's. Open question 1 (ore's use) is answered by this system once it's designed.
+- The **unlock conditions** (§3) would become "available in the rotation" rather than "unlocked forever", or unlock a dungeon into the rotation pool. Decide which when the rotation is designed.
+- The cemetery's resource would likely be **bone** (or grave dust, if monster parts become the resources).
