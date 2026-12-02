@@ -14,12 +14,14 @@ import { StoryCard } from '@/components/StoryCard';
 import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
 import { actOneFx, fightFx, guildFx, workshopFx } from '@/content/fx';
+import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
 import { rosterCapByInnTier } from '@/content/roster';
 import { bridgeOpen, portraits, storyCards, storyRules, storySequences, tavernBoarded, tavernCellarExplore, teaseCard, type StoryCardDef } from '@/content/story';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames, workshopGate } from '@/content/village';
+import { heroFamilyTags } from '@/game/families/families';
 import { innCellar } from '@/game/locations';
 import { claimRecruit, hireRecruit, hireWanderer, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
@@ -419,6 +421,7 @@ function RecruitRow({
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
   const [open, setOpen] = useState(false);
+  const tags = Object.entries(heroFamilyTags({ gear: recruit.gear }, hero)) as [FamilyId, number][];
   const consumable = hero.equipment.consumable ? itemById[hero.equipment.consumable] : null;
   const consumables = [consumable, hero.equipment.potion ? itemById[hero.equipment.potion] : null].filter(
     (c): c is ConsumableDef => !!c && c.slot === 'consumable',
@@ -435,6 +438,12 @@ function RecruitRow({
             <View style={styles.traitChip}>
               <Text style={styles.traitChipText}>{trait.name}</Text>
             </View>
+            {tags.map(([family, count]) => (
+              <View key={family} style={styles.tagChip} accessibilityLabel={`${familyById[family].name} tag ×${count}`}>
+                <GameIcon emoji={familyById[family].emoji} icon={familyById[family].icon} size={14} />
+                <Text style={styles.traitChipText}>{count > 1 ? `${familyById[family].name} ×${count}` : familyById[family].name}</Text>
+              </View>
+            ))}
           </View>
           <Text style={styles.muted}>{trait.description}</Text>
         </View>
@@ -513,6 +522,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   traitChip: { borderWidth: 1, borderColor: sheet.emptyDash, paddingHorizontal: 6 },
   traitChipText: { fontSize: 11, color: ui.text },
+  tagChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1, borderColor: bronze.body, paddingHorizontal: 4 },
   muted: { color: ui.textMuted, fontSize: 13 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   footerText: { fontSize: 12, color: ui.textMuted },

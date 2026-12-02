@@ -12,7 +12,9 @@ import { BottomNav } from '@/components/village/BottomNav';
 import { TavernPanel } from '@/components/village/TavernPanel';
 import { GlobalNav } from '@/components/village/GlobalNav';
 import { doorId, neighbours } from '@/game/dungeon/generate';
-import { gearFamilyTags, heroFamilyTags } from '@/game/families/families';
+import { changeLabel } from '@/components/FamilyTags';
+import { equipFromBag } from '@/game/equipment/bag';
+import { equipFamilyChanges, familyMeter, gearFamilyTags, heroFamilyTags, partyFamilies, previewHeroIds } from '@/game/families/families';
 import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
 import { migrateV4toV5 } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
@@ -1092,5 +1094,77 @@ describe('the screens', () => {
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Leave the kitchen' })[0].props.onPress());
     expect(mockRouter.back).toHaveBeenCalled();
     expect(useGameStore.getState().profile!.wounds).toEqual(hurt.wounds);
+  });
+});
+
+describe('family tags in view', () => {
+  it('previews on the hero sheet what a picked piece does to the squad’s family levels, and tags the bag’s cells', () => {
+    const extra = offer[1].gear[0];
+    const banked = { ...profile, roster: { ...profile.roster, gear: [...profile.roster.gear, extra] } };
+    act(() => {
+      useGameStore.setState({ profile: banked, run: null });
+    });
+    const hero = banked.roster.heroes[0];
+    mockRouteParams = { id: hero.id };
+    const tree = render(<HeroSheet />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].props.onPress());
+    // The bag's gear cells carry their family icons.
+    expect(tree.root.findAllByProps({ testID: 'cell-tags' }).length).toBeGreaterThan(0);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(extra) })[0].props.onPress());
+    const { heroIds } = previewHeroIds(banked.squad, hero.id);
+    const after = equipFromBag(banked, hero.id, 'weapon', { kind: 'gear', uid: extra.uid });
+    const changes = equipFamilyChanges(banked.roster, after.roster, heroIds);
+    // The recruit's weapon carries other tags than the worn one, so some families move.
+    expect(changes.length).toBeGreaterThan(0);
+    const shown = tree.root.findAllByProps({ testID: 'family-changes' });
+    expect(shown.length).toBeGreaterThan(0);
+    for (const change of changes) expect(shown[0].findAll((n) => n.props.accessibilityLabel === changeLabel(change)).length).toBeGreaterThan(0);
+  });
+
+  it('shows a squad family as its name and a count against the next level', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Squad />);
+    const counts = partyFamilies(profile.roster, profile.squad.map((s) => s.heroId));
+    const strip = tree.root.findByProps({ testID: 'squad-bonuses' });
+    const words = (node: typeof strip) => node.findAll((n) => typeof n.props.children === 'string').map((n) => n.props.children as string);
+    expect(Object.keys(counts).length).toBeGreaterThan(0);
+    for (const [family, count] of Object.entries(counts) as [FamilyId, number][]) {
+      const chip = strip.findAll((n) => n.props.accessibilityLabel?.startsWith(`${familyById[family].name}:`))[0];
+      expect(words(chip)).toEqual(expect.arrayContaining([familyById[family].name, `${count}/${familyMeter(count).target}`]));
+    }
+  });
+
+  it('shows a recruit’s family tags on their row and in their details', () => {
+    const recruit = startingOffer('tavern-tags')[0];
+    const withOffer = { ...profile, gold: 500, tavern: { offer: [recruit], hired: [false] }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true } } };
+    act(() => {
+      useGameStore.setState({ profile: withOffer, run: null, entered: true });
+    });
+    const tree = render(<TavernPanel onClose={() => {}} />);
+    const tags = Object.entries(heroFamilyTags({ gear: recruit.gear }, recruit.hero)) as [FamilyId, number][];
+    for (const [family, count] of tags) {
+      expect(tree.root.findAllByProps({ accessibilityLabel: `${familyById[family].name} tag ×${count}` }).length).toBeGreaterThan(0);
+    }
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `${recruit.hero.name}: details` })[0].props.onPress());
+    const details = tree.root.findAllByProps({ testID: 'details-family-tags' });
+    expect(details.length).toBeGreaterThan(0);
+    const detailsText = JSON.stringify(tree.toJSON());
+    for (const [family] of tags) expect(detailsText).toContain(familyById[family].name);
+  });
+
+  it('lists a piece’s family tags in the inventory tooltip, with the level change per hero it could go to', () => {
+    const extra = offer[1].gear[0];
+    const banked = { ...profile, roster: { ...profile.roster, gear: [...profile.roster.gear, extra] } };
+    act(() => {
+      useGameStore.setState({ profile: banked, run: null });
+    });
+    const tree = render(<Inventory />);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(extra) })[0].props.onPress());
+    const item = itemById[extra.itemId] as GearDef;
+    if (gearFamilyTags(item).length > 0) expect(tree.root.findAllByProps({ testID: 'gear-family-tags' }).length).toBeGreaterThan(0);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `Equip ${gearName(extra)}` })[0].props.onPress());
+    expect(textOf(tree)).toContain('Hand it to:');
   });
 });
