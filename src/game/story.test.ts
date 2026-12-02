@@ -1,9 +1,13 @@
-import { afterPickCards, bridgeOpen, escapeCards, introCards, introColdOpen, oddaTeaseLines, storyCards } from '@/content/story';
+import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, oddaTeaseLines, portraits, storyCards } from '@/content/story';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { bankRun, newProfile, startingOffer } from './profile';
 import { cardFromSeen, markCardSeen, markEntrySeen, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
+
+// Asset requires all resolve to the same stub here; tell the two escape-2 voices apart.
+jest.mock('../../assets/audio/narration/escape_2_f.m4a', () => 'escape_2_f');
+jest.mock('../../assets/audio/narration/escape_2_m.m4a', () => 'escape_2_m');
 
 const offer = startingOffer('story-test');
 const picked = [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id];
@@ -64,9 +68,29 @@ describe('seen cards', () => {
     expect(cardFromSeen(story.seenCards[0])).toEqual(storyCards['cellar-1']);
     // Recording twice changes nothing.
     expect(markCardSeen(story, storyCards['cellar-1'])).toBe(story);
-    const generated = { id: 'escape-3', speaker: null, portrait: null, lines: ['Hilde, Krag and Mercy turn back toward the gap. You don’t look back.'] };
+    const generated = { id: 'escape-3', speaker: null, portrait: null, lines: ['Hilde, Krag and Mercy turn back toward the gap. We don’t look back.'] };
     const withGenerated = markCardSeen(story, generated);
-    expect(cardFromSeen(withGenerated.seenCards[1])).toEqual(generated);
+    expect(cardFromSeen(withGenerated.seenCards[1])).toEqual({ ...generated, voice: escapeVoice(generated) });
+  });
+
+  it('saves a generated card without its voice and re-attaches the voice by card id', () => {
+    const [escape2, escape3] = escapeCards(offer, offer.slice(0, 3).map((r) => r.hero.id));
+    for (const card of [escape2, escape3]) {
+      expect(card.voice).toBeDefined();
+      expect(JSON.parse(seenEntry(card))).not.toHaveProperty('voice');
+      expect(cardFromSeen(seenEntry(card))).toEqual(card);
+    }
+  });
+
+  it("voices escape-2 in the leader's voice: female for a tagged female name, male otherwise", () => {
+    const female = escapeVoice({ id: 'escape-2', speaker: 'Hilde' });
+    const male = escapeVoice({ id: 'escape-2', speaker: 'Garrick' });
+    expect(female).toBe('escape_2_f');
+    expect(male).toBe('escape_2_m');
+    expect(escapeVoice({ id: 'escape-2', speaker: 'Rowan' })).toBe(male);
+    expect(escapeVoice({ id: 'escape-2', speaker: 'Sable' })).toBe(female);
+    const saved = JSON.stringify({ id: 'escape-2', speaker: 'Hilde', portrait: null, lines: ['…'] });
+    expect(cardFromSeen(saved)?.voice).toBe(female);
   });
 
   it('records a raw entry (a card shown before the guild exists) once', () => {
@@ -78,11 +102,11 @@ describe('seen cards', () => {
 });
 
 describe('the voiced intro narration', () => {
-  it('is six cards, intro-1 to intro-6, no speaker or portrait, one voice file and one paragraph each', () => {
+  it("is six cards, intro-1 to intro-6, the captain's portrait and no speaker, one voice file and one paragraph each", () => {
     expect(introCards.map((c) => c.id)).toEqual(['intro-1', 'intro-2', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
     for (const card of introCards) {
       expect(card.speaker).toBeNull();
-      expect(card.portrait).toBeNull();
+      expect(card.portrait).toBe(portraits.captain);
       expect(card.voice).toBeDefined();
       expect(card.lines).toHaveLength(1);
     }

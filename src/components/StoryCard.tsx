@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { preload, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSource } from 'expo-audio';
 
@@ -64,9 +64,10 @@ export function StoryCard({ cards, onShow, onDone }: Props) {
   // The card whose source was swapped in with replace() and is still loading: play it once status.isLoaded.
   const wantPlayRef = useRef<string | null>(null);
 
-  // The iOS ring/silent switch mutes the narration; the text still shows.
+  // The iOS ring/silent switch mutes the narration; the text still shows. Not on Android: there
+  // playsInSilentMode false makes play() do nothing while the phone is on silent or vibrate.
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
+    if (Platform.OS === 'ios') setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
   }, []);
 
   // While the "Begin" card is up, preload the first two voiced files.

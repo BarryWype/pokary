@@ -5,6 +5,7 @@ import type { StoryState } from '@/game/story';
 import type { Recruit } from '@/game/roster/recruit';
 
 import { heroClasses } from './heroes';
+import { femaleNames } from './roster';
 
 // Act I part 1's story content (doc/design/act-one-part-1-prompt.md §1, §4):
 // the bridge that keeps the rest of the game open once Odda is rescued, the
@@ -72,7 +73,7 @@ export const newGameText = {
 
 /**
  * The voiced intro narration (doc/design/intro-narration-prompt.md): six
- * paragraphs with no speaker and no portrait, one audio file each, in order.
+ * paragraphs in the captain's voice (their portrait, no speaker name), one audio file each, in order.
  * They replace escape cards 1 and 4 and wrap around the pick: intro-1 and
  * intro-2 play as a cold open before the pick screen, intro-3 to intro-6
  * after it. A voiced card can be longer than 3 lines, so card 3 shows whole.
@@ -81,42 +82,42 @@ export const introCards: StoryCardDef[] = [
   {
     id: 'intro-1',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_1.m4a') as AudioSource,
     lines: ["They paid us to hold the pass. Then the lord's banners turned, and the warband came over the ridge like a black tide."],
   },
   {
     id: 'intro-2',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_2.m4a') as AudioSource,
     lines: ['We were twenty swords that morning. By nightfall, we were four. The rest stayed behind, so the rest of us could run.'],
   },
   {
     id: 'intro-3',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_3.m4a') as AudioSource,
     lines: ['We ran through the night. The road gave out at a tavern on the edge of nowhere. The door hung open. The tables were broken. There was blood on the floor, and small, clawed tracks leading into the woods.'],
   },
   {
     id: 'intro-4',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_4.m4a') as AudioSource,
     lines: ['Goblins. Scouts, for the warband that broke us.'],
   },
   {
     id: 'intro-5',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_5.m4a') as AudioSource,
     lines: ['No coin. No banner. No company. Just three tired blades, a cold hearth, and a trail to follow.'],
   },
   {
     id: 'intro-6',
     speaker: null,
-    portrait: null,
+    portrait: portraits.captain,
     voice: require('../../assets/audio/narration/intro_6.m4a') as AudioSource,
     lines: ['So we follow it.'],
   },
@@ -130,24 +131,39 @@ export function afterPickCards(offer: Recruit[], picked: string[]): StoryCardDef
   return [...escapeCards(offer, picked), ...introCards.slice(2)];
 }
 
+/** The escape cards' voice files: escape-2 is spoken by the leader, in a female or male voice. */
+const escapeVoiceFiles = {
+  'escape-2-f': require('../../assets/audio/narration/escape_2_f.m4a') as AudioSource,
+  'escape-2-m': require('../../assets/audio/narration/escape_2_m.m4a') as AudioSource,
+  'escape-3': require('../../assets/audio/narration/escape_3.m4a') as AudioSource,
+};
+
+/** An escape card's voice, from its id and speaker (also re-attaches it when a seen escape card is replayed). */
+export function escapeVoice(card: Pick<StoryCardDef, 'id' | 'speaker'>): AudioSource | undefined {
+  if (card.id === 'escape-2') return escapeVoiceFiles[card.speaker && femaleNames.has(card.speaker) ? 'escape-2-f' : 'escape-2-m'];
+  if (card.id === 'escape-3') return escapeVoiceFiles['escape-3'];
+  return undefined;
+}
+
 /**
  * The escape cards, played after the pick and before the hall. Card 2 speaks
- * as the first picked hero; card 3 names the heroes left behind, so these are
+ * as the first picked hero; card 3 (the captain's narration) names the heroes left behind, so these are
  * generated from the offer rather than static. (The narration's intro cards
  * tell the gate and the tavern, so those two cards are gone.)
  */
 export function escapeCards(offer: Recruit[], picked: string[]): StoryCardDef[] {
   const leader = offer.find((r) => picked.includes(r.hero.id));
   const leftBehind = offer.filter((r) => !picked.includes(r.hero.id)).map((r) => r.hero.name);
-  return [
+  const cards: StoryCardDef[] = [
     {
       id: 'escape-2',
       speaker: leader?.hero.name ?? null,
       portrait: leader ? heroClasses[leader.hero.classId].icon : null,
       lines: ["You're the company now, Captain. Get out, keep the name alive, and make him pay."],
     },
-    { id: 'escape-3', speaker: null, portrait: null, lines: [`${namesJoined(leftBehind)} turn back toward the gap. You don't look back.`] },
+    { id: 'escape-3', speaker: null, portrait: portraits.captain, lines: [`${namesJoined(leftBehind)} turn back toward the gap. We don't look back.`] },
   ];
+  return cards.map((card) => ({ ...card, voice: escapeVoice(card) }));
 }
 
 /** The static cards, by id (the voiced intro cards included, so the replay finds them). */

@@ -1,4 +1,4 @@
-import { oddaTeaseLines, storyCards, storyRules, type StoryCardDef } from '@/content/story';
+import { escapeVoice, oddaTeaseLines, storyCards, storyRules, type StoryCardDef } from '@/content/story';
 
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
@@ -64,11 +64,21 @@ export function markTamsinHeard(story: StoryState, bankedProvisions: number): St
   return { ...story, flags: { ...story.flags, tamsinHeard: true } };
 }
 
-/** The seenCards entry for a card: its id when it is static in content, the card itself when generated. */
-export const seenEntry = (card: StoryCardDef): string => (storyCards[card.id] ? card.id : JSON.stringify(card));
+/**
+ * The seenCards entry for a card: its id when it is static in content, the card itself when generated.
+ * A generated card is saved without its voice (a require() id changes between builds); cardFromSeen
+ * re-attaches it from the card's id and speaker.
+ */
+export const seenEntry = (card: StoryCardDef): string =>
+  storyCards[card.id] ? card.id : JSON.stringify(card, (key, value: unknown) => (key === 'voice' ? undefined : value));
 
 /** Resolves a seenCards entry back to its card, for "Replay the story so far". */
-export const cardFromSeen = (entry: string): StoryCardDef | null => (entry.startsWith('{') ? (JSON.parse(entry) as StoryCardDef) : (storyCards[entry] ?? null));
+export function cardFromSeen(entry: string): StoryCardDef | null {
+  if (!entry.startsWith('{')) return storyCards[entry] ?? null;
+  const card = JSON.parse(entry) as StoryCardDef;
+  const voice = escapeVoice(card);
+  return voice ? { ...card, voice } : card;
+}
 
 /** Records a raw seenCards entry (once) — e.g. a card shown before the profile exists. */
 export const markEntrySeen = (story: StoryState, entry: string): StoryState =>
