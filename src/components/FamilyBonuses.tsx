@@ -9,6 +9,7 @@ import { bronze, ui } from '@/theme';
 
 import { BronzeFrame } from './BronzeFrame';
 import { Dialog } from './Dialog';
+import { FamilyLevels } from './FamilyLevels';
 import { GameIcon } from './GameIcon';
 import { Text } from './Text';
 
@@ -92,7 +93,12 @@ export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, em
         icon={open ? familyById[open.family].icon : undefined}
         frameKey={open ? `${frameKey}|${open.family}` : `${frameKey}|none`}
       >
-        {open ? <Text style={styles.body}>{explain(open, who)}</Text> : null}
+        {open ? (
+          <>
+            <Text style={styles.body}>{explain(open, who)}</Text>
+            <FamilyLevels family={open.family} level={open.level} />
+          </>
+        ) : null}
       </Dialog>
     </BronzeFrame>
   );

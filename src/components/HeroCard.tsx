@@ -13,6 +13,7 @@ import type { HeroState, Roster } from '@/game/types';
 import { bronze, nav, pixel, ui } from '@/theme';
 
 import { Dialog } from './Dialog';
+import { FamilyLevels } from './FamilyLevels';
 import { GameIcon } from './GameIcon';
 import { IconLabel } from './IconLabel';
 import { Text } from './Text';
@@ -34,8 +35,9 @@ function tagInfo(family: FamilyId, count: number): { title: string; body: string
   const body =
     def.kind === 'threat'
       ? `Answers the ${threatDefs.find((t) => t.id === def.answers)?.name ?? def.answers} threat.`
-      : 'A playstyle tag: set bonuses count the party members who carry it.';
-  return { title: `${def.name} ×${count}`, body: `${body} ${count} in this party carry it.` };
+      : 'A playstyle family.';
+  const tags = count === 1 ? '1 tag' : `${count} tags`;
+  return { title: `${def.name} ×${count}`, body: `${body} This hero brings ${tags}; the squad's tags add up to unlock these bonuses:` };
 }
 
 /** A hero: class, level badge, tappable family tags, icon stats, special and passive. */
@@ -100,7 +102,12 @@ export function HeroCard({ hero, roster, selected, onPress, dimmed, children }: 
         icon={openTag ? familyById[openTag.family].icon : undefined}
         frameKey={openTag ? `tag|${openTag.family}` : 'tag|none'}
       >
-        {openInfo ? <Text style={styles.dialogBody}>{openInfo.body}</Text> : null}
+        {openInfo && openTag ? (
+          <>
+            <Text style={styles.dialogBody}>{openInfo.body}</Text>
+            <FamilyLevels family={openTag.family} />
+          </>
+        ) : null}
       </Dialog>
     </Pressable>
   );

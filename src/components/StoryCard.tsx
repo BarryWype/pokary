@@ -229,5 +229,6 @@ const styles = StyleSheet.create({
   lines: { flex: 1, gap: 6 },
   speaker: { fontSize: 20, color: bronze.highlight },
   line: { fontSize: 17, color: ui.text },
-  goOn: { alignSelf: 'flex-end' },
+  /** Full width under the lines, on the card's surface, so nothing shows through beside the button. */
+  goOn: { alignItems: 'flex-end', backgroundColor: ui.surface },
 });

@@ -147,3 +147,85 @@ export const familyEffectRules = {
   /** The run's gold; monster parts per won fight (level 2); rarity steps on gear loot (level 3). */
   plunder: { gold: 1.1, partsPerFight: 1, raritySteps: 1 },
 };
+
+const pct = (share: number) => `${Math.round(share * 1000) / 10}%`;
+const R = familyEffectRules;
+
+/** What each family level grants, for the player (levels 1 to 3, reached at familyRules.levels tags); worded from familyEffectRules. */
+export const familyLevelEffects: Record<FamilyId, [string, string, string]> = {
+  faith: [
+    `+${pct(R.faith.damage - 1)} damage against undead and spirits.`,
+    `Each hit heals the hero for ${pct(R.faith.healShare)} of its damage.`,
+    `The run's first knocked-out hero gets back up at ${pct(R.faith.revivePct)} HP.`,
+  ],
+  wild: [
+    `${pct(1 - R.wild.damageTaken)} less damage taken from beasts.`,
+    `After a won fight against beasts, the party heals ${pct(R.wild.healShare)} and finds a fang or horn.`,
+    'Once per run, a beast in a regular fight is calmed and fights for the party.',
+  ],
+  watch: [
+    `+${R.watch.firstRoundSpeed} speed in round 1.`,
+    `The weakest regular fight of each run is ambushed: its enemies lose their first turn.`,
+    `The party acts first in round 1, with +${pct(R.watch.eliteCrit)} crit chance against elites.`,
+  ],
+  cunning: [
+    `As each fight starts, a trap hits a random enemy for ${pct(R.cunning.trapHit)} of its max HP.`,
+    'Hidden caches are found and emptied for their gold.',
+    `+${R.cunning.cacheRolls} loot roll from every hidden cache and Sealed vault.`,
+  ],
+  venom: [
+    `Hits get a +${pct(R.venom.poisonChance)} chance to poison.`,
+    `Poison stacks up to ${R.venom.maxStacks} times on an enemy, each stack at ${pct(R.venom.stackShare)} of the hit.`,
+    `Poisoned enemies take +${pct(R.venom.poisonedTaken - 1)} damage.`,
+  ],
+  warding: [
+    `${pct(1 - R.warding.elementalTaken)} less elemental damage taken.`,
+    `Each fight's first elemental hit deals ${pct(1 - R.warding.firstHitTaken)} less.`,
+    `${pct(R.warding.reflect)} of elemental damage taken is reflected.`,
+  ],
+  breaker: [
+    `+${pct(R.breaker.damage - 1)} party damage, ignoring ${pct(R.breaker.armourIgnore)} of enemy armour.`,
+    `Crits have a ${pct(R.breaker.staggerChance)} chance to stagger, once per enemy and fight.`,
+    `Each fight's first hit deals +${pct(R.breaker.firstHit - 1)} and shreds ${pct(R.breaker.shred)} of its target's armour.`,
+  ],
+  bulwark: [
+    `The front hero takes ${pct(1 - R.bulwark.frontTaken)} less damage.`,
+    `The front hero takes ${pct(R.bulwark.guardShare)} of the hits aimed at the weakest ally.`,
+    `The party takes ${pct(1 - R.bulwark.firstHitTaken)} less from each fight's first hit.`,
+  ],
+  bloodrage: [
+    `+${pct(R.bloodrage.damage - 1)} damage below ${pct(R.bloodrage.belowHp)} HP.`,
+    `Each kill heals the hero ${pct(R.bloodrage.healOnKill)} HP.`,
+    `Below ${pct(R.bloodrage.extraBelowHp)} HP, a hero attacks twice, once per fight.`,
+  ],
+  shadow: [
+    `+${pct(R.shadow.firstRoundCrit)} crit chance in round 1.`,
+    `+${R.shadow.evasion} Evasion, and each dodge counters for ${pct(R.shadow.counterShare)} of a hit.`,
+    `A ${pct(R.shadow.strikeChance)} chance each regular fight to strike down the weakest enemy at the start.`,
+  ],
+  volley: [
+    `Heroes with bows, crossbows or throwing weapons deal +${pct(R.volley.damage - 1)} damage.`,
+    "Each fight's opening attack hits every enemy.",
+    'The opening volley strikes twice: the next attack hits every enemy too.',
+  ],
+  spellweave: [
+    `Magic damage grows +${pct(R.spellweave.perRound)} each round, up to +${pct(R.spellweave.max)}.`,
+    `Elemental hits jump to a second enemy for ${pct(R.spellweave.chainShare)} damage.`,
+    `+${pct(R.spellweave.lateDamage - 1)} magic damage from round 2, and element advantage rises from +50% to +${pct(0.5 * R.spellweave.advantageScale)}.`,
+  ],
+  pack: [
+    `A spirit hound joins each fight for ${R.pack.houndRounds} rounds, hitting for ${pct(R.pack.houndShare)} of its carrier's hit.`,
+    `Every summon stays ${R.pack.extraRounds} round longer and deals +${pct(R.pack.damage - 1)}.`,
+    'A second spirit hound joins each fight.',
+  ],
+  rally: [
+    `+${pct(R.rally.damage - 1)} party damage.`,
+    `The party heals ${pct(R.rally.healShare)} between fights.`,
+    `Another +${pct(R.rally.lateDamage - 1)} party damage, and +${R.rally.extraSpecialUses} use of every special per run.`,
+  ],
+  plunder: [
+    `+${pct(R.plunder.gold - 1)} gold from runs.`,
+    `A monster part from every won fight.`,
+    `Gear loot rolls ${R.plunder.raritySteps} rarity step higher.`,
+  ],
+};
