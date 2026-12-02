@@ -294,10 +294,12 @@ export const storyCards: Record<string, StoryCardDef> = {
     id: 'ravine-lockpick-1',
     speaker: 'Odda',
     portrait: portraits.odda,
+    voiceName: 'odda',
+    voice: require('../../assets/audio/narration/ravine_lockpick_1.m4a') as AudioSource,
     lines: ["The ravine? Folk lose their footing down there, and their purses. Take this: my late husband's. Don't ask what he used it for."],
   },
-  'marrow-1': { id: 'marrow-1', speaker: 'Marrow', portrait: portraits.marrow, lines: ["Careful with that wheel, it's worth more than me. Well. About the same."] },
-  'marrow-2': { id: 'marrow-2', speaker: 'Marrow', portrait: portraits.marrow, lines: ["Keep the road safe and I'll set up by your inn. Fair prices. Fairish."] },
+  'marrow-1': { id: 'marrow-1', speaker: 'Marrow', portrait: portraits.marrow, voiceName: 'marrow', voice: require('../../assets/audio/narration/marrow_1.m4a') as AudioSource, lines: ["Careful with that wheel, it's worth more than me. Well. About the same."] },
+  'marrow-2': { id: 'marrow-2', speaker: 'Marrow', portrait: portraits.marrow, voiceName: 'marrow', voice: require('../../assets/audio/narration/marrow_2.m4a') as AudioSource, lines: ["Keep the road safe and I'll set up by your inn. Fair prices. Fairish."] },
 };
 
 /** The sequence each beat plays. */

@@ -133,7 +133,7 @@ function Hall() {
       const p = useGameStore.getState().profile;
       if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard(storySequences.cellar.map((id) => storyCards[id]));
       else if (p && p.story.flags.oddaRescued && !p.story.seenCards.includes('odda-2')) setBeatCard(storySequences.oddaHall.map((id) => storyCards[id]));
-      if (p && p.story.flags.ravineHeard && !p.story.flags.ravineLockpick) {
+      else if (p && p.story.flags.ravineHeard && !p.story.flags.ravineLockpick) {
         setLockpickCard([storyCards['ravine-lockpick-1']]);
         useGameStore.getState().updateProfile((pf) => ({
           ...pf,

@@ -37,9 +37,10 @@ Then give the card its clip in `src/content/story.ts`:
 | 9 | `tease-3` | `assets/audio/narration/tease_3.m4a` |
 | 10 | `tease-4` | `assets/audio/narration/tease_4.m4a` |
 | 11 | `tease-larder` | `assets/audio/narration/tease_larder.m4a` |
+| 12 | `ravine-lockpick-1` | `assets/audio/narration/ravine_lockpick_1.m4a` |
 
 Lines 7 to 11 are Odda's kitchen teases: `teaseCard()` finds the clip from the line (`teaseVoices`).
-All 11 are recorded and wired.
+All 12 are recorded and wired.
 
 ## tamsin.txt (`--voice tamsin`)
 
@@ -48,16 +49,20 @@ All 11 are recorded and wired.
 | 1 | `tamsin-1` | `assets/audio/narration/tamsin_1.m4a` |
 | 2 | `tamsin-2` | `assets/audio/narration/tamsin_2.m4a` |
 
-## marrow
+## marrow.txt (`--voice marrow`)
 
-Marrow has no lines on main yet (Act I part 3, branch `act-one-3`). `reference_marrow.wav` is ready.
+| Line | Card | File |
+|---|---|---|
+| 1 | `marrow-1` | `assets/audio/narration/marrow_1.m4a` |
+| 2 | `marrow-2` | `assets/audio/narration/marrow_2.m4a` |
 
 ## Already recorded
 
 | Voice | Cards | Files |
 |---|---|---|
 | captain | `intro-1` to `intro-6`, `escape-3`, `cellar-1`, `odda-rescue-1`, `odda-rescue-2` | `intro_1..6.m4a`, `escape_3.m4a`, `cellar_1.m4a`, `odda_rescue_1.m4a`, `odda_rescue_2.m4a` |
-| odda | `odda-1` to `odda-4`, `kitchen-1`, `kitchen-2`, the teases | `odda_1..4.m4a`, `kitchen_1/2.m4a`, `tease_1..4.m4a`, `tease_larder.m4a` |
+| odda | `odda-1` to `odda-4`, `kitchen-1`, `kitchen-2`, the teases, `ravine-lockpick-1` | `odda_1..4.m4a`, `kitchen_1/2.m4a`, `tease_1..4.m4a`, `tease_larder.m4a`, `ravine_lockpick_1.m4a` |
+| marrow | `marrow-1`, `marrow-2` | `marrow_1.m4a`, `marrow_2.m4a` |
 | hero_female / hero_male | `escape-2` (picked from the leader's name, `femaleNames`) | `escape_2_f.m4a`, `escape_2_m.m4a` |
 
 `first-recruit` ("Someone followed you back from the woods…") is second-person narration with no voice slot.
