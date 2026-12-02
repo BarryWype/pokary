@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { useAudioPlayer, useAudioPlayerStatus, type AudioSource } from 'expo-audio';
 
@@ -10,7 +11,7 @@ const voiced = (n: number): StoryCardDef[] => introCards.slice(0, n).map((c, i) 
 
 // expo-audio is mocked in jest.setup.ts; these tests drive its player/status mocks directly.
 // Note: StoryCard's module-level "audio unlocked" flag persists across tests in this file, so the
-// Begin-card test must run first; the later tests run with audio already unlocked (no Begin card).
+// Begin-card test (web only) must run first; the later tests run with audio already unlocked (no Begin card).
 
 let mockReduceMotion = false;
 jest.mock('react-native-reanimated', () => {
@@ -75,7 +76,8 @@ afterEach(() => {
 });
 
 describe('StoryCard voice playback', () => {
-  it('opens a voiced sequence on the Begin card, and the tap plays the player’s initial source without replace()', () => {
+  it('on the web, opens a voiced sequence on the Begin card, and the tap plays the player’s initial source without replace()', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
     const shown: string[] = [];
     const t = render(voiced(2), (c) => shown.push(c.id));
     // The Begin card: one button, no story text.
@@ -120,5 +122,28 @@ describe('StoryCard voice playback', () => {
     expect(textOf()).toContain('black tide');
     act(() => t.root.findAllByProps({ title: 'Go on' })[0].props.onPress());
     expect(done).toBe(true);
+  });
+
+  it('shows a mute toggle only on voiced cards; a tap mutes the player without advancing, and is remembered', () => {
+    // Audio is unlocked by the tests above: no Begin card.
+    const plain: StoryCardDef = { id: 'plain', speaker: null, portrait: null, lines: ['No voice here.'] };
+    const t = render([...voiced(1), plain]);
+    const toggle = () => t.root.findAll((n) => n.props.accessibilityLabel === 'Mute narration' || n.props.accessibilityLabel === 'Unmute narration');
+    expect(toggle().length).toBeGreaterThan(0);
+    expect(player).toHaveProperty('muted', false);
+    act(() => toggle()[0].props.onPress());
+    expect(player).toHaveProperty('muted', true);
+    expect(textOf()).toContain('black tide');
+    expect(t.root.findAll((n) => n.props.accessibilityLabel === 'Unmute narration').length).toBeGreaterThan(0);
+    // The unvoiced card has no toggle.
+    act(() => t.root.findAllByProps({ title: 'Go on' })[0].props.onPress());
+    expect(textOf()).toContain('No voice here.');
+    expect(toggle()).toHaveLength(0);
+    // A new sequence starts muted, then unmutes on a tap.
+    act(() => tree?.unmount());
+    const again = render(voiced(1));
+    expect(player).toHaveProperty('muted', true);
+    act(() => again.root.findAll((n) => n.props.accessibilityLabel === 'Unmute narration')[0].props.onPress());
+    expect(player).toHaveProperty('muted', false);
   });
 });

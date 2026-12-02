@@ -140,10 +140,8 @@ describe('the screens', () => {
       useGameStore.setState({ profile: null, run: null, offer, entered: true, pendingSeen: [] });
     });
     const home = render(<Home />);
-    // The cold open opens on the plain "Begin" card (the tap unlocks audio), before any narration text.
-    expect(home.root.findAllByProps({ title: 'Begin' })).toHaveLength(1);
-    expect(textOf(home)).not.toContain('black tide');
-    act(() => home.root.findAllByProps({ title: 'Begin' })[0].props.onPress());
+    // On iOS and Android the cold open starts straight on intro-1 (the "Begin" tap is for the web only).
+    expect(home.root.findAllByProps({ title: 'Begin' })).toHaveLength(0);
     expect(textOf(home)).toContain('black tide');
     expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
     // Skipping the rest of the cold open still counts the skipped card as seen.
@@ -157,7 +155,7 @@ describe('the screens', () => {
       heroes[2].props.onPress();
     });
     act(() => home.root.findAllByProps({ title: 'These three' })[0].props.onPress());
-    // After the pick: the escape cards, then the rest of the narration; the hall opens escaped.
+    // After the pick: the escape cards, then intro-3; the hall opens escaped.
     expect(textOf(home)).toContain('the company now');
     expect(useGameStore.getState().profile!.story.flags.escaped).toBe(true);
     const goOn = () => act(() => home.root.findAllByProps({ title: 'Go on' })[0].props.onPress());
@@ -165,19 +163,13 @@ describe('the screens', () => {
     expect(textOf(home)).toContain('turn back toward the gap');
     goOn(); // escape-3 → intro-3
     expect(textOf(home)).toContain('clawed tracks');
-    goOn(); // intro-4
-    expect(textOf(home)).toContain('Scouts, for the warband');
-    goOn(); // intro-5
-    expect(textOf(home)).toContain('cold hearth');
-    goOn(); // intro-6
-    expect(textOf(home)).toContain('So we follow it.');
-    goOn(); // done: the hall
+    goOn(); // done: the hall (intro-4 to intro-6 wait for the cellar)
     expect(home.root.findAllByProps({ title: 'Go on' })).toHaveLength(0);
     const seen = useGameStore.getState().profile!.story.seenCards;
     // The cold open merged in first, then the post-pick cards in order.
-    expect(seen).toHaveLength(8);
+    expect(seen).toHaveLength(5);
     expect(seen.slice(0, 2)).toEqual(['intro-1', 'intro-2']);
-    expect(seen.slice(2).map((e) => (e.startsWith('{') ? JSON.parse(e).id : e))).toEqual(['escape-2', 'escape-3', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
+    expect(seen.slice(2).map((e) => (e.startsWith('{') ? JSON.parse(e).id : e))).toEqual(['escape-2', 'escape-3', 'intro-3']);
   });
 
   it('pauses a fight while its cog opens the menu', () => {

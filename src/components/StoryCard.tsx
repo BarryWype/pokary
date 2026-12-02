@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -24,11 +25,20 @@ type Props = {
 const PORTRAIT = 104;
 
 /**
- * Whether a tap has started audio this session. Browsers (and iOS on the web)
- * block audio that doesn't start from a user gesture, so a sequence with a
- * voice opens on a plain "Begin" card until this is set.
+ * Whether a tap has started audio this session. Browsers block audio that
+ * doesn't start from a user gesture, so on the web a sequence with a voice
+ * opens on a plain "Begin" card until this is set. iOS and Android need no tap.
  */
 let audioUnlocked = false;
+
+/** The narration mute toggle, kept outside the game save (no save migration) and cached for the session. */
+const MUTED_KEY = 'narrationMuted';
+let narrationMuted: boolean | null = null;
+
+const speakerIcons = {
+  on: require('../../assets/icons/ui/speaker_on.png'),
+  off: require('../../assets/icons/ui/speaker_off.png'),
+};
 
 /**
  * A story card over the screen: a bronze-framed card with the speaker's
@@ -55,9 +65,10 @@ export function StoryCard({ cards, onShow, onDone }: Props) {
   const player = useAudioPlayer(initialVoice);
   const status = useAudioPlayerStatus(player);
   const [index, setIndex] = useState(0);
+  const [muted, setMuted] = useState(narrationMuted ?? false);
   const card = cards[Math.min(index, cards.length - 1)];
   // A voiced sequence starts on the "Begin" card, unless a tap already unlocked audio this session.
-  const [begun, setBegun] = useState(!hasVoice || audioUnlocked);
+  const [begun, setBegun] = useState(!hasVoice || audioUnlocked || Platform.OS !== 'web');
   const showBegin = hasVoice && !begun;
   // The card whose audio was last started (the "Begin" tap starts the first one inside the press handler).
   const startedRef = useRef<string | null>(null);
@@ -69,6 +80,30 @@ export function StoryCard({ cards, onShow, onDone }: Props) {
   useEffect(() => {
     if (Platform.OS === 'ios') setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
   }, []);
+
+  // The mute choice from an earlier session, read once per app launch.
+  useEffect(() => {
+    if (narrationMuted !== null) return;
+    AsyncStorage.getItem(MUTED_KEY)
+      .then((value) => {
+        narrationMuted = value === 'true';
+        setMuted(narrationMuted);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Muted narration still plays silently, so a voiced card still advances when its clip ends.
+  useEffect(() => {
+    // expo-audio's player is a native object whose `muted` is set by assignment.
+    // eslint-disable-next-line react-hooks/immutability
+    player.muted = muted;
+  }, [player, muted]);
+
+  const toggleMuted = () => {
+    narrationMuted = !muted;
+    setMuted(narrationMuted);
+    AsyncStorage.setItem(MUTED_KEY, String(narrationMuted)).catch(() => {});
+  };
 
   // While the "Begin" card is up, preload the first two voiced files.
   useEffect(() => {
@@ -186,9 +221,16 @@ export function StoryCard({ cards, onShow, onDone }: Props) {
           <>
             {/* A tap anywhere advances. */}
             <Pressable accessibilityRole="button" accessibilityLabel="Go on" onPress={advance} style={StyleSheet.absoluteFill} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip the story" onPress={skip} style={styles.skip}>
-              <Text style={styles.skipText}>Skip</Text>
-            </Pressable>
+            <View style={styles.topRight}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Skip the story" onPress={skip} style={styles.skip}>
+                <Text style={styles.skipText}>Skip</Text>
+              </Pressable>
+              {card.voice ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute narration' : 'Mute narration'} onPress={toggleMuted} style={styles.mute}>
+                  <Image source={muted ? speakerIcons.off : speakerIcons.on} style={styles.muteIcon} resizeMode="contain" fadeDuration={0} />
+                </Pressable>
+              ) : null}
+            </View>
             <BronzeFrame size="large" frameKey={`story|${card.id}`} style={styles.card}>
               <View style={styles.row}>
                 {card.portrait ? (
@@ -220,7 +262,10 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(7,5,5,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   /** The "Begin" card: a plain dark screen. */
   overlayBegin: { backgroundColor: ui.background },
-  skip: { position: 'absolute', top: 40, right: 24, padding: 8 },
+  topRight: { position: 'absolute', top: 40, right: 24, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skip: { padding: 8 },
+  mute: { padding: 8 },
+  muteIcon: { width: 28, height: 28 },
   skipText: { fontSize: 15, color: ui.textMuted, textDecorationLine: 'underline' },
   card: { width: '100%', maxWidth: 420 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline, padding: 12 },
