@@ -70,11 +70,12 @@ export const seenEntry = (card: StoryCardDef): string => (storyCards[card.id] ? 
 /** Resolves a seenCards entry back to its card, for "Replay the story so far". */
 export const cardFromSeen = (entry: string): StoryCardDef | null => (entry.startsWith('{') ? (JSON.parse(entry) as StoryCardDef) : (storyCards[entry] ?? null));
 
+/** Records a raw seenCards entry (once) — e.g. a card shown before the profile exists. */
+export const markEntrySeen = (story: StoryState, entry: string): StoryState =>
+  story.seenCards.includes(entry) ? story : { ...story, seenCards: [...story.seenCards, entry] };
+
 /** Records a card as shown (once). */
-export const markCardSeen = (story: StoryState, card: StoryCardDef): StoryState => {
-  const entry = seenEntry(card);
-  return story.seenCards.includes(entry) ? story : { ...story, seenCards: [...story.seenCards, entry] };
-};
+export const markCardSeen = (story: StoryState, card: StoryCardDef): StoryState => markEntrySeen(story, seenEntry(card));
 
 /** One of Odda's teasing lines when the guild can pay for healing, picked by seed. */
 export const teaseLine = (seed: string): string => oddaTeaseLines[createRng(`${seed}|tease`).int(0, oddaTeaseLines.length - 1)];

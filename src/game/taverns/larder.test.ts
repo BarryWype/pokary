@@ -1,6 +1,6 @@
 import { storyRules } from '@/content/story';
 
-import { newProfile, startingOffer, type Profile } from '../profile';
+import { newProfile, startingOffer, tavernOffer, type Profile } from '../profile';
 import { deliverLarder, larderNeed } from './larder';
 
 const offer = startingOffer('larder-test');
@@ -36,6 +36,20 @@ describe("Odda's larder", () => {
     const exact = deliverLarder(withProvisions(storyRules.larderGoal));
     expect(exact.story.quests.larder.done).toBe(true);
     expect(exact.story.flags.kitchenOpen).toBe(true);
+  });
+
+  it('completing the larder rolls a fresh hiring offer so the row is not empty', () => {
+    const start = withDelivered(storyRules.larderGoal - 10, 25); // gives 10, larder completes
+    expect(start.tavern.offer).toEqual([]);
+    const done = deliverLarder(start);
+    expect(done.story.quests.larder.done).toBe(true);
+    expect(done.tavern.offer.length).toBeGreaterThan(0);
+    expect(done.tavern.hired).toEqual(done.tavern.offer.map(() => false));
+    // Seeded like bankRun's offer: same seed and runs played, same recruits.
+    expect(done.tavern.offer).toEqual(tavernOffer(start.seed, start.runsPlayed));
+    // A partial delivery leaves the offer alone.
+    const partial = deliverLarder(withProvisions(5));
+    expect(partial.tavern).toEqual(withProvisions(5).tavern);
   });
 
   it('the kitchen open stops the wanderers at the door', () => {

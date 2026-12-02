@@ -8,10 +8,12 @@ import { dungeonById } from '@/content/dungeons';
 import { bossById, mobById } from '@/content/enemies';
 import { classAffinities } from '@/content/equipment';
 import { locationById } from '@/content/locations';
+import { storyRules } from '@/content/story';
 import { fightRules } from '@/content/fight';
 import { newHero } from '@/content/heroes';
 import { items } from '@/content/items';
-import { createFight, outcome, step } from '@/game/fight/fight';
+import { allyMember } from '@/game/fight/ally';
+import { createFight, outcome, step, type FightHero } from '@/game/fight/fight';
 import { makeGearPiece } from '@/game/gear/make';
 import { partyMember } from '@/game/team/team';
 import type { BossDef, GearDef, HeroClassId, MobDef, Roster } from '@/game/types';
@@ -34,7 +36,9 @@ const rooms: { kind: string; enemies: (MobDef | BossDef)[]; isBoss: boolean }[] 
 for (const e of pool.encounters) if (e.type === 'fight') rooms.push({ kind: 'fight', enemies: e.mobs.flatMap((g) => Array(g.count).fill(mobById[g.mobId])), isBoss: false });
 // The X room: old one-eye at the woods' endRoom scale, alone or with a pup.
 const den = mobById.oldOneEye;
-const scaled = { ...den, hp: Math.round(den.hp * (woods.endRoom!.scale ?? 1)), damage: Math.round(den.damage * (woods.endRoom!.scale ?? 1)) };
+// DEN_SCALE overrides the woods' endRoom scale, for tuning the den.
+const denScale = Number(process.env.DEN_SCALE ?? woods.endRoom!.scale ?? 1);
+const scaled = { ...den, hp: Math.round(den.hp * denScale), damage: Math.round(den.damage * denScale) };
 rooms.push({ kind: 'den', enemies: [scaled], isBoss: false });
 rooms.push({ kind: 'den+pup', enemies: [scaled, mobById.forestWolfPup], isBoss: false });
 
@@ -59,4 +63,22 @@ const at = (def: MobDef | BossDef): MobDef | BossDef => ({ ...def, hp: Math.roun
     }
     console.log(`${room.kind.padEnd(8)} win ${(100 * wins / n).toFixed(0)}%  hp lost ${(100 * hpLost / n).toFixed(0)}%`);
   }
+  // Tamsin's protect fight (act-one-part-2-fixes §2): the fixed wolves plus the ally; how often is he standing at the end?
+  let tWins = 0; let tStanding = 0; let tN = 0;
+  // TAM_HP / TAM_WEIGHT override storyRules, for tuning.
+  const tamHp = Number(process.env.TAM_HP ?? storyRules.tamsinHp);
+  const tamWeight = Number(process.env.TAM_WEIGHT ?? storyRules.tamsinTargetWeight);
+  for (const trio of trios) for (let s = 0; s < 20; s++) {
+    const party: FightHero[] = trio.map((i) => { const m = partyMember(r, r.heroes[i]); return { member: m, row: 'front' as const, consumableCharges: 1, potionLeft: false }; });
+    party.push({ member: allyMember('tamsin', 'Tamsin', tamHp, tamWeight), row: 'back' as const, consumableCharges: 0, potionLeft: false });
+    const enemies = storyRules.tamsinEnemies.map((id) => at(mobById[id]));
+    const state = createFight(party, { name: 'tamsin', enemies, isBoss: false, threats: [], tier: 1 }, `tamsin${s}`, undefined, fightRules);
+    while (!state.done) step(state);
+    const o = outcome(state)!;
+    tN++;
+    if (o.result === 'won') tWins++;
+    const ally = o.heroes.find((h) => h.heroId === 'tamsin');
+    if (ally && !ally.out && ally.hp > 0) tStanding++;
+  }
+  console.log(`tamsin   win ${(100 * tWins / tN).toFixed(0)}%  ally standing ${(100 * tStanding / tN).toFixed(0)}%  (tamsinHp ${tamHp}, weight ${tamWeight})`);
 }

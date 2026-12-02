@@ -153,8 +153,8 @@ export const locations: LocationDef[] = [
     torches: 6,
     // The woods' own room weights for a small map. PLACEHOLDER, tune.
     roomWeights: { fight: 4, loot: 2, felledTree: 1, nothing: 1 },
-    // Old one-eye at the far end, alone or with a wolf pup. PLACEHOLDER, tune.
-    endRoom: { enemies: ['oldOneEye'], scale: 0.4, also: { mob: 'forestWolfPup', chance: 0.5 } },
+    // Old one-eye at the far end, alone or with a wolf pup: the map's hardest fight. PLACEHOLDER, tune.
+    endRoom: { enemies: ['oldOneEye'], scale: 1.0, also: { mob: 'forestWolfPup', chance: 0.5 } },
     // Lower than the caves: a full clear pays about 25 to 35 gold. PLACEHOLDER, tune.
     rewards: { gold: { fight: [2, 5], loot: [5, 12], boss: [12, 18] } },
     // A full clear gives about 11 to 13 provisions and 3 to 6 timber. PLACEHOLDER, tune.

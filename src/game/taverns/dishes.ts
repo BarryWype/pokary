@@ -138,21 +138,26 @@ export const isClean = (plate: Plate) => cleanliness(plate) >= dishesRules.clean
 /**
  * Whether the kitchen's offer stands: some hero is wounded, and the guild can
  * afford neither Odda's gold healing nor a hot meal in provisions — the
- * dishwashing is the broke guild's way out, not a coupon.
+ * dishwashing is the broke guild's way out, not a coupon. Provisions only
+ * count as a way to pay once the kitchen is open; before that there are no
+ * hot meals, and larder provisions must not lock a broke guild out.
  */
-export const canWashUp = (profile: Profile) =>
-  profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0) &&
-  profile.gold < healAllCost(profile).price &&
-  (profile.materials.provisions ?? 0) < healAllProvisionsCost(profile);
+export const canWashUp = (profile: Profile) => {
+  if (!profile.roster.heroes.some((h) => woundsOf(profile, h.id) > 0)) return false;
+  if (profile.gold >= healAllCost(profile).price) return false;
+  if (profile.story.flags.kitchenOpen && (profile.materials.provisions ?? 0) >= healAllProvisionsCost(profile)) return false;
+  return true;
+};
 
 /**
  * Odda's line at the sink when the guild could pay but taps the kitchen
  * anyway: the larder line when it's the provisions that could pay for a hot
- * meal, else one of her usual lines by seed.
+ * meal (only possible once the kitchen is open), else one of her usual lines
+ * by seed.
  */
 export const sinkTeaseLine = (profile: Profile): string => {
   const goldPays = profile.gold >= healAllCost(profile).price;
-  const provisionsPay = (profile.materials.provisions ?? 0) >= healAllProvisionsCost(profile);
+  const provisionsPay = profile.story.flags.kitchenOpen && (profile.materials.provisions ?? 0) >= healAllProvisionsCost(profile);
   if (!goldPays && provisionsPay) return larderTeaseLine;
   return teaseLine(profile.seed);
 };

@@ -1,9 +1,9 @@
-import { bridgeOpen, oddaTeaseLines, storyCards } from '@/content/story';
+import { afterPickCards, bridgeOpen, escapeCards, introCards, introColdOpen, oddaTeaseLines, storyCards } from '@/content/story';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { bankRun, newProfile, startingOffer } from './profile';
-import { cardFromSeen, markCardSeen, newStory, storyAfterRun, storyBeat, teaseLine } from './story';
+import { cardFromSeen, markCardSeen, markEntrySeen, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
 
 const offer = startingOffer('story-test');
 const picked = [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id];
@@ -67,6 +67,44 @@ describe('seen cards', () => {
     const generated = { id: 'escape-3', speaker: null, portrait: null, lines: ['Hilde, Krag and Mercy turn back toward the gap. You don’t look back.'] };
     const withGenerated = markCardSeen(story, generated);
     expect(cardFromSeen(withGenerated.seenCards[1])).toEqual(generated);
+  });
+
+  it('records a raw entry (a card shown before the guild exists) once', () => {
+    const story = markEntrySeen(newStory(), 'intro-1');
+    expect(story.seenCards).toEqual(['intro-1']);
+    expect(markEntrySeen(story, 'intro-1')).toBe(story);
+    expect(markEntrySeen(story, 'intro-2').seenCards).toEqual(['intro-1', 'intro-2']);
+  });
+});
+
+describe('the voiced intro narration', () => {
+  it('is six cards, intro-1 to intro-6, no speaker or portrait, one voice file and one paragraph each', () => {
+    expect(introCards.map((c) => c.id)).toEqual(['intro-1', 'intro-2', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
+    for (const card of introCards) {
+      expect(card.speaker).toBeNull();
+      expect(card.portrait).toBeNull();
+      expect(card.voice).toBeDefined();
+      expect(card.lines).toHaveLength(1);
+    }
+    // Card 3 is the long one and shows whole.
+    expect(introCards[2].lines[0]).toBe(
+      'We ran through the night. The road gave out at a tavern on the edge of nowhere. The door hung open. The tables were broken. There was blood on the floor, and small, clawed tracks leading into the woods.',
+    );
+  });
+
+  it('is registered in storyCards, so a seen intro card resolves back for the replay', () => {
+    for (const card of introCards) {
+      expect(storyCards[card.id]).toBe(card);
+      expect(seenEntry(card)).toBe(card.id);
+      expect(cardFromSeen(seenEntry(card))).toBe(card);
+    }
+  });
+
+  it('plays as a cold open of intro-1 and intro-2, then after the pick as the escape cards and intro-3 to intro-6', () => {
+    expect(introColdOpen).toEqual(introCards.slice(0, 2));
+    // The escape cards no longer tell the gate or the tavern: the narration does.
+    expect(escapeCards(offer, picked).map((c) => c.id)).toEqual(['escape-2', 'escape-3']);
+    expect(afterPickCards(offer, picked).map((c) => c.id)).toEqual(['escape-2', 'escape-3', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
   });
 });
 

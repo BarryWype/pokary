@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { locationById } from '@/content/locations';
+import type { StoryCardDef } from '@/content/story';
 import type { FightOutcome, InputLog } from '@/game/fight/fight';
 import * as runRules from '@/game/dungeon/run';
 import type { Door, RunState } from '@/game/dungeon/types';
@@ -10,6 +11,7 @@ import { isUnlocked } from '@/game/locations';
 import { SAVE_VERSION, migrateSave } from '@/game/migrations';
 import * as guild from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
+import { seenEntry, markEntrySeen } from '@/game/story';
 import { renovateInn as applyRenovation } from '@/game/village/renovate';
 import { startBuilding as applyStartBuilding, type BuildingId } from '@/game/village/build';
 import { buyGear as applyBuyGear, upgradeShop as applyUpgradeShop } from '@/game/village/shop';
@@ -25,9 +27,13 @@ type GameState = {
   newGame: () => void;
   /** A new player's offer, until they pick their squad. */
   offer: Recruit[] | null;
+  /** Story cards shown before the guild exists (the voiced intro's cold open), merged into the story's seenCards at startGame. */
+  pendingSeen: string[];
   profile: guild.Profile | null;
   run: RunState | null;
   beginOffer: () => void;
+  /** Records a story card shown while only the offer exists (the cold open), so it never plays twice after a restart. */
+  markPendingSeen: (card: StoryCardDef) => void;
   startGame: (picked: string[]) => void;
   updateProfile: (change: (profile: guild.Profile) => guild.Profile) => void;
   /** Buys the inn's next renovation stage from the tavern panel. */
@@ -66,14 +72,24 @@ export const useGameStore = create<GameState>()(
       return {
         entered: false,
         enter: () => set({ entered: true }),
-        newGame: () => set({ profile: null, run: null, offer: guild.startingOffer(newSeed()), entered: true }),
+        newGame: () => set({ profile: null, run: null, offer: guild.startingOffer(newSeed()), pendingSeen: [], entered: true }),
         offer: null,
+        pendingSeen: [],
         profile: null,
         run: null,
-        beginOffer: () => set({ offer: guild.startingOffer(newSeed()) }),
+        beginOffer: () => set({ offer: guild.startingOffer(newSeed()), pendingSeen: [] }),
+        markPendingSeen: (card) => {
+          const entry = seenEntry(card);
+          set((state) => (state.pendingSeen.includes(entry) ? state : { pendingSeen: [...state.pendingSeen, entry] }));
+        },
         startGame: (picked) => {
-          const offer = get().offer;
-          if (offer) set({ profile: guild.newProfile(offer, picked, newSeed()), offer: null });
+          const { offer, pendingSeen } = get();
+          if (offer) {
+            const profile = guild.newProfile(offer, picked, newSeed());
+            // The cold open's cards were seen before the guild existed: they are the story's first seenCards.
+            const story = pendingSeen.reduce(markEntrySeen, profile.story);
+            set({ profile: { ...profile, story }, offer: null, pendingSeen: [] });
+          }
         },
         updateProfile: (change) => {
           const profile = get().profile;
@@ -140,7 +156,7 @@ export const useGameStore = create<GameState>()(
       version: SAVE_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
       // The run's lastCaveIn is transient UI state (the map's cave-in effect): never written to the save.
-      partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run ? { ...state.run, lastCaveIn: undefined } : null }),
+      partialize: (state) => ({ offer: state.offer, profile: state.profile, run: state.run ? { ...state.run, lastCaveIn: undefined } : null, pendingSeen: state.pendingSeen }),
       migrate: (persisted, version) => migrateSave(persisted, version),
     },
   ),

@@ -123,7 +123,10 @@ describe('healing', () => {
 });
 
 describe('hot meals (provisions)', () => {
-  const withProvisions = (wounds: Record<string, number>, provisions: number): Profile => ({ ...withState(wounds, 0, true), materials: { ore: 0, provisions, timber: 0 } });
+  const withProvisions = (wounds: Record<string, number>, provisions: number): Profile => {
+    const p = withState(wounds, 0, true);
+    return { ...p, materials: { ore: 0, provisions, timber: 0 }, story: { ...p.story, flags: { ...p.story.flags, kitchenOpen: true } } };
+  };
 
   it('prices by HP missing, at least 1, rounded up, no discount', () => {
     const p = base();
@@ -154,5 +157,15 @@ describe('hot meals (provisions)', () => {
     expect(healHeroProvisions(poor, a)).toBe(poor);
     expect(healAllProvisions(poor)).toBe(poor);
     expect(healAllProvisions(withProvisions({}, 50))).toEqual(withProvisions({}, 50));
+  });
+
+  it('refuses hot meals before the kitchen is open, even with provisions to spare', () => {
+    const p = base();
+    const [a] = p.roster.heroes.map((h) => h.id);
+    // Same wounds and provisions, but the kitchen flag is still closed.
+    const closed: Profile = { ...withState({ [a]: 10 }, 0, true), materials: { ore: 0, provisions: 50, timber: 0 } };
+    expect(closed.story.flags.kitchenOpen).toBe(false);
+    expect(healHeroProvisions(closed, a)).toBe(closed);
+    expect(healAllProvisions(closed)).toBe(closed);
   });
 });

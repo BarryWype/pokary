@@ -7,9 +7,9 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
-export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null };
+export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null; pendingSeen: string[] };
 
 /** The saved state as version 1 wrote it: squad slots carried `auto`, and the profile had no lockpicks or tutorial flag. */
 type SaveV1 = {
@@ -23,7 +23,7 @@ type SaveV1 = {
 };
 
 /** The saved state as version 2 wrote it: a pending fight stored its inputs by `round`. */
-type SaveV2 = Omit<Save, 'run'> & {
+type SaveV2 = Omit<Save, 'run' | 'pendingSeen'> & {
   run: (Omit<NonNullable<Save['run']>, 'pending'> & {
     pending:
       | { kind: 'loot'; roomId: string; finds: unknown[] }
@@ -39,9 +39,9 @@ type SaveV2 = Omit<Save, 'run'> & {
  */
 export function migrateV2toV3(save: SaveV2): Save {
   const { run } = save;
-  if (!run || run.pending?.kind !== 'fight') return save as Save;
+  if (!run || run.pending?.kind !== 'fight') return { ...save, pendingSeen: [] } as Save;
   const { round: _round, ...pending } = run.pending;
-  return { ...save, run: { ...run, pending: { ...pending, inputs: [], tick: 0 } } } as Save;
+  return { ...save, run: { ...run, pending: { ...pending, inputs: [], tick: 0 } }, pendingSeen: [] } as Save;
 }
 
 /**
@@ -52,7 +52,7 @@ export function migrateV2toV3(save: SaveV2): Save {
  */
 export function migrateV1toV2(save: SaveV1): Save {
   const { offer, profile } = save;
-  if (!profile) return { offer, profile: null, run: null };
+  if (!profile) return { offer, profile: null, run: null, pendingSeen: [] };
   const { squad, ...rest } = profile;
   return {
     offer,
@@ -63,11 +63,12 @@ export function migrateV1toV2(save: SaveV1): Save {
       squad: squad.map(({ heroId, row }) => ({ heroId, row })),
     },
     run: null,
+    pendingSeen: [],
   };
 }
 
 /** The saved state as version 3 wrote it: the profile had no `innTier`. */
-type SaveV3 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'innTier' | 'tavern'> & { innTier?: InnTier; tavern?: Profile['tavern'] }) | null };
+type SaveV3 = Omit<Save, 'profile' | 'pendingSeen'> & { profile: (Omit<Profile, 'innTier' | 'tavern'> & { innTier?: InnTier; tavern?: Profile['tavern'] }) | null };
 
 /**
  * v3 → v4: the guild hall's inn gained renovation stages, so the profile
@@ -76,12 +77,12 @@ type SaveV3 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'innTier' | 'tav
  * start with nobody looking for work until their next run.
  */
 export function migrateV3toV4(save: SaveV3): Save {
-  if (!save.profile) return save as Save;
-  return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
+  if (!save.profile) return { ...save, pendingSeen: [] } as Save;
+  return { ...save, profile: { ...save.profile, innTier: save.profile.innTier ?? 0, tavern: save.profile.tavern ?? { offer: [], hired: [] } }, pendingSeen: [] };
 }
 
 /** The saved state as version 4 wrote it: the profile had `innTier` but no `tavern` (v4 builds predate the tavern's new faces). */
-type SaveV4 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'tavern'> & { tavern?: Profile['tavern'] }) | null };
+type SaveV4 = Omit<Save, 'profile' | 'pendingSeen'> & { profile: (Omit<Profile, 'tavern'> & { tavern?: Profile['tavern'] }) | null };
 
 /**
  * v4 → v5: the tavern's new faces are saved on the profile, so it carries
@@ -89,8 +90,8 @@ type SaveV4 = Omit<Save, 'profile'> & { profile: (Omit<Profile, 'tavern'> & { ta
  * looking for work until their next run.
  */
 export function migrateV4toV5(save: SaveV4): Save {
-  if (!save.profile) return save as Save;
-  return { ...save, profile: { ...save.profile, tavern: save.profile.tavern ?? { offer: [], hired: [] } } };
+  if (!save.profile) return { ...save, pendingSeen: [] } as Save;
+  return { ...save, profile: { ...save.profile, tavern: save.profile.tavern ?? { offer: [], hired: [] } }, pendingSeen: [] };
 }
 
 /**
@@ -99,11 +100,11 @@ export function migrateV4toV5(save: SaveV4): Save {
  * saves reset to a fresh save, which lands on the new-game screen.
  */
 export function migrateV5toV6(_save: unknown): Save {
-  return { offer: null, profile: null, run: null };
+  return { offer: null, profile: null, run: null, pendingSeen: [] };
 }
 
 /** The saved state as version 6 wrote it: the profile had no cleared, materials or seenUnlocks. */
-type SaveV6 = Omit<Save, 'profile'> & {
+type SaveV6 = Omit<Save, 'profile' | 'pendingSeen'> & {
   profile: (Omit<Profile, 'cleared' | 'materials' | 'seenUnlocks'> & {
     cleared?: Record<string, number>;
     materials?: Partial<Record<MaterialId, number>>;
@@ -118,9 +119,10 @@ type SaveV6 = Omit<Save, 'profile'> & {
  * empty on all three; nothing they earned is lost.
  */
 export function migrateV6toV7(save: SaveV6): Save {
-  if (!save.profile) return save as Save;
+  if (!save.profile) return { ...save, pendingSeen: [] } as Save;
   return {
     ...save,
+    pendingSeen: [],
     profile: {
       ...save.profile,
       cleared: save.profile.cleared ?? {},
@@ -136,7 +138,7 @@ export function migrateV6toV7(save: SaveV6): Save {
  * to a fresh save, which lands on the new-game screen.
  */
 export function migrateV7toV8(_save: unknown): Save {
-  return { offer: null, profile: null, run: null };
+  return { offer: null, profile: null, run: null, pendingSeen: [] };
 }
 
 /**
@@ -145,11 +147,23 @@ export function migrateV7toV8(_save: unknown): Save {
  * saves reset to a fresh save, which lands on the new-game screen.
  */
 export function migrateV8toV9(_save: unknown): Save {
-  return { offer: null, profile: null, run: null };
+  return { offer: null, profile: null, run: null, pendingSeen: [] };
+}
+
+/** The saved state as version 9 wrote it: no `pendingSeen` (the voiced intro's seen cards from before the guild exists). */
+type SaveV9 = Omit<Save, 'pendingSeen'> & { pendingSeen?: string[] };
+
+/**
+ * v9 → v10: the voiced intro narration (doc/design/intro-narration-prompt.md)
+ * records cards shown before the guild exists in `pendingSeen`, merged into
+ * the story's seenCards when the squad is picked. Older saves start empty.
+ */
+export function migrateV9toV10(save: SaveV9): Save {
+  return { ...save, pendingSeen: save.pendingSeen ?? [] };
 }
 
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

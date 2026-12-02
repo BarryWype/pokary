@@ -26,7 +26,7 @@ import { dishesText } from '@/content/dishes';
 import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { bridgeOpen, escapeCards, newGameText, portraits, storyCards, type StoryCardDef } from '@/content/story';
+import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, type StoryCardDef } from '@/content/story';
 import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
@@ -42,7 +42,17 @@ function NewGame({ onPicked }: { onPicked: (picked: string[]) => void }) {
   const insets = useSafeAreaInsets();
   const offer = useGameStore((s) => s.offer);
   const beginOffer = useGameStore((s) => s.beginOffer);
+  const pendingSeen = useGameStore((s) => s.pendingSeen);
+  const markPendingSeen = useGameStore((s) => s.markPendingSeen);
   const [picked, setPicked] = useState<string[]>([]);
+  // The voiced narration's cold open (intro-1, intro-2) plays before the pick screen, over whatever is behind.
+  // It shows only the cards not yet seen, so a restart partway through never plays a card twice (adjusted
+  // during render, like the frieze's stages).
+  const [coldOpen, setColdOpen] = useState<StoryCardDef[] | null>(null);
+  if (offer && coldOpen === null) {
+    const remaining = introColdOpen.filter((card) => !pendingSeen.includes(card.id));
+    if (remaining.length > 0) setColdOpen(remaining);
+  }
   if (!offer) {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
@@ -58,19 +68,22 @@ function NewGame({ onPicked }: { onPicked: (picked: string[]) => void }) {
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < squadSize ? [...p, id] : p));
   return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
-      <Text style={styles.title}>{newGameText.title}</Text>
-      <Text style={styles.lead}>{newGameText.line}</Text>
-      <Text style={styles.muted}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
-      {offer.map(({ hero }) => (
-        <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
-          <HeroCard hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
+    <>
+      <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+        <Text style={styles.title}>{newGameText.title}</Text>
+        <Text style={styles.lead}>{newGameText.line}</Text>
+        <Text style={styles.muted}>{`${offer.length} mercenaries ask for work. Pick ${squadSize}: the first one picked leads in the front row.`}</Text>
+        {offer.map(({ hero }) => (
+          <BronzeFrame key={hero.id} size="small" frameKey={`pick|${hero.id}`} style={styles.pickFrame}>
+            <HeroCard hero={hero} roster={roster} selected={picked.includes(hero.id)} onPress={() => toggle(hero.id)} />
+          </BronzeFrame>
+        ))}
+        <BronzeFrame size="small" frameKey="hire" style={styles.pickFrame}>
+          <Button title={newGameText.button} disabled={picked.length !== squadSize} onPress={() => onPicked(picked)} />
         </BronzeFrame>
-      ))}
-      <BronzeFrame size="small" frameKey="hire" style={styles.pickFrame}>
-        <Button title={newGameText.button} disabled={picked.length !== squadSize} onPress={() => onPicked(picked)} />
-      </BronzeFrame>
-    </ScrollView>
+      </ScrollView>
+      {coldOpen && coldOpen.length > 0 ? <StoryCard cards={coldOpen} onShow={markPendingSeen} onDone={() => setColdOpen([])} /> : null}
+    </>
   );
 }
 
@@ -380,13 +393,14 @@ export default function Home() {
   const entered = useGameStore((s) => s.entered);
   const startGame = useGameStore((s) => s.startGame);
   const updateProfile = useGameStore((s) => s.updateProfile);
-  // The escape cards play after the pick, over the hall that opens on the dark inn.
+  // After the pick, before the hall: the escape cards, then the rest of the voiced narration (intro-3 to intro-6),
+  // over the hall that opens on the dark inn.
   const [escape, setEscape] = useState<StoryCardDef[] | null>(null);
   const onPicked = (picked: string[]) => {
     const offer = useGameStore.getState().offer;
     startGame(picked);
     if (offer) {
-      setEscape(escapeCards(offer, picked));
+      setEscape(afterPickCards(offer, picked));
       // The escape beat is reached as the cards play.
       updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true } } }));
     }

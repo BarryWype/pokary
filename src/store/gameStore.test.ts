@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { neighbours } from '@/game/dungeon/generate';
 import type { FightOutcome } from '@/game/fight/fight';
 
+import { storyCards } from '@/content/story';
+
 import { SAVE_VERSION, useGameStore } from './gameStore';
 
 /** The save as the store last wrote it. */
@@ -11,7 +13,7 @@ const saved = async () => JSON.parse((await AsyncStorage.getItem('pocket-mercena
 async function relaunch() {
   const disk = await AsyncStorage.getItem('pocket-mercenaries');
   // Forgetting writes too: put the save back as it was on disk.
-  useGameStore.setState({ offer: null, profile: null, run: null });
+  useGameStore.setState({ offer: null, profile: null, run: null, pendingSeen: [] });
   await AsyncStorage.setItem('pocket-mercenaries', disk!);
   await useGameStore.persist.rehydrate();
 }
@@ -19,7 +21,7 @@ async function relaunch() {
 describe('the save', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
-    useGameStore.setState({ offer: null, profile: null, run: null });
+    useGameStore.setState({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 
   it('keeps the guild and the run through a relaunch, a room at a time', async () => {
@@ -75,10 +77,36 @@ describe('the save', () => {
   });
 });
 
+describe('the voiced intro’s cold open', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useGameStore.setState({ offer: null, profile: null, run: null, pendingSeen: [] });
+  });
+
+  it('records cold-open cards in pendingSeen through a relaunch, and merges them into the story’s seenCards at startGame', async () => {
+    useGameStore.getState().beginOffer();
+    // intro-1 was shown before the app was killed.
+    useGameStore.getState().markPendingSeen(storyCards['intro-1']);
+    expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
+    // Recording the same card again changes nothing.
+    useGameStore.getState().markPendingSeen(storyCards['intro-1']);
+    expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
+    // The seen card survives a relaunch, so it never plays twice.
+    await relaunch();
+    expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
+    const offer = useGameStore.getState().offer!;
+    useGameStore.getState().startGame(offer.slice(0, 3).map((r) => r.hero.id));
+    const state = useGameStore.getState();
+    expect(state.profile!.story.seenCards).toEqual(['intro-1']);
+    expect(state.pendingSeen).toEqual([]);
+    expect(state.offer).toBeNull();
+  });
+});
+
 describe('a rescued story ally', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
-    useGameStore.setState({ offer: null, profile: null, run: null });
+    useGameStore.setState({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 
   it('finishFight sets tamsinRescued from the run’s rescued marker, so it survives a mid-run app kill', async () => {

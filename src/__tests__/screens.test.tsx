@@ -6,6 +6,7 @@ import { heroClasses } from '@/content/heroes';
 import { gearName, itemById } from '@/content/lookup';
 import { roomMarks } from '@/content/ui';
 import { GameIcon } from '@/components/GameIcon';
+import { HeroCard } from '@/components/HeroCard';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
 import { TavernPanel } from '@/components/village/TavernPanel';
@@ -132,6 +133,51 @@ describe('the screens', () => {
     expect(menu.root.findAllByProps({ title: 'Continue' })).toHaveLength(0);
     act(() => menu.root.findAllByProps({ title: 'Resume' })[0].props.onPress());
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('plays the voiced intro around the new-game pick, recording every card as seen', () => {
+    act(() => {
+      useGameStore.setState({ profile: null, run: null, offer, entered: true, pendingSeen: [] });
+    });
+    const home = render(<Home />);
+    // The cold open opens on the plain "Begin" card (the tap unlocks audio), before any narration text.
+    expect(home.root.findAllByProps({ title: 'Begin' })).toHaveLength(1);
+    expect(textOf(home)).not.toContain('black tide');
+    act(() => home.root.findAllByProps({ title: 'Begin' })[0].props.onPress());
+    expect(textOf(home)).toContain('black tide');
+    expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
+    // Skipping the rest of the cold open still counts the skipped card as seen.
+    act(() => home.root.findAllByProps({ accessibilityLabel: 'Skip the story' })[0].props.onPress());
+    expect(useGameStore.getState().pendingSeen).toEqual(['intro-1', 'intro-2']);
+    // The pick, as today.
+    const heroes = home.root.findAllByType(HeroCard);
+    act(() => {
+      heroes[0].props.onPress();
+      heroes[1].props.onPress();
+      heroes[2].props.onPress();
+    });
+    act(() => home.root.findAllByProps({ title: 'These three' })[0].props.onPress());
+    // After the pick: the escape cards, then the rest of the narration; the hall opens escaped.
+    expect(textOf(home)).toContain('the company now');
+    expect(useGameStore.getState().profile!.story.flags.escaped).toBe(true);
+    const goOn = () => act(() => home.root.findAllByProps({ title: 'Go on' })[0].props.onPress());
+    goOn(); // escape-2 → escape-3
+    expect(textOf(home)).toContain('turn back toward the gap');
+    goOn(); // escape-3 → intro-3
+    expect(textOf(home)).toContain('clawed tracks');
+    goOn(); // intro-4
+    expect(textOf(home)).toContain('Scouts, for the warband');
+    goOn(); // intro-5
+    expect(textOf(home)).toContain('cold hearth');
+    goOn(); // intro-6
+    expect(textOf(home)).toContain('So we follow it.');
+    goOn(); // done: the hall
+    expect(home.root.findAllByProps({ title: 'Go on' })).toHaveLength(0);
+    const seen = useGameStore.getState().profile!.story.seenCards;
+    // The cold open merged in first, then the post-pick cards in order.
+    expect(seen).toHaveLength(8);
+    expect(seen.slice(0, 2)).toEqual(['intro-1', 'intro-2']);
+    expect(seen.slice(2).map((e) => (e.startsWith('{') ? JSON.parse(e).id : e))).toEqual(['escape-2', 'escape-3', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
   });
 
   it('pauses a fight while its cog opens the menu', () => {

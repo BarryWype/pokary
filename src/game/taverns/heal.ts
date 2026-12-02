@@ -88,15 +88,17 @@ export function healHeroProvisionsCost(profile: Pick<Profile, 'roster' | 'wounds
   return Math.max(healRules.minPerHero, Math.ceil(healRules.provisionsPerHp * missing));
 }
 
-/** Heals one hero with provisions (the kitchen's hot meal): refuses when provisions are short or there is nothing to heal. */
+/** Heals one hero with provisions (the kitchen's hot meal): refuses before the kitchen is open, when provisions are short, or when there is nothing to heal. */
 export function healHeroProvisions(profile: Profile, heroId: string): Profile {
+  if (!profile.story.flags.kitchenOpen) return profile;
   const price = healHeroProvisionsCost(profile, heroId);
   if (price <= 0 || (profile.materials.provisions ?? 0) < price) return profile;
   return { ...profile, materials: { ...profile.materials, provisions: (profile.materials.provisions ?? 0) - price }, wounds: { ...profile.wounds, [heroId]: 0 } };
 }
 
-/** Heals every wounded hero with provisions: refuses when provisions are short or nobody is wounded. */
+/** Heals every wounded hero with provisions: refuses before the kitchen is open, when provisions are short, or when nobody is wounded. */
 export function healAllProvisions(profile: Profile): Profile {
+  if (!profile.story.flags.kitchenOpen) return profile;
   const price = healAllProvisionsCost(profile);
   if (price <= 0 || (profile.materials.provisions ?? 0) < price) return profile;
   const wounds = { ...profile.wounds };

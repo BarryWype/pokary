@@ -40,7 +40,7 @@ describe('the save migrations', () => {
     const loot = { status: 'exploring', pending: { kind: 'loot', roomId: 'r1', finds: [] } };
     expect(migrateV2toV3({ offer: null, profile: null, run: loot } as never).run!.pending).toEqual(loot.pending);
     // migrateSave runs every step from the save's version, so a pre-v6 save ends in the v6 reset.
-    expect(migrateSave({ offer: null, profile: null, run } as never, 2)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateSave({ offer: null, profile: null, run } as never, 2)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 
   it('v3 → v4 gives the profile the run-down inn tier', () => {
@@ -63,18 +63,18 @@ describe('the save migrations', () => {
 
   it('v5 → v6 resets to a fresh save (before the first public build), landing on the new-game screen', () => {
     const v5 = { offer: null, profile: { ...profileV1, lockpicks: 0, seenTutorial: true, innTier: 1, tavern: { offer: [], hired: [] } }, run: null };
-    expect(migrateV5toV6(v5 as never)).toEqual({ offer: null, profile: null, run: null });
-    expect(migrateSave(v5 as never, 5)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateV5toV6(v5 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
+    expect(migrateSave(v5 as never, 5)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v5 save with a run in progress resets too.
     expect(migrateSave({ ...v5, run: { status: 'exploring' } } as never, 5).run).toBeNull();
   });
 
   it('migrateSave applies the steps from the save’s version (pre-v6 saves end in the v6 reset) and passes the current one through', () => {
-    const current: Save = { offer: null, profile: null, run: null };
+    const current: Save = { offer: null, profile: null, run: null, pendingSeen: [] };
     expect(migrateSave(current, SAVE_VERSION)).toEqual(current);
     // A v1 save is lifted step by step, then reset at v5 → v6.
-    expect(migrateSave({ version: 1, offer: null, profile: profileV1, run: {} }, 1)).toEqual({ offer: null, profile: null, run: null });
-    expect(migrateSave({ offer: null, profile: null, run: null }, 1)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateSave({ version: 1, offer: null, profile: profileV1, run: {} }, 1)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
+    expect(migrateSave({ offer: null, profile: null, run: null }, 1)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 });
 
@@ -103,19 +103,19 @@ describe('v6 → v7', () => {
     expect(migrateV6toV7({ offer: null, profile: null, run: null } as never).profile).toBeNull();
     // migrateSave lifts a v6 save through v7, and the later steps reset it (pre-first-build).
     const { migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(9);
-    expect(run(v6 as never, 6)).toEqual({ offer: null, profile: null, run: null });
+    expect(v).toBe(10);
+    expect(run(v6 as never, 6)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 });
 
 describe('v7 → v8', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV7toV8, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(9);
+    expect(v).toBe(10);
     const v7 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [] }, run: null };
-    expect(migrateV7toV8(v7 as never)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateV7toV8(v7 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v7 save lifted to the current version resets by the end.
-    expect(run(v7 as never, 7)).toEqual({ offer: null, profile: null, run: null });
+    expect(run(v7 as never, 7)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v7 save with a run in progress resets too.
     expect(run({ ...v7, run: { status: 'exploring' } } as never, 7).run).toBeNull();
   });
@@ -124,15 +124,31 @@ describe('v7 → v8', () => {
 describe('v8 → v9', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV8toV9, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(9);
+    expect(v).toBe(10);
     const v8 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [], story: {} }, run: null };
-    expect(migrateV8toV9(v8 as never)).toEqual({ offer: null, profile: null, run: null });
+    expect(migrateV8toV9(v8 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // migrateSave lifts a v8 save to v9 by resetting it.
-    expect(run(v8 as never, 8)).toEqual({ offer: null, profile: null, run: null });
+    expect(run(v8 as never, 8)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v8 save with a run in progress resets too.
     expect(run({ ...v8, run: { status: 'exploring' } } as never, 8).run).toBeNull();
     // The current version passes through untouched.
-    const current: Save = { offer: null, profile: null, run: null };
+    const current: Save = { offer: null, profile: null, run: null, pendingSeen: [] };
+    expect(run(current, v)).toEqual(current);
+  });
+});
+
+describe('v9 → v10', () => {
+  it('defaults pendingSeen to empty and keeps what a v10-shaped save already has', async () => {
+    const { migrateV9toV10, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
+    expect(v).toBe(10);
+    const v9 = { offer: null, profile: null, run: null };
+    expect(migrateV9toV10(v9 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
+    // migrateSave lifts a v9 save to v10 without touching anything else.
+    const v9save = { offer: [{ hero: { id: 'h1' } }], profile: null, run: null };
+    expect(run(v9save as never, 9)).toEqual({ ...v9save, pendingSeen: [] });
+    expect(migrateV9toV10({ ...v9, pendingSeen: ['intro-1'] } as never).pendingSeen).toEqual(['intro-1']);
+    // The current version passes through untouched.
+    const current: Save = { offer: null, profile: null, run: null, pendingSeen: ['intro-1'] };
     expect(run(current, v)).toEqual(current);
   });
 });

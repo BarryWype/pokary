@@ -1,5 +1,5 @@
 import { dishesRules } from '@/content/dishes';
-import { newProfile, startingOffer } from '@/game/profile';
+import { newProfile, startingOffer, type Profile } from '@/game/profile';
 
 import { larderTeaseLine } from '@/content/story';
 
@@ -121,9 +121,10 @@ describe('canWashUp', () => {
     expect(canWashUp(exact)).toBe(false);
   });
 
-  it('counts provisions too: the dishes open only when the guild can afford neither gold nor a hot meal', () => {
+  it('counts provisions too once the kitchen is open: the dishes open only when the guild can afford neither gold nor a hot meal', () => {
     const base = profile();
-    const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
+    const open = { ...base, story: { ...base.story, flags: { ...base.story.flags, kitchenOpen: true } } };
+    const wounded = { ...open, wounds: { [base.roster.heroes[0].id]: 30 } };
     const mealPrice = healAllProvisionsCost(wounded);
     expect(mealPrice).toBeGreaterThan(0);
     // Gold only: no dishes. Provisions only: no dishes. Both: no. Neither: yes.
@@ -137,14 +138,29 @@ describe('canWashUp', () => {
     expect(canWashUp(neither)).toBe(true);
   });
 
-  it('teases with the larder line when it is the provisions that could pay', () => {
+  it('ignores provisions before the kitchen opens: no gold but enough larder provisions still lets a broke guild wash up', () => {
     const base = profile();
     const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
     const mealPrice = healAllProvisionsCost(wounded);
-    const provisionsCouldPay = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
-    expect(sinkTeaseLine(provisionsCouldPay)).toBe(larderTeaseLine);
+    const brokeWithProvisions: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0 } };
+    // Before the kitchen there are no hot meals, so the provisions cannot pay: dishes open.
+    expect(canWashUp(brokeWithProvisions)).toBe(true);
+    // The same profile once the kitchen is open: the provisions could buy a hot meal, so no dishes.
+    const opened = { ...brokeWithProvisions, story: { ...base.story, flags: { ...base.story.flags, kitchenOpen: true } } };
+    expect(canWashUp(opened)).toBe(false);
+  });
+
+  it('teases with the larder line only once the kitchen is open and it is the provisions that could pay', () => {
+    const base = profile();
+    const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
+    const mealPrice = healAllProvisionsCost(wounded);
+    const provisionsCouldPay: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
+    // Before the kitchen the larder line makes no sense (no hot meals to pay for).
+    expect(sinkTeaseLine(provisionsCouldPay)).not.toBe(larderTeaseLine);
+    const opened = { ...provisionsCouldPay, story: { ...base.story, flags: { ...base.story.flags, kitchenOpen: true } } };
+    expect(sinkTeaseLine(opened)).toBe(larderTeaseLine);
     // Gold can pay: one of the usual lines, not the larder one.
-    const goldCanPay = { ...wounded, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
+    const goldCanPay = { ...opened, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
     expect(sinkTeaseLine(goldCanPay)).not.toBe(larderTeaseLine);
   });
 });

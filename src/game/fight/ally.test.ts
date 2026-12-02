@@ -81,8 +81,9 @@ describe('a story ally in the fight', () => {
     expect(view(state).heroes[allyIndex].ally).toBe(true);
   });
 
-  it('is targeted with his own weight (2 against each hero’s usual weight)', () => {
-    // One hero (threat 1, front row) against one wolf: the ally (weight 2) takes about 2/3 of the hits.
+  it('is targeted with his own weight against each hero’s usual weight', () => {
+    const w = storyRules.tamsinTargetWeight;
+    // One hero (threat 1, front row) against one wolf: the ally (weight w) takes about w/(w+1) of the hits.
     let allyHits = 0;
     let heroHits = 0;
     for (let i = 0; i < 12; i++) {
@@ -95,16 +96,19 @@ describe('a story ally in the fight', () => {
     }
     expect(allyHits).toBeGreaterThan(0);
     expect(heroHits).toBeGreaterThan(0);
-    // weight 2 vs 1: about twice as many hits on the ally (loose band, it's chance).
-    expect(allyHits / (allyHits + heroHits)).toBeGreaterThan(0.45);
-    expect(allyHits / (allyHits + heroHits)).toBeLessThan(0.9);
+    // weight w vs 1: the ally takes about w/(w+1) of the hits (loose band, it's chance).
+    const share = allyHits / (allyHits + heroHits);
+    const expected = w / (w + 1);
+    expect(share).toBeGreaterThan(expected - 0.25);
+    expect(share).toBeLessThan(Math.min(0.97, expected + 0.25));
   });
 
   it('a taunt pulls the wolves off him', () => {
     const p = () => [
       hero(member('w', { name: 'Warrior', maxHp: 400, hp: 400, power: 14, threat: 3, special: 'taunt' })),
       hero(member('r', { name: 'Ranger', maxHp: 90, hp: 90, power: 12, speed: 7, ranged: true }), { row: 'back' }),
-      hero(allyMember('tamsin', 'Tamsin', 20), { row: 'back' }),
+      // Weight 2, below the warrior's threat 3: once the taunt lapses the wolves still favour the warrior.
+      hero(allyMember('tamsin', 'Tamsin', 20, 2), { row: 'back' }),
     ];
     const plain = playOut(p(), wolves(), 'taunt-seed');
     const taunted = playOut(p(), wolves(), 'taunt-seed', { 1: [{ kind: 'special', heroId: 'w' }] });

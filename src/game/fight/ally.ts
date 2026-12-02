@@ -11,7 +11,7 @@ import type { PartyMember } from '../expeditions/simulate';
  * no clock, and a target weight of `storyRules.tamsinTargetWeight` so the
  * enemies favour him.
  */
-export function allyMember(id: string, name: string, hp: number, threat = storyRules.tamsinTargetWeight): PartyMember {
+export function allyMember(id: string, name: string, hp: number, threat: number = storyRules.tamsinTargetWeight): PartyMember {
   return {
     heroId: id,
     name,
