@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
@@ -10,6 +10,7 @@ import { PixelFx } from '@/components/fx/PixelFx';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { StoryCard } from '@/components/StoryCard';
 import { Text } from '@/components/Text';
+import { TiledImage } from '@/components/TiledImage';
 import { menuFx } from '@/content/fx';
 import type { StoryCardDef } from '@/content/story';
 import { mapArt } from '@/content/ui';
@@ -72,7 +73,7 @@ export default function Menu() {
 
   return (
     <View style={styles.screen}>
-      <Image source={mapArt.stone} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+      <TiledImage source={mapArt.stone} />
       <View pointerEvents="none" style={styles.vignette} />
       <ScrollView contentContainerStyle={[styles.page, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
         <View>

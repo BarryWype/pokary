@@ -11,6 +11,7 @@ import { useScreenFocused } from '@/components/fx/useScreenFocused';
 import { GameIcon } from '@/components/GameIcon';
 import { HpBar } from '@/components/HpBar';
 import { Text } from '@/components/Text';
+import { TiledImage } from '@/components/TiledImage';
 import { actOneFx, dungeonFx, mapFx } from '@/content/fx';
 import { bakedFx, type FxName } from '@/content/fx.generated';
 import { bossById, mobById } from '@/content/enemies';
@@ -20,7 +21,7 @@ import { threatById } from '@/content/lookup';
 import { portraits } from '@/content/story';
 import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { doorId } from '@/game/dungeon/generate';
-import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
+import { elbowLegs, knownBounds, legRect, offscreen, scrollTarget } from '@/game/dungeon/mapView';
 import { roomMark } from '@/game/dungeon/marks';
 import * as rules from '@/game/dungeon/run';
 import type { RunHero, RunState } from '@/game/dungeon/types';
@@ -373,7 +374,7 @@ export default function RunMap() {
 
         <BronzeFrame size="large" frameKey="map|panel" style={styles.panelFrame}>
           <View style={[styles.viewport, { height: viewportH }]} testID="map-viewport">
-            <Image source={location.art.floor} resizeMode="repeat" style={StyleSheet.absoluteFill} />
+            <TiledImage source={location.art.floor} />
             {/* The cemetery's fog banks along the panel's lower edge, behind the rooms. */}
             {focused && location.id === 'cemetery' ? <PixelFx name={dungeonFx.graveFog} mode="loop" style={styles.graveFog} /> : null}
             <ScrollView
@@ -399,17 +400,19 @@ export default function RunMap() {
                     const across = ay === by;
                     const down = ax === bx;
                     const locked = !rules.passable(run, door);
-                    // A diagonal door (the trail's fork) draws an elbow: across on a's row, then down b's column.
+                    // A diagonal door (the trail's fork, the woods' branches) draws an elbow: across from a, then into b, bending on an empty cell.
                     if (!across && !down) {
-                      const hx = originX + (Math.min(ax, bx) + 1) * cell - pad - 2;
-                      const hy = originY + ay * cell + (cell - corridor) / 2;
-                      const vx = originX + bx * cell + (cell - corridor) / 2;
-                      const vy = originY + (Math.min(ay, by) + 1) * cell - pad - 2;
+                      const legs = elbowLegs([ax, ay], [bx, by], ([x, y]) => !!run.map.rooms[`${x},${y}`]);
+                      const bend = legs[0].to;
                       return (
                         <View key={doorId(door)}>
-                          <View style={[styles.corridor, styles.corridorAcross, { left: hx, top: hy, width: Math.abs(bx - ax) * cell + 2 * pad + 4, height: corridor }]} />
-                          <View style={[styles.corridor, styles.corridorDown, { left: vx, top: vy, width: corridor, height: Math.abs(by - ay) * cell + 2 * pad + 4 }]} />
-                          {locked ? <Image source={mapArt.padlock} style={[styles.padlock, { left: (hx + vx) / 2, top: (hy + vy) / 2, width: corridor * 1.8, height: corridor * 1.8 }]} /> : null}
+                          {legs.map((leg, i) => {
+                            const r = legRect(leg, cell, pad, corridor);
+                            return <View key={i} style={[styles.corridor, r.across ? styles.corridorAcross : styles.corridorDown, { left: originX + r.left, top: originY + r.top, width: r.width, height: r.height }]} />;
+                          })}
+                          {locked ? (
+                            <Image source={mapArt.padlock} style={[styles.padlock, { left: originX + bend[0] * cell + (cell - corridor * 1.8) / 2, top: originY + bend[1] * cell + (cell - corridor * 1.8) / 2, width: corridor * 1.8, height: corridor * 1.8 }]} />
+                          ) : null}
                         </View>
                       );
                     }
