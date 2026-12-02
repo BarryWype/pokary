@@ -275,8 +275,8 @@ describe('the screens', () => {
     // Tapping the open building again closes back to the guild overview.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
     expect(textOf(tree)).toContain('The Guild Hall');
-    // The shop building opens the store panel, the site a locked one.
-    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
+    // The shop spot is Marrow's cart at tier 0 (act-one-part-3-shop-cart-prompt.md §2); it opens the store panel, the site a locked one.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's cart, shop" })[0].props.onPress());
     expect(textOf(tree)).toContain("Marrow's Goods");
     expect(textOf(tree)).toContain('Tap an item to see what it does.');
     act(() => screen!.unmount());

@@ -29,10 +29,22 @@ export type VillageBuilding = 'inn' | 'shop' | 'west' | 'east';
 /** A sprite's box relative to its building's centre, in wu. */
 export type BoxWu = { x: number; y: number; w: number; h: number };
 
+/** The shop spot's three stages (act-one-part-3-shop-cart-prompt.md §2): the empty plot, Marrow's cart, the building. */
+export type ShopStage = 'plot' | 'cart' | 'building';
+
+/** The shop spot's stage: no shop before Marrow, his cart until the tier 1 upgrade, then the building. */
+export const shopStageOf = (marrowRescued: boolean, shopTier: number): ShopStage => (!marrowRescued ? 'plot' : shopTier >= 1 ? 'building' : 'cart');
+
 /** The buildings' sprite boxes (identical across a building's stages, so a stage swap never shifts anything). */
-export const villageBoxes: { inn: BoxWu; shop: BoxWu; lamp: BoxWu; rubble: BoxWu; workshop: BoxWu } = {
+export const villageBoxes: { inn: BoxWu; shop: Record<ShopStage, BoxWu> & { lantern: BoxWu }; lamp: BoxWu; rubble: BoxWu; workshop: BoxWu } = {
   inn: { x: -48, y: 22, w: 96, h: 60 },
-  shop: { x: -34, y: 28, w: 68, h: 54 },
+  /** The plot and the cart share one box, so their swap never shifts; the lantern hangs in its own box on the cart's pole. */
+  shop: {
+    plot: { x: -30, y: 40, w: 60, h: 42 },
+    cart: { x: -30, y: 40, w: 60, h: 42 },
+    building: { x: -34, y: 28, w: 68, h: 54 },
+    lantern: { x: -24, y: 49, w: 7, h: 11 },
+  },
   lamp: { x: -3, y: 50, w: 10, h: 32 },
   rubble: { x: -28, y: 54, w: 52, h: 28 },
   /** Both workshop stages share this box (the rubble's footprint), so the swap never shifts anything. */
@@ -45,14 +57,15 @@ export const shopArtExtent = { left: -33, right: 24 } as const;
 /** A warm glow ellipse, relative to the building's centre, in wu. */
 export type GlowWu = { x: number; y: number; rx: number; ry: number };
 
-/** Each building's glow ellipse, in wu (per stage, for the inn and the workshop). */
-export const villageGlows: { inn: GlowWu[]; shop: GlowWu; lamp: GlowWu; workshop: GlowWu[] } = {
+/** Each building's glow ellipse, in wu (per stage, for the inn, the shop spot and the workshop). */
+export const villageGlows: { inn: GlowWu[]; shop: Record<ShopStage, GlowWu | null>; lamp: GlowWu; workshop: GlowWu[] } = {
   inn: [
     { x: 0, y: 64, rx: 40, ry: 26 },
     { x: 0, y: 64, rx: 40, ry: 26 },
     { x: 0, y: 60, rx: 52, ry: 32 },
   ],
-  shop: { x: 0, y: 66, rx: 34, ry: 20 },
+  /** The plot has no glow; the cart's pool is centred on its lantern (drawn in the frieze's glow layer, behind the cart like the other glows). PLACEHOLDER, tune. */
+  shop: { plot: null, cart: { x: -20, y: 55, rx: 14, ry: 11 }, building: { x: 0, y: 66, rx: 34, ry: 20 } },
   lamp: { x: 4.5, y: 56, rx: 10, ry: 8 },
   /** Stage 0 is only a lantern on the frame; stage 1 is the warm workshop. */
   workshop: [
@@ -82,14 +95,15 @@ export const kitchenSmoke = {
   puffPt: 17,
 } as const;
 
-/** Tap targets, in wu relative to the building's centre (the inn's and the workshop's depend on their stage). */
-export const villageHotspots: { inn: BoxWu[]; shop: BoxWu; site: BoxWu; workshop: BoxWu[] } = {
+/** Tap targets, in wu relative to the building's centre (the inn's, the shop spot's and the workshop's depend on their stage). */
+export const villageHotspots: { inn: BoxWu[]; shop: Record<ShopStage, BoxWu | null>; site: BoxWu; workshop: BoxWu[] } = {
   inn: [
     { x: -30, y: 34, w: 60, h: 46 },
     { x: -30, y: 34, w: 60, h: 46 },
     { x: -38, y: 24, w: 76, h: 56 },
   ],
-  shop: { x: -33, y: 30, w: 57, h: 50 },
+  /** The empty plot has nothing to tap; the cart's target is its drawn extent. */
+  shop: { plot: null, cart: { x: -27, y: 44, w: 51, h: 36 }, building: { x: -33, y: 30, w: 57, h: 50 } },
   site: { x: -26, y: 54, w: 52, h: 27 },
   workshop: [
     { x: -28, y: 42, w: 54, h: 39 },
@@ -126,7 +140,16 @@ export const villageArt = {
     { base: require('../../assets/images/village/inn_1.png'), lights: require('../../assets/images/village/inn_1_lights.png') },
     { base: require('../../assets/images/village/inn_2.png'), lights: require('../../assets/images/village/inn_2_lights.png') },
   ] as { base: ImageSourcePropType; lights: ImageSourcePropType }[],
-  shop: { base: require('../../assets/images/village/shop_0.png'), lights: require('../../assets/images/village/shop_0_lights.png') },
+  /** The shop spot's three stages (doc/act-one/source/shop-cart-art.js): the empty plot, Marrow's cart with its swinging lantern, the building. */
+  shop: {
+    plot: require('../../assets/images/village/shop_plot.png'),
+    cart: {
+      base: require('../../assets/images/village/cart_0.png'),
+      lantern: require('../../assets/images/village/cart_lantern.png'),
+      lanternLights: require('../../assets/images/village/cart_lantern_lights.png'),
+    },
+    building: { base: require('../../assets/images/village/shop_0.png'), lights: require('../../assets/images/village/shop_0_lights.png') },
+  },
   lamp: { base: require('../../assets/images/village/lamp.png'), lights: require('../../assets/images/village/lamp_lights.png') },
   rubble: { west: require('../../assets/images/village/rubble_west.png'), east: require('../../assets/images/village/rubble_east.png') },
   /** The workshop's two stages on the west site: 0 under construction, 1 built (same box). */
@@ -142,13 +165,16 @@ export const villageNames = {
   guild: 'Guild of the Ashen Lamp',
   inn: 'The Sleeping Boar',
   shop: "Marrow's Goods",
+  /** The shop spot's tag while it is only Marrow's cart (tier 0). */
+  cart: "Marrow's cart",
   site: 'An empty site',
 } as const;
 
 /** Accessibility labels for the frieze's tap targets. */
-export const villageLabels: Record<VillageBuilding, string> = {
+export const villageLabels: Record<VillageBuilding, string> & { shopCart: string } = {
   inn: 'The Sleeping Boar, tavern',
   shop: "Marrow's Goods, shop",
+  shopCart: "Marrow's cart, shop",
   west: 'Empty site',
   east: 'Empty site',
 };
@@ -198,6 +224,17 @@ export const villageAtmosphere = {
   smokePeakOpacity: 0.5,
   /** Under reduced motion: one still puff per chimney at this opacity. */
   smokeStillOpacity: 0.3,
+  /** Marrow's cart lantern (act-one-part-3-shop-cart-prompt.md §3): a slow pendulum, now and then a stronger gust. PLACEHOLDER, tune. */
+  cartLantern: {
+    /** The swing's reach, in degrees either way. */
+    swingDegrees: 6,
+    /** One full swing (there and back) takes this long. */
+    swingSeconds: 3.2,
+    /** A gust swings this far, for one cycle. */
+    gustDegrees: 10,
+    /** The wait before the next gust, a random while in this range (seconds). */
+    gustWaitSeconds: [15, 40] as [number, number],
+  },
 } as const;
 
 /** The inn's renovations, bought from the tavern panel. Costs in gold and stone (act-one-part-3 §6). PLACEHOLDER, tune. */
@@ -235,9 +272,8 @@ export const workshopGate = {
   locked: 'Locked',
 } as const;
 
-/** The gates before Odda is rescued (act-one-part-1 §2): the shop is shuttered, the sites are just rubble. */
+/** The gates before Odda is rescued (act-one-part-1 §2): the sites are just rubble. (The shop spot's empty patch replaces the old shuttered shop, act-one-part-3-shop-cart-prompt.md §2.) */
 export const preOddaGates = {
-  shopTag: 'Shuttered',
   siteLine: 'Rubble.',
 } as const;
 

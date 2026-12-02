@@ -27,7 +27,7 @@ import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
 import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, type StoryCardDef } from '@/content/story';
-import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
+import { buildings, buildTutorial, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
@@ -272,7 +272,7 @@ function Hall() {
         highlight={tag}
         shopTier={profile.shop.tier}
         lit={bridgeOpen(profile)}
-        shopOpen={profile.story.flags.marrowRescued}
+        shopStage={shopStageOf(profile.story.flags.marrowRescued, profile.shop.tier)}
         kitchen={profile.story.flags.kitchenOpen}
       />
       <View pointerEvents="none" style={styles.wandererFx}>

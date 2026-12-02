@@ -1,4 +1,4 @@
-import { dungeonFx, fxEffects, fxPalettes, shopFx, workshopFx } from './fx';
+import { dungeonFx, fxEffects, fxPalettes, shopFx, villageFx, workshopFx } from './fx';
 import { bakedFx } from './fx.generated';
 
 /** The densest sheet ships at @3x. */
@@ -30,7 +30,7 @@ describe('baked effects', () => {
     for (const name of Object.values(dungeonFx)) expect(bakedFx[name]).toBeDefined();
   });
 
-  test('every name in the workshop and shop effect blocks exists in the baked table', () => {
+  test('every name in the workshop, shop and village effect blocks exists in the baked table', () => {
     const names = [
       workshopFx.hammer,
       workshopFx.renovate.dust,
@@ -40,6 +40,11 @@ describe('baked effects', () => {
       shopFx.upgradeBurst,
       shopFx.restock,
       shopFx.unlockGlint,
+      villageFx.sky.day,
+      villageFx.sky.night,
+      villageFx.renovate.dust,
+      villageFx.renovate.burst,
+      villageFx.cartLantern.flame,
     ];
     for (const name of names) expect(bakedFx[name]).toBeDefined();
   });
