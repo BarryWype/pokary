@@ -19,6 +19,7 @@ import { guildFx, shopFx, workshopFx } from '@/content/fx';
 import { renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { buyItem } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
+import { canAfford, costLine, costParts } from '@/game/village/costs';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
 import { roomsToRestock, sellMaterial } from '@/game/village/shop';
 import { useGameStore } from '@/store/gameStore';
@@ -148,6 +149,8 @@ export function ShopPanel({ onClose }: Props) {
           <Button small title="✕" accessibilityLabel="Close the shop" onPress={onClose} />
         </View>
       ) : null}
+      {/* The shop's stage, by tier: Marrow's cart until it's upgraded. */}
+      <Text style={styles.muted}>{shopTiers[profile.shop.tier].title}</Text>
       {nextTier ? (
         <Panel>
           <View style={[styles.renoRow, !workshop && styles.dimmed]}>
@@ -157,13 +160,22 @@ export function ShopPanel({ onClose }: Props) {
               <Text style={styles.muted}>{workshop ? ('description' in nextTier ? nextTier.description : '') : workshopGate.note}</Text>
             </View>
             {workshop ? (
-              <Button
-                small
-                accessibilityLabel={`Upgrade the shop: ${nextTier.title}`}
-                title={`${nextTier.cost} gold`}
-                disabled={profile.gold < nextTier.cost}
-                onPress={upgrade}
-              />
+              <View>
+                <Button
+                  small
+                  accessibilityLabel={`Upgrade the shop: ${nextTier.title}`}
+                  title={costLine(nextTier.cost)}
+                  disabled={!canAfford(profile, nextTier.cost)}
+                  onPress={upgrade}
+                />
+                <View style={styles.priceRow}>
+                  {costParts(profile, nextTier.cost).map((part) => (
+                    <Text key={part.label} style={[styles.price, part.short && styles.bad]}>
+                      {part.label}
+                    </Text>
+                  ))}
+                </View>
+              </View>
             ) : (
               <Button small title={workshopGate.locked} disabled onPress={() => {}} accessibilityLabel={`${nextTier.title}, locked`} />
             )}
@@ -272,6 +284,9 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.45 },
   renoFx: { position: 'absolute', left: '50%', top: 0 },
   fxFoot: { left: 0, top: 0 },
+  priceRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  price: { fontSize: 12, color: ui.textMuted },
+  bad: { color: ui.danger },
   tipOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   tipCard: { maxWidth: 320, gap: 6 },
   tipTitle: { fontSize: 22 },

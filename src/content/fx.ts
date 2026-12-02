@@ -289,6 +289,8 @@ export const dungeonFx = {
   caveIn: 'cave-in',
   graveFog: 'grave-fog',
   mineDrip: 'mine-drip',
+  /** The ravine's pebbles: the same small falling drop in ash, now and then, paused off screen. */
+  ravinePebble: 'mine-drip',
 } satisfies Record<
   | 'unlockGlint'
   | 'graveWisp'
@@ -304,7 +306,8 @@ export const dungeonFx = {
   | 'digThrough'
   | 'caveIn'
   | 'graveFog'
-  | 'mineDrip',
+  | 'mineDrip'
+  | 'ravinePebble',
   FxName
 >;
 
@@ -323,6 +326,15 @@ export const actOneFx = {
   tamsinHurt: 'hero-hurt',
   tamsinDown: 'enemy-down',
   wanderer: 'nav-glint',
+  // Part 3 (act-one-part-3 §8), all reused baked effects: the cries' edge
+  // marker, a rockfall's hit in ash, the "very close" hint, Marrow's freeing,
+  // Odda's lockpick, the shop's opening over the cart.
+  criesMarker: 'nav-glint',
+  rockfall: 'hero-down',
+  marrowClose: 'nav-glint',
+  marrowFreed: 'collect-burst',
+  lockpick: 'collect-burst',
+  shopOpen: 'nav-glint',
 } as const;
 
 /** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */

@@ -1,6 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import type { InnTier } from '@/game/types';
+import type { Cost } from '@/game/village/costs';
 
 // The guild hall's village frieze: pixel art in world units (wu), 1 wu = 2 pt
 // on screen, rendered at exactly box × 2 points so the @2x/@3x PNGs land
@@ -199,11 +200,11 @@ export const villageAtmosphere = {
   smokeStillOpacity: 0.3,
 } as const;
 
-/** The inn's renovations, bought from the tavern panel. PLACEHOLDER costs, tune with the designer. */
-export const innRenovations = [
-  { toTier: 1, title: 'Patch the roof', description: 'Fixes the roof, the boarded window and the fence.', cost: 80 },
-  { toTier: 2, title: 'Raise an upper floor', description: 'A second storey, a wing and more rooms.', cost: 250 },
-] as const;
+/** The inn's renovations, bought from the tavern panel. Costs in gold and stone (act-one-part-3 §6). PLACEHOLDER, tune. */
+export const innRenovations: readonly { toTier: InnTier; title: string; description: string; cost: Cost }[] = [
+  { toTier: 1, title: 'Patch the roof', description: 'Fixes the roof, the boarded window and the fence.', cost: { gold: 80, stone: 10 } },
+  { toTier: 2, title: 'Raise an upper floor', description: 'A second storey, a wing and more rooms.', cost: { gold: 250, timber: 20, stone: 30 } },
+];
 
 /**
  * The buildings that can rise on a rubble site, keyed by id so the next
@@ -215,16 +216,15 @@ export const buildings = {
     site: 'west',
     name: 'The Workshop',
     /** Paid when the work starts: coin and timber (Tamsin's price, act-one-part-2 §7). PLACEHOLDER, tune. */
-    cost: { gold: 60, timber: 10 },
+    cost: { gold: 60, timber: 10 } satisfies Cost,
     /** Dungeon rooms explored before it stands. PLACEHOLDER, tune. */
     buildRooms: 12,
     description: 'Tools, timber and a carpenter who owes the guild a favour.',
   },
 } as const;
 
-/** The build button's price line, e.g. "60g · 10 timber". */
-export const costLine = (cost: { gold: number; timber?: number }): string =>
-  [cost.gold > 0 ? `${cost.gold}g` : null, cost.timber ? `${cost.timber} timber` : null].filter(Boolean).join(' · ');
+/** The build button's price line, e.g. "60g · 10 timber" (game/village/costs.ts). */
+export { costLine } from '@/game/village/costs';
 
 /** The hammer shown in the renovation and build rows' slot. */
 export const renovationIcon = require('../../assets/icons/rpg/hammer-iron-mallet.png');

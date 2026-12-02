@@ -37,16 +37,17 @@ export const shopRules = {
 } as const;
 
 /**
- * The shop's tiers, bought with gold once the workshop stands. PLACEHOLDER
- * numbers, tune with the designer. Each tier rolls its own stock: the fixed
- * `stock` counts, `extras` distinct items from `extrasPool` (one of each),
- * and `gear.count` random tier-1 pieces with `rarity` weights.
+ * The shop's tiers, bought with gold and materials once the workshop stands
+ * (act-one-part-3 §6). PLACEHOLDER numbers, tune with the designer. Each tier
+ * rolls its own stock: the fixed `stock` counts, `extras` distinct items from
+ * `extrasPool` (one of each), and `gear.count` random tier-1 pieces with
+ * `rarity` weights. Tier 0 is Marrow's cart: it opens when he's rescued.
  */
 export const shopTiers = [
   {
     tier: 0,
-    title: 'A market stall',
-    cost: 0,
+    title: "Marrow's cart",
+    cost: { gold: 0 },
     stock: [
       { itemId: 'healingPotion', count: 3 },
       { itemId: 'lockpick', count: 1 },
@@ -57,7 +58,7 @@ export const shopTiers = [
   {
     tier: 1,
     title: 'Stocked shelves',
-    cost: 100,
+    cost: { gold: 100, timber: 10 },
     description: 'More potions, more picks, and a few draughts.',
     stock: [
       { itemId: 'healingPotion', count: 5 },
@@ -70,7 +71,7 @@ export const shopTiers = [
   {
     tier: 2,
     title: "An alchemist's corner",
-    cost: 200,
+    cost: { gold: 200, stone: 15 },
     description: 'Bombs, oils, stronger potions and a revival draught.',
     stock: [
       { itemId: 'healingPotion', count: 5 },

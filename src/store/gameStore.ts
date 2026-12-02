@@ -14,7 +14,7 @@ import type { Recruit } from '@/game/roster/recruit';
 import { seenEntry, markEntrySeen } from '@/game/story';
 import { renovateInn as applyRenovation } from '@/game/village/renovate';
 import { startBuilding as applyStartBuilding, type BuildingId } from '@/game/village/build';
-import { buyGear as applyBuyGear, upgradeShop as applyUpgradeShop } from '@/game/village/shop';
+import { buyGear as applyBuyGear, openMarrowShop as applyOpenMarrowShop, upgradeShop as applyUpgradeShop } from '@/game/village/shop';
 
 export { SAVE_VERSION };
 
@@ -48,6 +48,8 @@ type GameState = {
   /** Applies a run rule that needs only the run, or the run and the roster. */
   updateRun: (change: (run: RunState, profile: guild.Profile) => RunState) => void;
   enterRoom: (id: string) => void;
+  /** Frees Marrow from his cart: the torch is spent and the rescue (and the shop) can't be lost, even to a wipe. */
+  freeMarrow: () => void;
   openDoor: (door: Door, how: 'cunning' | 'lockpick') => void;
   /** Digs through a rubble door, paying in torches (the dark deepens by the rest). */
   digThrough: (door: Door) => void;
@@ -120,7 +122,27 @@ export const useGameStore = create<GameState>()(
           set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds, profile.story) });
         },
         updateRun: withRun,
-        enterRoom: (id) => withRun((run, profile) => runRules.enterRoom(run, profile.roster, id)),
+        enterRoom: (id) => {
+          const { run, profile } = get();
+          if (!run || !profile) return;
+          const next = runRules.enterRoom(run, profile.roster, id);
+          // The cries sound as the room is entered (act-one-part-3 §2). The flag is set the moment the line
+          // appears — before the marker is taken or the run ends — so a wipe can't miss the ravine.
+          const story = profile.story;
+          if (runRules.criesOnEnter(next, story)) {
+            set({ run: { ...next, cries: true }, profile: { ...profile, story: { ...story, flags: { ...story.flags, ravineHeard: true } } } });
+            return;
+          }
+          set({ run: next });
+        },
+        freeMarrow: () => {
+          const { run, profile } = get();
+          if (!run || !profile) return;
+          const next = runRules.freeMarrow(run);
+          if (next === run) return;
+          // He's rescued the moment he's freed, and the shop opens now, stocked, its clock running from here.
+          set({ run: next, profile: applyOpenMarrowShop(profile) });
+        },
         // A lockpick is spent from the profile's stock; the run only records the door opened.
         openDoor: (door, how) => {
           const { run, profile } = get();

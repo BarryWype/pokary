@@ -44,7 +44,7 @@ type Props = {
   shopTier?: number;
   /** The inn is lit (after Odda): before that, no lights layer and no smoke. */
   lit?: boolean;
-  /** The shop is open (after Odda): before that it is shuttered and its panel unreachable. */
+  /** The shop is open (after Marrow's rescue): before that it is shuttered and its panel unreachable. */
   shopOpen?: boolean;
   /** The kitchen is open: the inn's chimney gets a second, thicker plume. */
   kitchen?: boolean;

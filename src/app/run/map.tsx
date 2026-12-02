@@ -17,8 +17,10 @@ import { bossById, mobById } from '@/content/enemies';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { portraits } from '@/content/story';
+import { portraits, ravineText, storyCards, storyRules, storySequences } from '@/content/story';
+import { markCardSeen } from '@/game/story';
 import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
+import { StoryCard } from '@/components/StoryCard';
 import { doorId } from '@/game/dungeon/generate';
 import { knownBounds, offscreen, scrollTarget } from '@/game/dungeon/mapView';
 import { roomMark } from '@/game/dungeon/marks';
@@ -200,11 +202,16 @@ export default function RunMap() {
   const updateRun = useGameStore((s) => s.updateRun);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const enterRoom = useGameStore((s) => s.enterRoom);
+  const freeMarrow = useGameStore((s) => s.freeMarrow);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
   const [legend, setLegend] = useState(() => !!profile && !profile.seenMapLegend);
   const [leaving, setLeaving] = useState(false);
+  // The cries' marker asks its own leave-early confirm (act-one-part-3 §2).
+  const [followCries, setFollowCries] = useState(false);
+  // Marrow's cards play right after he's freed, in the room view (act-one-part-3 §4).
+  const [marrowCards, setMarrowCards] = useState(false);
   // The map scrolls natively both ways (a vertical scroller around a horizontal one), so a drag
   // pans and a tap still opens a room. It recentres on the party's room when the party moves.
   const vScroll = useRef<ScrollViewInstance>(null);
@@ -255,6 +262,8 @@ export default function RunMap() {
     playFx(`r${at}`, mapFx.enter);
     // A felled tree chops: a small blunt hit in ash on the room, then the timber's pickup.
     if (run?.map.rooms[at]?.type === 'felledTree') playFx(`felled-${at}`, actOneFx.felledTree);
+    // A rockfall shifts: the same small blunt hit in ash, then the stone's pickup (act-one-part-3 §8).
+    if (run?.map.rooms[at]?.type === 'rockfall') playFx(`felled-${at}`, actOneFx.rockfall);
   }, [at, playFx, run]);
   // A key glints where a padlock was, when its door opens (a lockpick, the boss keys). Rubble doors get their own burst.
   const lockedKey = run ? run.map.doors.filter((door) => door.lock !== 'rubble' && !rules.passable(run, door)).map(doorId).join(' ') : '';
@@ -280,21 +289,24 @@ export default function RunMap() {
     seenCaveIn.current = caveInAt;
     playFx(`r${caveInAt}`, dungeonFx.caveIn);
   }, [caveInAt, playFx]);
-  // The mine drips: a drip at a random visited room every 4–8 s, while the map is shown.
+  // The mine drips and the ravine sheds pebbles: one at a random visited room every 4–8 s, while the map is shown.
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   }, [run]);
-  const mineId = run?.map.locationId;
+  const ambienceId = run?.map.locationId;
   useEffect(() => {
-    if (!focused || mineId !== 'mine') return;
+    if (!focused || (ambienceId !== 'mine' && ambienceId !== 'ravine')) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const wait = () => {
       timer = setTimeout(() => {
         if (!alive) return;
         const current = runRef.current;
-        if (current && current.visited.length > 0) playFx(`r${current.visited[Math.floor(Math.random() * current.visited.length)]}`, dungeonFx.mineDrip);
+        if (current && current.visited.length > 0) {
+          const name = ambienceId === 'ravine' ? dungeonFx.ravinePebble : dungeonFx.mineDrip;
+          playFx(`r${current.visited[Math.floor(Math.random() * current.visited.length)]}`, name);
+        }
         wait();
       }, 4000 + Math.random() * 4000);
     };
@@ -303,7 +315,21 @@ export default function RunMap() {
       alive = false;
       clearTimeout(timer);
     };
-  }, [focused, mineId, playFx]);
+  }, [focused, ambienceId, playFx]);
+  // The cries (act-one-part-3 §2) sound on this run: the line under the map, and the marker on the map's edge, glinting once.
+  const cries = run?.cries === true;
+  const wasCries = useRef(false);
+  useEffect(() => {
+    if (cries && !wasCries.current) playFx('cries-marker', actOneFx.criesMarker);
+    wasCries.current = cries;
+  }, [cries, playFx]);
+  // Marrow's hot-and-cold hint (act-one-part-3 §4): the line under the map by distance to his room, glinting as it turns "very close".
+  const hint = run ? rules.marrowHint(run) : null;
+  const wasHint = useRef<string | null>(null);
+  useEffect(() => {
+    if (hint && hint !== wasHint.current && hint === ravineText.marrowHints[1]) playFx('marrow-hint', actOneFx.marrowClose);
+    wasHint.current = hint;
+  }, [hint, playFx]);
   if (!run || !profile) return null;
   const members = rules.runParty(run, profile.roster);
   const location = locationById[run.map.locationId];
@@ -335,6 +361,10 @@ export default function RunMap() {
     setLegend(false);
     if (!profile.seenMapLegend) updateProfile((p) => ({ ...p, seenMapLegend: true }));
   };
+  // The party's room, for the cries' marker beside it on the map's edge.
+  const here = run.map.rooms[run.at];
+  // Marrow's room, when the party stands in it and he's still pinned (act-one-part-3 §4).
+  const marrow = here.marrow ? here : null;
 
   return (
     <View style={styles.screen}>
@@ -516,8 +546,62 @@ export default function RunMap() {
                 </Pressable>
               </BronzeFrame>
             </View>
+            {/* The cries' exit marker on the map's edge, beside the party's room (act-one-part-3 §2). */}
+            {cries ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ravineText.criesMarker}
+                onPress={() => setFollowCries(true)}
+                style={[styles.criesMarker, { left: Math.max(16, Math.min(viewportW - 128, originX + here.x * cell + cell / 2 - scrolled.x - 56)) }]}
+              >
+                <View style={styles.criesInner}>
+                  <Image source={mapArt.criesRope} style={styles.criesIcon} />
+                  <Text style={styles.criesArrow}>↓</Text>
+                  <Text style={styles.criesLabel}>{ravineText.criesMarker}</Text>
+                </View>
+                <View pointerEvents="none" style={styles.criesFx}>
+                  {fx.fxAt('cries-marker', { style: styles.fxFoot })}
+                </View>
+              </Pressable>
+            ) : null}
           </View>
         </BronzeFrame>
+
+        {/* One line under the map: the cries on a woods run, or Marrow's hot-and-cold hint in the ravine. */}
+        {cries || hint ? <Text style={styles.mapLine}>{cries ? ravineText.cries : hint}</Text> : null}
+
+        {/* Marrow pinned under his cart, when the party stands in his room. */}
+        {marrow ? (
+          <BronzeFrame size="small" frameKey="map|marrow">
+            <View style={styles.card}>
+              <View style={styles.marrowHead}>
+                <Image source={portraits.marrow} style={styles.marrowPortrait} resizeMode="contain" fadeDuration={0} />
+                <View style={styles.marrowLines}>
+                  <Text style={styles.sheetTitle}>{ravineText.marrowRoom.title}</Text>
+                  <Text style={styles.muted}>{ravineText.marrowRoom.line}</Text>
+                </View>
+              </View>
+              <View style={styles.row}>
+                <Button
+                  small
+                  accessibilityLabel={run.torches > 0 ? ravineText.marrowFree(storyRules.marrowTorchCost) : ravineText.marrowNeedsTorch}
+                  title={run.torches > 0 ? ravineText.marrowFree(storyRules.marrowTorchCost) : ravineText.marrowNeedsTorch}
+                  disabled={run.torches <= 0}
+                  onPress={() => {
+                    freeMarrow();
+                    playFx('marrow-freed', actOneFx.marrowFreed);
+                    setMarrowCards(true);
+                  }}
+                />
+              </View>
+              {run.torches <= 0 ? <Text style={styles.warnText}>{ravineText.marrowTooDark}</Text> : null}
+              <View pointerEvents="none" style={styles.marrowFx}>
+                {fx.fxAt('marrow-freed', { style: styles.fxFoot })}
+                {fx.fxAt('marrow-hint', { style: styles.fxFoot })}
+              </View>
+            </View>
+          </BronzeFrame>
+        ) : null}
 
         {selected && known[selected] === 'frontier' && !rules.canEnter(run, selected) ? <RoomSheet run={run} profile={profile} id={selected} onClose={() => setSelected(null)} /> : null}
 
@@ -546,6 +630,16 @@ export default function RunMap() {
                 </View>
               </View>
             </BronzeFrame>
+          ) : followCries ? (
+            <BronzeFrame size="small" frameKey="map|cries-confirm">
+              <View style={styles.card}>
+                <Text style={styles.confirmText}>{ravineText.criesConfirm}</Text>
+                <View style={styles.row}>
+                  <Button title="Follow the cries" emoji="🚪" color={ui.blood} onPress={() => updateRun((r) => rules.leave(r))} />
+                  <Button title="Stay" onPress={() => setFollowCries(false)} />
+                </View>
+              </View>
+            </BronzeFrame>
           ) : (
             <BronzeFrame size="small" frameKey="map|leave">
               <Button title="Leave with the loot" emoji="🚪" color={ui.blood} onPress={() => setLeaving(true)} />
@@ -565,6 +659,14 @@ export default function RunMap() {
         </View>
       </ScrollView>
       {legend ? <Legend onClose={closeLegend} exhaustName={exhaustThreat.name} /> : null}
+      {/* Marrow's cards, right after he's freed (act-one-part-3 §4), over the map. */}
+      {marrowCards ? (
+        <StoryCard
+          cards={storySequences.marrow.map((id) => storyCards[id])}
+          onShow={(card) => updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={() => setMarrowCards(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -635,6 +737,21 @@ const styles = StyleSheet.create({
   warning: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 2, borderColor: ui.danger, backgroundColor: ui.surface },
   warningIcon: { width: 22, height: 22 },
   warningText: { flex: 1, fontSize: 14, color: ui.danger },
+  /** The cries' exit marker on the map's edge. */
+  criesMarker: { position: 'absolute', bottom: 8, padding: 4, backgroundColor: ui.surfaceSelected, borderWidth: 2, borderColor: bronze.highlight },
+  criesInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  criesIcon: { width: 18, height: 18 },
+  criesArrow: { fontSize: 14, color: bronze.highlight },
+  criesLabel: { fontSize: 12, color: ui.text },
+  criesFx: { position: 'absolute', left: 0, top: 0 },
+  /** The one line under the map (the cries, or Marrow's hint). */
+  mapLine: { fontSize: 15, color: bronze.highlight, textAlign: 'center' },
+  /** Marrow's room card. */
+  marrowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  marrowPortrait: { width: 44, height: 44 },
+  marrowLines: { flex: 1, gap: 2 },
+  marrowFx: { position: 'absolute', left: '50%', top: 0 },
+  fxFoot: { left: 0, top: 0 },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   legend: { gap: 12, padding: 14, backgroundColor: ui.surface, borderWidth: 2, borderColor: ui.outline },
   legendList: { flexGrow: 0 },

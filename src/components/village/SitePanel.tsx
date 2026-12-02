@@ -9,9 +9,10 @@ import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { guildFx, workshopFx } from '@/content/fx';
-import { buildings, costLine, preOddaGates, preTamsinSite, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
+import { buildings, preOddaGates, preTamsinSite, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
 import { bridgeOpen } from '@/content/story';
 import { buildProgress, hasWorkshop } from '@/game/village/build';
+import { canAfford, costLine, costParts } from '@/game/village/costs';
 import { useGameStore } from '@/store/gameStore';
 import { ui } from '@/theme';
 
@@ -125,13 +126,16 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
                 <Button
                   small
                   title={costLine(def.cost)}
-                  disabled={profile.gold < def.cost.gold || (profile.materials.timber ?? 0) < (def.cost.timber ?? 0)}
+                  disabled={!canAfford(profile, def.cost)}
                   onPress={build}
                   accessibilityLabel={`${sitePanel.buildRow.title} for ${costLine(def.cost)}`}
                 />
                 <View style={styles.priceRow}>
-                  <Text style={[styles.price, profile.gold < def.cost.gold && styles.bad]}>{`${def.cost.gold}g`}</Text>
-                  <Text style={[styles.price, (profile.materials.timber ?? 0) < (def.cost.timber ?? 0) && styles.bad]}>{`${def.cost.timber} timber`}</Text>
+                  {costParts(profile, def.cost).map((part) => (
+                    <Text key={part.label} style={[styles.price, part.short && styles.bad]}>
+                      {part.label}
+                    </Text>
+                  ))}
                 </View>
                 <View pointerEvents="none" style={styles.buildFx}>
                   {fx.fxAt('build', { style: styles.fxFoot })}

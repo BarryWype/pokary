@@ -254,7 +254,8 @@ describe('the screens', () => {
 
   it('opens the hall’s building panels from the frieze and renovates the inn (workshop built)', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 100, buildings: { workshop: { state: 'built' } }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true, tamsinRescued: true } } }, run: null });
+      // The renovation costs gold and stone now (act-one-part-3 §6).
+      useGameStore.setState({ profile: { ...profile, gold: 100, materials: { ...profile.materials, stone: 10 }, buildings: { workshop: { state: 'built' } }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true, tamsinRescued: true, marrowRescued: true } } }, run: null });
     });
     const tree = render(<Home />);
     expect(textOf(tree)).toContain('Dungeons');
@@ -842,7 +843,8 @@ describe('the screens', () => {
 
   it('shows the store between runs and buys a stocked consumable with banked gold', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 40 }, run: null });
+      // The shop opens with Marrow's rescue (act-one-part-3 §5), not the bridge.
+      useGameStore.setState({ profile: { ...profile, gold: 40, story: { ...profile.story, flags: { ...profile.story.flags, marrowRescued: true } } }, run: null });
     });
     const tree = render(<Shop />);
     expect(textOf(tree)).toContain('40 gold');

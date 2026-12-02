@@ -128,13 +128,13 @@ describe('canWashUp', () => {
     const mealPrice = healAllProvisionsCost(wounded);
     expect(mealPrice).toBeGreaterThan(0);
     // Gold only: no dishes. Provisions only: no dishes. Both: no. Neither: yes.
-    const goldOnly = { ...wounded, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
+    const goldOnly = { ...wounded, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0, stone: 0 } };
     expect(canWashUp(goldOnly)).toBe(false);
-    const provisionsOnly = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0 } };
+    const provisionsOnly = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0, stone: 0 } };
     expect(canWashUp(provisionsOnly)).toBe(false);
-    const both = { ...wounded, gold: healAllCost(wounded).price, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
+    const both = { ...wounded, gold: healAllCost(wounded).price, materials: { ore: 0, provisions: mealPrice, timber: 0, stone: 0 } };
     expect(canWashUp(both)).toBe(false);
-    const neither = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice - 1, timber: 0 } };
+    const neither = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice - 1, timber: 0, stone: 0 } };
     expect(canWashUp(neither)).toBe(true);
   });
 
@@ -142,7 +142,7 @@ describe('canWashUp', () => {
     const base = profile();
     const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
     const mealPrice = healAllProvisionsCost(wounded);
-    const brokeWithProvisions: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0 } };
+    const brokeWithProvisions: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice + 5, timber: 0, stone: 0 } };
     // Before the kitchen there are no hot meals, so the provisions cannot pay: dishes open.
     expect(canWashUp(brokeWithProvisions)).toBe(true);
     // The same profile once the kitchen is open: the provisions could buy a hot meal, so no dishes.
@@ -154,13 +154,13 @@ describe('canWashUp', () => {
     const base = profile();
     const wounded = { ...base, wounds: { [base.roster.heroes[0].id]: 30 } };
     const mealPrice = healAllProvisionsCost(wounded);
-    const provisionsCouldPay: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice, timber: 0 } };
+    const provisionsCouldPay: Profile = { ...wounded, gold: 0, materials: { ore: 0, provisions: mealPrice, timber: 0, stone: 0 } };
     // Before the kitchen the larder line makes no sense (no hot meals to pay for).
     expect(sinkTeaseLine(provisionsCouldPay)).not.toBe(larderTeaseLine);
     const opened = { ...provisionsCouldPay, story: { ...base.story, flags: { ...base.story.flags, kitchenOpen: true } } };
     expect(sinkTeaseLine(opened)).toBe(larderTeaseLine);
     // Gold can pay: one of the usual lines, not the larder one.
-    const goldCanPay = { ...opened, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0 } };
+    const goldCanPay = { ...opened, gold: healAllCost(wounded).price + 5, materials: { ore: 0, provisions: 0, timber: 0, stone: 0 } };
     expect(sinkTeaseLine(goldCanPay)).not.toBe(larderTeaseLine);
   });
 });
