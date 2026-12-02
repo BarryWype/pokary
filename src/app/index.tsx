@@ -1,4 +1,4 @@
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
@@ -46,9 +46,12 @@ function NewGame({ onPicked }: { onPicked: (picked: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   // The voiced narration's cold open (intro-1, intro-2) plays before the pick screen, over whatever is behind.
   // It shows only the cards not yet seen, so a restart partway through never plays a card twice (adjusted
-  // during render, like the frieze's stages).
+  // during render, like the frieze's stages). It waits for the screen to be focused: "Erase and start over"
+  // renders this screen under the menu first, and a cold open started there was marked seen and cut off
+  // when the menu closed, so the new game opened with no captain.
+  const focused = useIsFocused();
   const [coldOpen, setColdOpen] = useState<StoryCardDef[] | null>(null);
-  if (offer && coldOpen === null) {
+  if (offer && focused && coldOpen === null) {
     const remaining = introColdOpen.filter((card) => !pendingSeen.includes(card.id));
     if (remaining.length > 0) setColdOpen(remaining);
   }

@@ -36,6 +36,7 @@ const mockRouter = { navigate: jest.fn(), replace: jest.fn(), dismissTo: jest.fn
 let mockRouteParams: Record<string, string> = {};
 let mockPathname = '/';
 let mockReduceMotion = false;
+let mockFocused = true;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return { __esModule: true, ...actual, default: actual.default, useReducedMotion: () => mockReduceMotion };
@@ -46,6 +47,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockRouteParams,
   usePathname: () => mockPathname,
   usePreventRemove: () => {},
+  useIsFocused: () => mockFocused,
   useFocusEffect: (cb: () => void | (() => void)) => jest.requireActual('react').useEffect(cb, []),
   Redirect: ({ href }: { href: string }) => jest.requireActual('react').createElement('Redirect', { href }),
 }));
@@ -133,6 +135,24 @@ describe('the screens', () => {
     expect(menu.root.findAllByProps({ title: 'Continue' })).toHaveLength(0);
     act(() => menu.root.findAllByProps({ title: 'Resume' })[0].props.onPress());
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('waits for the new-game screen to be focused before the cold open (Erase and start over renders it under the menu)', () => {
+    act(() => {
+      useGameStore.setState({ profile: null, run: null, offer, entered: true, pendingSeen: [] });
+    });
+    mockFocused = false;
+    try {
+      const home = render(<Home />);
+      expect(textOf(home)).not.toContain('black tide');
+      expect(useGameStore.getState().pendingSeen).toEqual([]);
+      mockFocused = true;
+      act(() => home.update(<Home />));
+      expect(textOf(home)).toContain('black tide');
+      expect(useGameStore.getState().pendingSeen).toEqual(['intro-1']);
+    } finally {
+      mockFocused = true;
+    }
   });
 
   it('plays the voiced intro around the new-game pick, recording every card as seen', () => {
