@@ -17,9 +17,10 @@ import { actOneFx, fightFx, guildFx, workshopFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
 import { rosterCapByInnTier } from '@/content/roster';
-import { bridgeOpen, portraits, storyCards, storyRules, storySequences, tavernBoarded, teaseCard, type StoryCardDef } from '@/content/story';
+import { bridgeOpen, portraits, storyCards, storyRules, storySequences, tavernBoarded, tavernCellarExplore, teaseCard, type StoryCardDef } from '@/content/story';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames, workshopGate } from '@/content/village';
+import { innCellar } from '@/game/locations';
 import { claimRecruit, hireRecruit, hireWanderer, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
 import { markCardSeen } from '@/game/story';
@@ -68,8 +69,10 @@ export function TavernPanel({ onClose }: Props) {
   // The larder filled (here or already done and unseen): Odda's kitchen cards play once.
   if (profile.story.flags.kitchenOpen && !profile.story.seenCards.includes('kitchen-1') && !kitchenCards) setKitchenCards(true);
 
-  // Before Odda the inn is boarded up: the escape card's line, nothing to do.
+  // Before Odda the inn is boarded up: the escape card's line. While its cellar is uncleared, the first run starts here
+  // (to the squad screen, as the Dungeons card does), so a new player finds it by tapping the inn.
   if (!bridgeOpen(profile)) {
+    const cellar = innCellar(profile);
     return (
       <>
         <View style={styles.header}>
@@ -80,6 +83,17 @@ export function TavernPanel({ onClose }: Props) {
           <Text style={styles.renoTitle}>{tavernBoarded.title}</Text>
           <Text style={styles.muted}>{tavernBoarded.line}</Text>
         </Panel>
+        {cellar ? (
+          <Panel>
+            <Text style={styles.renoTitle}>{cellar.name}</Text>
+            <Text style={styles.muted}>{tavernCellarExplore.line}</Text>
+            <Button
+              title={tavernCellarExplore.button}
+              disabled={profile.squad.length === 0}
+              onPress={() => router.navigate({ pathname: '/squad', params: { location: cellar.id } })}
+            />
+          </Panel>
+        ) : null}
       </>
     );
   }

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
@@ -25,16 +26,17 @@ import { dishesText } from '@/content/dishes';
 import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { afterPickCards, bridgeOpen, introColdOpen, newGameText, storyCards, storySequences, type StoryCardDef } from '@/content/story';
-import { buildings, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
+import { afterPickCards, bridgeOpen, dungeonsHint, introColdOpen, newGameText, storyCards, storySequences, type StoryCardDef } from '@/content/story';
+import { buildings, hallNav, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
-import { markCardSeen } from '@/game/story';
+import { dungeonsHintDue, innCellar } from '@/game/locations';
+import { markCardSeen, markEntrySeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
 import { carriedHp, isKnockedOut, woundsOf } from '@/game/taverns/heal';
 import { heroStats } from '@/game/team/team';
 import { buildProgress, markWorkshopRevealed } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
-import { ui } from '@/theme';
+import { bronze, ui } from '@/theme';
 
 /** A new player picks their first three heroes from the offer: who carries the wounded captain out. */
 function NewGame({ onPicked }: { onPicked: (picked: string[]) => void }) {
@@ -233,6 +235,12 @@ function Hall() {
   // The store nulls the profile on "Erase and start over" while this screen is still mounted under the menu: render nothing then.
   if (!profile) return null;
 
+  // The first run starts at the inn: while its cellar waits, a glint loops over the inn until its panel is opened.
+  const cellarWaits = !!innCellar(profile);
+  // After the cellar's cards, a one-off pointer at Dungeons (the trail starts there), until it or Dungeons is tapped.
+  const showDungeonsHint = !beatCard && dungeonsHintDue(profile);
+  const dismissDungeonsHint = () => useGameStore.getState().updateProfile((p) => ({ ...p, story: markEntrySeen(p.story, dungeonsHint.id) }));
+
   const wsProgress = buildProgress(profile, 'workshop');
   const workshopView = { state: workshopState, done: wsProgress?.done ?? 0, needed: wsProgress?.needed ?? buildings.workshop.buildRooms };
 
@@ -285,6 +293,7 @@ function Hall() {
         kitchen={profile.story.flags.kitchenOpen}
       />
       <View pointerEvents="none" style={styles.wandererFx}>
+        {cellarWaits && open !== 'inn' && !reduceMotion ? <PixelFx name={actOneFx.wanderer} mode="loop" style={styles.fxFoot} /> : null}
         {fx.fxAt('wanderer', { style: styles.fxFoot })}
         {fx.fxAt('kitchen', { style: styles.fxFoot })}
       </View>
@@ -295,7 +304,7 @@ function Hall() {
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
           <Animated.View key={shown} entering={reduceMotion ? undefined : FadeIn.duration(150)}>
-            {shown === 'overview' ? <GuildOverview profile={profile} onHero={hero} /> : null}
+            {shown === 'overview' ? <GuildOverview profile={profile} onHero={hero} cellarWaits={cellarWaits} /> : null}
             {shown === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
             {shown === 'tavern' ? <TavernPanel onClose={home} /> : null}
             {shown === 'shop' ? <ShopPanel onClose={home} /> : null}
@@ -309,13 +318,26 @@ function Hall() {
         active={shown === 'roster' ? 'roster' : shown === 'inventory' ? 'inventory' : shown === 'setOut' ? 'setOut' : null}
         canSetOut={profile.squad.length > 0}
         settingsReady={SETTINGS_READY}
+        pointAt={showDungeonsHint ? 'setOut' : null}
         onPress={(entry) => {
           if (entry === 'inventory') toggleNav('inventory');
-          else if (entry === 'setOut') toggleNav('setOut');
+          else if (entry === 'setOut') {
+            if (showDungeonsHint) dismissDungeonsHint();
+            toggleNav('setOut');
+          }
           else if (entry === 'roster') toggleNav('roster');
           else if (entry === 'settings') router.push({ pathname: '/menu', params: { from: 'game' } });
         }}
       />
+      {showDungeonsHint ? (
+        <View pointerEvents="box-none" style={[styles.hintWrap, { bottom: hallNav.heightPt + insets.bottom + 4 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={dungeonsHint.line} onPress={dismissDungeonsHint} style={styles.hintBubble} testID="dungeons-hint">
+            <Text style={styles.hintText}>{dungeonsHint.line}</Text>
+          </Pressable>
+          {/* Points down at the Dungeons slot, the third of four. */}
+          <View style={styles.hintArrow} />
+        </View>
+      ) : null}
       {beatCard ? (
         <StoryCard
           cards={beatCard}
@@ -344,7 +366,7 @@ function Hall() {
 type Guild = NonNullable<ReturnType<typeof useGameStore.getState>['profile']>;
 
 /** The default panel: the guild at a glance (gold, heroes, runs), the squad, and where to tap next. */
-function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: string) => void }) {
+function GuildOverview({ profile, onHero, cellarWaits }: { profile: Guild; onHero: (id: string) => void; cellarWaits: boolean }) {
   const squad = profile.squad.flatMap((s) => profile.roster.heroes.filter((h) => h.id === s.heroId));
   const stat = (value: string, label: string) => (
     <View style={styles.stat}>
@@ -377,7 +399,7 @@ function GuildOverview({ profile, onHero }: { profile: Guild; onHero: (id: strin
           </Pressable>
         );
       })}
-      <Text style={styles.hint}>{profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => woundsOf(profile, h.id) > 0) ? dishesText.overviewHint : hallOverview.hint}</Text>
+      <Text style={styles.hint}>{cellarWaits ? hallOverview.cellarHint : profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => woundsOf(profile, h.id) > 0) ? dishesText.overviewHint : hallOverview.hint}</Text>
     </>
   );
 }
@@ -480,5 +502,23 @@ const styles = StyleSheet.create({
   memberName: { fontSize: 14 },
   hint: { fontSize: 13, color: ui.textMuted, marginTop: 4 },
   bad: { color: ui.danger },
+  /** The Dungeons pointer: a bronze-rimmed bubble over the nav bar, its arrow over the third slot. */
+  hintWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
+  hintBubble: { maxWidth: 300, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: bronze.highlight },
+  hintText: { fontSize: 15, textAlign: 'center' },
+  hintArrow: {
+    position: 'absolute',
+    bottom: -10,
+    left: '62.5%',
+    marginLeft: -10,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 10,
+    borderRightWidth: 10,
+    borderTopWidth: 10,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: bronze.highlight,
+  },
   /** Step 2 doesn't dim or block: the site panel below stays open and its build button tappable. */
 });

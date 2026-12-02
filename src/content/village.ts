@@ -333,4 +333,6 @@ export const hallNav = {
 export const hallOverview = {
   title: 'The Guild Hall',
   hint: 'Tap a lit building in the village above: the inn, the shop, an empty site.',
+  /** While the inn's cellar is uncleared (the first run starts at the inn). */
+  cellarHint: 'Something stirs under the dark inn: tap it above to explore the cellar.',
 } as const;

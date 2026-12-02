@@ -1,4 +1,4 @@
-import { bridgeOpen, storyLocationDone } from '@/content/story';
+import { bridgeOpen, dungeonsHint, storyLocationDone } from '@/content/story';
 import { locations, type LocationDef } from '@/content/locations';
 
 import type { Profile } from './profile';
@@ -47,3 +47,15 @@ export function markUnlocksSeen(profile: Profile): Profile {
   const open = new Set(unlockedLocations(profile).map((l) => l.id));
   return { ...profile, seenUnlocks: [...new Set([...profile.seenUnlocks, ...open])] };
 }
+
+/** The inn's cellar, while it can be explored from the tavern (open and not yet cleared); else null. */
+export function innCellar(profile: Pick<Profile, 'cleared' | 'buildings' | 'story'>): LocationDef | null {
+  const cellar = locations.find((l) => l.id === 'tavernCellar');
+  return cellar && isUnlocked(profile, cellar) && !isStoryDone(profile, cellar) ? cellar : null;
+}
+
+/** The one-off Dungeons pointer is due: the cellar is cleared and its cards seen, the trail not yet done, the hint not dismissed. */
+export const dungeonsHintDue = (profile: Pick<Profile, 'story'>): boolean => {
+  const { flags, seenCards } = profile.story;
+  return flags.cellarCleared && !flags.oddaRescued && seenCards.includes('cellar-1') && !seenCards.includes(dungeonsHint.id);
+};

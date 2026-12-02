@@ -404,3 +404,12 @@ export const teaseCard = (line: string): StoryCardDef => ({ id: 'tease', speaker
 
 /** The tavern panel while the inn is boarded up: the escape card's line again. */
 export const tavernBoarded = { title: 'Boarded up', line: 'At dawn, a tavern on the old road. The door is smashed, the tables overturned. Muddy little footprints everywhere.' } as const;
+
+/** The boarded inn's way into its cellar, while the cellar is uncleared: the first run starts from the tavern itself. */
+export const tavernCellarExplore = { line: 'Something scrabbles under the broken floor.', button: 'Explore the cellar' } as const;
+
+/**
+ * After the cellar, a one-off pointer at the Dungeons tab (the trail starts there now, not at the inn).
+ * Kept in story.seenCards under its id once dismissed; not a story card, so "Replay the story" skips it.
+ */
+export const dungeonsHint = { id: 'hint-dungeons', line: 'The tracks lead into the trees. Open Dungeons to follow them.' } as const;

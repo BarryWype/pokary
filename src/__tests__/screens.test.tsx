@@ -999,6 +999,58 @@ describe('the screens', () => {
     expect(textOf(tree)).not.toContain('Help in the kitchen');
   });
 
+  it('starts the first run from the inn while its cellar waits; after it, points once at Dungeons for the trail', () => {
+    const escaped = { ...freshProfile, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true } } };
+    act(() => {
+      useGameStore.setState({ profile: escaped, run: null, entered: true });
+    });
+    let tree = render(<Home />);
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    // The overview sends the player to the inn, which glints until opened.
+    expect(textOf(tree)).toContain('tap it above to explore the cellar');
+    expect(tree.root.findAllByType(PixelFx).some((n) => n.props.mode === 'loop')).toBe(true);
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Boarded up');
+    expect(tree.root.findAllByType(PixelFx).some((n) => n.props.mode === 'loop')).toBe(false);
+    act(() => tree.root.findAllByProps({ title: 'Explore the cellar' })[0].props.onPress());
+    expect(mockRouter.navigate).toHaveBeenCalledWith({ pathname: '/squad', params: { location: 'tavernCellar' } });
+    // The cellar stays on the Dungeons list too.
+    const dungeons = () => tree.root.find((n) => n.props.testID === 'hall-nav').findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === 'Dungeons')[0];
+    act(() => dungeons().props.onPress());
+    expect(textOf(tree)).toContain('The Ransacked Cellar');
+    expect(tree.root.findAllByProps({ testID: 'dungeons-hint' })).toHaveLength(0);
+    act(() => tree.unmount());
+
+    // Cellar cleared and its cards seen: the pointer shows, Dungeons glints, and tapping Dungeons dismisses it for good.
+    const cleared = { ...escaped, story: { ...escaped.story, seenCards: ['intro-4', 'cellar-1', 'intro-5', 'intro-6'], flags: { ...escaped.story.flags, cellarCleared: true } } };
+    act(() => {
+      useGameStore.setState({ profile: cleared, run: null, entered: true });
+    });
+    tree = render(<Home />);
+    expect(tree.root.findAllByProps({ testID: 'dungeons-hint' }).length).toBeGreaterThan(0);
+    expect(textOf(tree)).toContain('Open Dungeons to follow them');
+    expect(tree.root.findAllByProps({ testID: 'nav-point-setOut' }).length).toBeGreaterThan(0);
+    // The inn no longer offers the cellar.
+    act(() => {
+      for (const node of tree.root.findAll((n) => typeof n.props.onLayout === 'function')) {
+        node.props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      }
+    });
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
+    expect(tree.root.findAllByProps({ title: 'Explore the cellar' })).toHaveLength(0);
+    act(() => dungeons().props.onPress());
+    expect(textOf(tree)).toContain('The Goblin Trail');
+    expect(tree.root.findAllByProps({ testID: 'dungeons-hint' })).toHaveLength(0);
+    expect(useGameStore.getState().profile!.story.seenCards).toContain('hint-dungeons');
+    act(() => tree.unmount());
+    tree = render(<Home />);
+    expect(tree.root.findAllByProps({ testID: 'dungeons-hint' })).toHaveLength(0);
+  });
+
   /** The plate's node, by its accessibility label ("Plate 2 of 5, 63% clean"). */
   const plateNode = (tree: ReactTestRenderer) =>
     tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && /^Plate \d+ of \d+, \d+% clean$/.test(n.props.accessibilityLabel))[0];

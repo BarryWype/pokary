@@ -18,6 +18,8 @@ type Props = {
   /** False until the main menu route (`/menu`) exists on this branch: the entry shows, disabled. */
   settingsReady: boolean;
   onPress: (entry: Entry) => void;
+  /** An entry pointed at by a tutorial hint: a brass glint runs its slot on a loop until the hint goes. */
+  pointAt?: Entry | null;
 };
 
 /**
@@ -57,7 +59,7 @@ function Polish({ on, reduceMotion }: { on: boolean; reduceMotion: boolean }) {
   );
 }
 
-export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) {
+export function BottomNav({ active, canSetOut, settingsReady, onPress, pointAt = null }: Props) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const item = (entry: Entry, icon: ImageSourcePropType, disabled = false) => {
@@ -73,6 +75,11 @@ export function BottomNav({ active, canSetOut, settingsReady, onPress }: Props) 
         style={({ pressed }) => [styles.item, pressed && styles.pressed]}
       >
         <Polish on={on} reduceMotion={reduceMotion} />
+        {pointAt === entry && !reduceMotion ? (
+          <View pointerEvents="none" style={styles.glintRow} testID={`nav-point-${entry}`}>
+            <PixelFx name={guildFx.navGlint} mode="loop" style={styles.glint} />
+          </View>
+        ) : null}
         <Image source={icon} style={[styles.icon, !on && styles.iconDim, disabled && styles.off]} />
         <Text style={[styles.label, on ? styles.labelOn : styles.labelDim, disabled && styles.off]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>
           {hallNav.labels[entry]}

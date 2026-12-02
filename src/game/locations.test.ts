@@ -1,6 +1,6 @@
 import { locations, locationById } from '@/content/locations';
 
-import { isStoryDone, isUnlocked, markUnlocksSeen, newlyUnlocked, setOutLocations, unlockedLocations } from './locations';
+import { dungeonsHintDue, innCellar, isStoryDone, isUnlocked, markUnlocksSeen, newlyUnlocked, setOutLocations, unlockedLocations } from './locations';
 import { newStory, type StoryState } from './story';
 import type { Profile } from './profile';
 
@@ -90,5 +90,27 @@ describe('the Set Out list per story stage', () => {
     expect(isUnlocked(heard, locationById.ravine)).toBe(true);
     expect(unlockedLocations(heard).map((l) => l.id)).toContain('ravine');
     expect(isStoryDone(heard, locationById.ravine)).toBe(false);
+  });
+});
+
+describe('the first run from the inn, and the Dungeons pointer after it', () => {
+  it('the inn offers its cellar only between the escape and the cellar cleared', () => {
+    expect(innCellar(profile({}))).toBeNull();
+    expect(innCellar(profile({}, 'none', [], { escaped: true }))?.id).toBe('tavernCellar');
+    expect(innCellar(profile({}, 'none', [], { escaped: true, cellarCleared: true }))).toBeNull();
+  });
+
+  it('the Dungeons pointer is due once the cellar cards are seen, until dismissed or the trail is done', () => {
+    const withSeen = (flags: Partial<StoryState['flags']>, seenCards: string[]) => {
+      const p = profile({}, 'none', [], flags);
+      return { ...p, story: { ...p.story, seenCards } } as Profile;
+    };
+    const cleared = { escaped: true, cellarCleared: true };
+    expect(dungeonsHintDue(withSeen({ escaped: true }, []))).toBe(false);
+    // The cellar's cards play first.
+    expect(dungeonsHintDue(withSeen(cleared, []))).toBe(false);
+    expect(dungeonsHintDue(withSeen(cleared, ['intro-4', 'cellar-1']))).toBe(true);
+    expect(dungeonsHintDue(withSeen(cleared, ['cellar-1', 'hint-dungeons']))).toBe(false);
+    expect(dungeonsHintDue(withSeen({ ...cleared, oddaRescued: true }, ['cellar-1']))).toBe(false);
   });
 });
