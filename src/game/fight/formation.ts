@@ -1,20 +1,48 @@
 import type { PlayerAction, Row } from '../expeditions/simulate';
 
-// The fight screen's lanes: dragging a hero into a lane swaps whoever stands
-// there into the other one. Each move is an ordinary row order, so every
-// standing hero that changes rows loses their next turn; a downed one moves
-// for free (see simulate.ts).
+// The fight screen's lanes. Any number of heroes may stand in either lane,
+// the front one included, or none at all (the fight then strikes anyone; see
+// simulate.ts). Dropping a hero on an empty part of a lane moves that hero
+// alone; dropping them on another hero swaps the two heroes' lanes. Each move
+// is an ordinary row order, so every standing hero that changes rows loses
+// their next turn; a downed one moves for free (see simulate.ts).
 
 type Lane = { heroId: string; row: Row; out: boolean };
 
-const other = (row: Row): Row => (row === 'front' ? 'back' : 'front');
-
-/** The row orders that put `heroId` in `to` and send everyone there, downed or not, to the other lane. */
-export function formationSwap(heroes: Lane[], heroId: string, to: Row): PlayerAction[] {
+/** The row order that puts `heroId` in `to`; nobody else moves. */
+export function formationMove(heroes: Lane[], heroId: string, to: Row): PlayerAction[] {
   const moved = heroes.find((h) => h.heroId === heroId);
   if (!moved || moved.row === to) return [];
-  const displaced = heroes.filter((h) => h.heroId !== heroId && h.row === to);
-  return [{ kind: 'row', heroId, row: to }, ...displaced.map((h): PlayerAction => ({ kind: 'row', heroId: h.heroId, row: other(to) }))];
+  return [{ kind: 'row', heroId, row: to }];
+}
+
+/** The row orders that swap two heroes' lanes, downed or not; nothing when they share a lane. */
+export function formationSwap(heroes: Lane[], heroId: string, withId: string): PlayerAction[] {
+  const a = heroes.find((h) => h.heroId === heroId);
+  const b = heroes.find((h) => h.heroId === withId);
+  if (!a || !b || a === b || a.row === b.row) return [];
+  return [
+    { kind: 'row', heroId: a.heroId, row: b.row },
+    { kind: 'row', heroId: b.heroId, row: a.row },
+  ];
+}
+
+/** A hero token's box on the field, where it stands now (its lane's offset included). */
+export type DropBox = { heroId: string; x: number; y: number; width: number; height: number };
+
+/** Whose token the dragged token's centre lands on once moved by (`dx`, `dy`), if anyone else's. */
+export function dropOnto(boxes: DropBox[], heroId: string, dx: number, dy: number): string | null {
+  const dragged = boxes.find((b) => b.heroId === heroId);
+  if (!dragged) return null;
+  const cx = dragged.x + dragged.width / 2 + dx;
+  const cy = dragged.y + dragged.height / 2 + dy;
+  const hit = boxes.find((b) => b.heroId !== heroId && cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height);
+  return hit?.heroId ?? null;
+}
+
+/** The row orders for a drop: onto another hero swaps the two, anywhere else moves the hero alone into `lane`. */
+export function formationDrop(heroes: Lane[], heroId: string, drop: { onto: string | null; lane: Row }): PlayerAction[] {
+  return drop.onto ? formationSwap(heroes, heroId, drop.onto) : formationMove(heroes, heroId, drop.lane);
 }
 
 /** The heroes' rows once the queued orders are played: the last row order for a hero wins. */

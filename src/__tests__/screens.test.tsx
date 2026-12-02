@@ -691,15 +691,15 @@ describe('the screens', () => {
     const enemy = () => tree.root.find((n) => typeof n.type === 'string' && n.props.testID === 'enemy-0');
     act(() => tree.root.findAll((n) => n.props.testID === 'enemy-0')[0].props.onPress());
     expect(enemy().props.accessibilityLabel).toContain('focused');
-    // Slide a back-row hero to the front: the front-liners step back, every mover marked.
-    const tokens = () => tree.root.findAll((n) => typeof n.props.onDragRow === 'function');
+    // Slide a back-row hero into the empty part of the front lane: only that hero moves, marked as moving.
+    const tokens = () => tree.root.findAll((n) => typeof n.props.onDrop === 'function');
     const back = tokens().find((t) => t.props.hero.row === 'back')!;
-    const front = tokens().filter((t) => t.props.hero.row === 'front').map((t) => t.props.hero.heroId);
-    act(() => back.props.onDragRow(back.props.hero.heroId, 'front'));
+    act(() => {
+      back.props.onDrop(back.props.hero.heroId, 0, 0, 'front');
+    });
     for (const t of tokens()) {
       const id = t.props.hero.heroId;
       if (id === back.props.hero.heroId) expect(t.props).toMatchObject({ moving: true, hero: { row: 'front' } });
-      else if (front.includes(id)) expect(t.props).toMatchObject({ moving: true, hero: { row: 'back' } });
       else expect(t.props.moving).toBe(false);
     }
   });

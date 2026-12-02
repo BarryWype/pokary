@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Image, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, Image, PanResponder, type LayoutRectangle, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,7 +29,7 @@ import * as rules from '@/game/dungeon/run';
 import type { FightEvent, PlayerAction, Row } from '@/game/expeditions/simulate';
 import { autoTarget, outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
 import { enemyAt, enemyInfo } from '@/game/fight/inspect';
-import { formationSwap, plannedFocus, plannedRows, withRowOrders } from '@/game/fight/formation';
+import { dropOnto, formationDrop, plannedFocus, plannedRows, withRowOrders, type DropBox } from '@/game/fight/formation';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, ui } from '@/theme';
@@ -158,7 +158,10 @@ function WindUpRim({ size, reduceMotion }: { size: number; reduceMotion: boolean
 /** The lane a hero dragged `dx` from `target` lands in: past halfway is the other lane. */
 const landing = (target: number, dx: number): Row => (target + dx > FRONT_OFFSET / 2 ? 'front' : 'back');
 
-/** A hero on the battlefield: the class token, its name and HP under it; slide it sideways to change lanes. */
+/**
+ * A hero on the battlefield: the class token, its name and HP under it. Slide it sideways to move it alone
+ * to the other lane, or drop it on another hero to swap their lanes.
+ */
 function HeroToken({
   hero,
   index,
@@ -170,7 +173,8 @@ function HeroToken({
   fx,
   shake,
   onInspect,
-  onDragRow,
+  onDrop,
+  onLayout,
 }: {
   hero: FightView['heroes'][number];
   index: number;
@@ -187,13 +191,17 @@ function HeroToken({
   shake: number;
   /** Held: the hero's read-only panel. */
   onInspect: () => void;
-  onDragRow: (heroId: string, row: Row) => void;
+  /** Released after a drag of (`dx`, `dy`) that would land in `lane`: returns the lane the hero ends up in. */
+  onDrop: (heroId: string, dx: number, dy: number, lane: Row) => Row;
+  /** The token's place in the hero column, for finding which hero a drop lands on. */
+  onLayout: (heroId: string, box: LayoutRectangle) => void;
 }) {
   // A story ally stands behind the back row, smaller, and never slides lanes.
   const isAlly = hero.ally;
   const target = (hero.row === 'front' ? FRONT_OFFSET : 0) - (isAlly ? 30 : 0);
   const base = useSharedValue(target);
   const drag = useSharedValue(0);
+  const dragY = useSharedValue(0);
 
   useEffect(() => {
     base.set(reduceMotion ? target : withTiming(target, { duration: LANE_MS, easing: Easing.out(Easing.cubic) }));
@@ -205,24 +213,27 @@ function HeroToken({
   const responder = useMemo(
     () =>
       PanResponder.create({
-      // Taken in the capture phase, so a sideways slide wins over the token's tap.
-      onMoveShouldSetPanResponderCapture: (_, g) => !isAlly && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
+      // Taken in the capture phase, so a drag wins over the token's tap and hold.
+      onMoveShouldSetPanResponderCapture: (_, g) => !isAlly && Math.hypot(g.dx, g.dy) > 12,
       onPanResponderMove: (_, g) => {
         drag.set(Math.max(-target, Math.min(FRONT_OFFSET - target, g.dx)));
+        dragY.set(g.dy);
       },
       onPanResponderRelease: (_, g) => {
-        const to = landing(target, g.dx);
-        base.set(base.get() + drag.get());
+        const dx = drag.get();
+        const to = onDrop(heroId, dx, dragY.get(), landing(target, g.dx));
+        base.set(base.get() + dx);
         drag.set(0);
-        if (to !== row) onDragRow(heroId, to);
-        else base.set(reduceMotion ? target : withTiming(target, { duration: LANE_MS, easing: Easing.out(Easing.cubic) }));
+        dragY.set(reduceMotion ? 0 : withTiming(0, { duration: LANE_MS, easing: Easing.out(Easing.cubic) }));
+        if (to === row) base.set(reduceMotion ? target : withTiming(target, { duration: LANE_MS, easing: Easing.out(Easing.cubic) }));
       },
       onPanResponderTerminate: () => {
         base.set(target);
         drag.set(0);
+        dragY.set(0);
       },
     }),
-    [target, row, heroId, reduceMotion, base, drag, onDragRow, isAlly],
+    [target, row, heroId, reduceMotion, base, drag, dragY, onDrop, isAlly],
   );
 
   // A short jolt sideways when hit, at the fight's speed.
@@ -234,12 +245,20 @@ function HeroToken({
     jolt.set(withSequence(withTiming(px, { duration: quarter }), withTiming(-px, { duration: 2 * quarter }), withTiming(0, { duration: quarter })));
   }, [shake, reduceMotion, stepMs, jolt]);
 
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: base.value + drag.value + jolt.value }] }));
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateX: base.value + drag.value + jolt.value }, { translateY: dragY.value }],
+    // The dragged token passes over the others.
+    zIndex: dragY.value !== 0 || drag.value !== 0 ? 1 : 0,
+  }));
   const heroClass = heroClasses[hero.classId];
   // The ally's token is smaller, with his portrait instead of a class icon, and no action gauge.
   const tokenSize = isAlly ? Math.round(size * 0.72) : size;
   return (
-    <Animated.View {...responder.panHandlers} style={[styles.heroToken, { width: tokenSize + 8 }, slide]}>
+    <Animated.View
+      {...responder.panHandlers}
+      onLayout={(e) => onLayout(heroId, e.nativeEvent.layout)}
+      style={[styles.heroToken, { width: tokenSize + 8 }, slide]}
+    >
       <Pressable
         accessibilityLabel={`${hero.name}, ${isAlly ? 'up a broken tree' : `${hero.row} row`}${moving ? ', moving' : ''}`}
         onLongPress={onInspect}
@@ -428,12 +447,25 @@ export default function Fight() {
     setInfo(null);
   }, []);
   const queue = useCallback((action: PlayerAction) => setQueue([...queued.current, action]), [setQueue]);
-  /** Slides a hero into a lane, swapping whoever stands there into the other one. */
-  const moveTo = useCallback(
-    (heroId: string, to: Row) => {
-      if (!fight.current) return;
+  /** Where each hero token sits in the hero column, before its lane's offset. */
+  const tokenBoxes = useRef<Record<string, LayoutRectangle>>({});
+  const layoutToken = useCallback((heroId: string, box: LayoutRectangle) => {
+    tokenBoxes.current[heroId] = box;
+  }, []);
+  /** A dropped hero: onto another hero swaps their lanes; anywhere else moves the hero alone into `lane`. */
+  const dropHero = useCallback(
+    (heroId: string, dx: number, dy: number, lane: Row): Row => {
+      if (!fight.current) return lane;
       const heroes = viewOf(fight.current).heroes;
-      setQueue(withRowOrders(heroes, queued.current, formationSwap(plannedRows(heroes, queued.current), heroId, to)));
+      const planned = plannedRows(heroes, queued.current);
+      // The story ally never changes lanes, so nobody swaps with him.
+      const boxes = planned.flatMap((h): DropBox[] => {
+        const box = tokenBoxes.current[h.heroId];
+        return box && !h.ally ? [{ heroId: h.heroId, x: box.x + (h.row === 'front' ? FRONT_OFFSET : 0), y: box.y, width: box.width, height: box.height }] : [];
+      });
+      const orders = formationDrop(planned, heroId, { onto: dropOnto(boxes, heroId, dx, dy), lane });
+      if (orders.length > 0) setQueue(withRowOrders(heroes, queued.current, orders));
+      return plannedRows(planned, orders).find((h) => h.heroId === heroId)?.row ?? lane;
     },
     [setQueue],
   );
@@ -588,7 +620,8 @@ export default function Fight() {
                 fx={fx.fxAt(`h${i}`, { style: fxAnchor(compact ? TOKEN.short : TOKEN.tall), speed })}
                 shake={shakes[i] ?? 0}
                 onInspect={() => inspect({ kind: 'hero', index: i })}
-                onDragRow={moveTo}
+                onDrop={dropHero}
+                onLayout={layoutToken}
               />
             ))}
           </View>
@@ -751,7 +784,7 @@ export default function Fight() {
           <Panel>
             <Text style={styles.tutorialTitle}>First fight</Text>
             <Text style={styles.tutorialText}>
-              Nothing acts on its own: a hero’s special and consumable (the buttons along the bottom) fire only when you tap them, at the start of the next round, aimed at the enemy your party is attacking. Hold a button, a hero or an enemy to read about it; the fight waits while you read. Tap an enemy to focus attacks and specials on it; drag a hero sideways to change rows.
+              Nothing acts on its own: a hero’s special and consumable (the buttons along the bottom) fire only when you tap them, at the start of the next round, aimed at the enemy your party is attacking. Hold a button, a hero or an enemy to read about it; the fight waits while you read. Tap an enemy to focus attacks and specials on it; drag a hero sideways to change rows, or onto another hero to swap their rows.
             </Text>
             <Button
               title="Got it"
