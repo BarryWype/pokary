@@ -41,7 +41,7 @@ export type Room = {
   threats: ActiveThreat[];
   /** A wing's end: its fight drops this key for the boss door. */
   keyFor?: Wing;
-  /** A story ally cornered in this room (Tamsin in the woods): he fights on the hero side at this HP. */
+  /** A story ally cornered in this room (Tamsin up a tree in the woods): he stays out of the fight; winning it rescues him. `hp` is only for the protect-fight engine (fight/ally.ts), unused in play. */
   ally?: { id: string; hp: number };
   /** The room behind a locked side door: a loot room with its own, better table. */
   sideRoom?: true;

@@ -213,6 +213,8 @@ export default function RunMap() {
   const [followCries, setFollowCries] = useState(false);
   // Marrow's cards play right after he's freed, in the room view (act-one-part-3 §4).
   const [marrowCards, setMarrowCards] = useState(false);
+  // Tamsin's cards play the first time his room comes into view (seen once, kept by story.seenCards).
+  const [tamsinCards, setTamsinCards] = useState(false);
   // The map scrolls natively both ways (a vertical scroller around a horizontal one), so a drag
   // pans and a tap still opens a room. It recentres on the party's room when the party moves.
   const vScroll = useRef<ScrollViewInstance>(null);
@@ -295,6 +297,9 @@ export default function RunMap() {
   useEffect(() => {
     runRef.current = run;
   }, [run]);
+  const tamsinInView = !!run && Object.values(run.map.rooms).some((room) => room.ally && known[room.id] === 'frontier');
+  const tamsinIntroSeen = !!profile?.story.seenCards.includes('tamsin-found-1');
+  if (focused && tamsinInView && !tamsinIntroSeen && !tamsinCards) setTamsinCards(true);
   const ambienceId = run?.map.locationId;
   useEffect(() => {
     if (!focused || (ambienceId !== 'mine' && ambienceId !== 'ravine')) return;
@@ -662,6 +667,14 @@ export default function RunMap() {
         </View>
       </ScrollView>
       {legend ? <Legend onClose={closeLegend} exhaustName={exhaustThreat.name} /> : null}
+      {/* Tamsin's cards, the first time his room comes into view, over the map. */}
+      {tamsinCards ? (
+        <StoryCard
+          cards={storySequences.tamsinFound.map((id) => storyCards[id])}
+          onShow={(card) => updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={() => setTamsinCards(false)}
+        />
+      ) : null}
       {/* Marrow's cards, right after he's freed (act-one-part-3 §4), over the map. */}
       {marrowCards ? (
         <StoryCard

@@ -32,7 +32,7 @@ export const storyRules = {
   larderGoal: 40,
   /** Provisions brought home in total (delivered or banked) at which Tamsin is heard of — about 45% of the goal. PLACEHOLDER, tune. */
   tamsinAt: 18,
-  /** Tamsin's HP in his protect fight: tuned with scripts/pace/woods.ts so he is still standing ~40% of the time on Auto. PLACEHOLDER, tune. */
+  /** Tamsin's HP for the protect-fight engine (fight/ally.ts, scripts/pace/woods.ts). He no longer joins his room's fight, so play doesn't use it. PLACEHOLDER, tune. */
   tamsinHp: 22,
   /** An enemy attack picks Tamsin with this weight against each hero's usual weight. PLACEHOLDER, tune. */
   tamsinTargetWeight: 5,
@@ -40,7 +40,7 @@ export const storyRules = {
   wandererRooms: 18,
   /** The fixed wolves cornering Tamsin in his room. PLACEHOLDER, tune. */
   tamsinEnemies: ['forestGreyWolf', 'forestGreyWolf', 'forestWolfPup'],
-  /** The timber a standing Tamsin earns on top of the room's loot. PLACEHOLDER, tune. */
+  /** The timber Tamsin's rescue pays on top of the room's loot. PLACEHOLDER, tune. */
   tamsinTimber: 5,
   /** Provisions brought home in total at which the ravine starts calling — about 75% of the larder's goal. PLACEHOLDER, tune. */
   criesAt: 30,
@@ -282,6 +282,21 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/kitchen_2.m4a') as AudioSource,
     lines: ["Travellers stop where there's hot food, and some of them carry swords. Go and have a look."],
   },
+  // Tamsin's room first comes into view on a woods run: the captain sees him up his tree, and he calls down.
+  'tamsin-found-1': {
+    id: 'tamsin-found-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    lines: ["Wolves, circling a broken oak. Above them, clinging to what's left of a branch, a bald man in a blue scarf."],
+  },
+  'tamsin-found-2': {
+    id: 'tamsin-found-2',
+    speaker: 'Tamsin',
+    portrait: portraits.tamsin,
+    voiceName: 'tamsin',
+    lines: ["You there, with the swords! Chase them off, would you? I'll stay up here. Well out of the way."],
+  },
   'tamsin-1': { id: 'tamsin-1', speaker: 'Tamsin', portrait: portraits.tamsin, voiceName: 'tamsin', lines: ["Three hours up that tree. Three! I'm a carpenter, not a squirrel."] },
   'tamsin-2': {
     id: 'tamsin-2',
@@ -311,6 +326,8 @@ export const storySequences = {
   /** On the first hall view after the rescue, keyed on 'odda-2' (older saves saw it with the rescue). */
   oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
+  /** On the map, the first time Tamsin's room comes into view; keyed on 'tamsin-found-1'. */
+  tamsinFound: ['tamsin-found-1', 'tamsin-found-2'],
   tamsin: ['tamsin-1', 'tamsin-2'],
   ravineLockpick: ['ravine-lockpick-1'],
   marrow: ['marrow-1', 'marrow-2'],

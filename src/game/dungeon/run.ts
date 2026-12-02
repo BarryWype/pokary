@@ -6,7 +6,6 @@ import { familyOfThreat } from '@/content/families';
 import { storyRules, ravineText } from '@/content/story';
 
 import { answersMemberOf, type PartyMember } from '../expeditions/simulate';
-import { allyMember } from '../fight/ally';
 import { createFight, outcome, step, type FightHero, type FightOutcome, type InputLog, type RoomFight } from '../fight/fight';
 import { createRng } from '../generation/rng';
 import { heroAnswers } from '../threats/answers';
@@ -187,8 +186,7 @@ export function roomFight(run: RunState, roster: Roster, id: string) {
   const location = locationById[run.map.locationId];
   const members = runParty(run, roster);
   const party: FightHero[] = run.heroes.map((h, i) => ({ member: members[i], row: h.row, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft }));
-  // A story ally in the room fights beside the party, behind the back row.
-  if (room.ally) party.push({ member: allyMember(room.ally.id, 'Tamsin', room.ally.hp), row: 'back', consumableCharges: 0, potionLeft: false });
+  // A story ally in the room (Tamsin up his tree) stays out of the fight: the squad fights the wolves alone.
   // A story map's X room (location.endRoom) ends the run like a boss, but fights as a normal room: the boss scales,
   // wind-ups and aura are for a pool's real boss, and stacked on the story map's own scale they left the camp hitting for 0.
   const isBoss = BOSSES.has(room.type) && !location.endRoom;
@@ -295,9 +293,8 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   if (result.result === 'timeout') return { ...next, at: from };
   // A story map's X room pays its fixed hoard instead of the fight's and the boss's loot.
   const finds = room.type === 'boss' && location.endLoot ? endLoot(room, location) : fightLoot(room, location);
-  // A rescued ally: won with him in the room, he's saved either way; standing, he earns the timber on top.
-  const allyStanding = room.ally ? (result.heroes.find((h) => h.heroId === room.ally!.id)?.out === false) : false;
-  const bonus = room.ally && allyStanding ? [{ kind: 'material' as const, id: 'timber' as const, amount: storyRules.tamsinTimber }] : [];
+  // A rescued ally: won with him in the room, he's saved and his timber comes on top.
+  const bonus = room.ally ? [{ kind: 'material' as const, id: 'timber' as const, amount: storyRules.tamsinTimber }] : [];
   const won: RunState = {
     ...next,
     rescued: room.ally ? room.ally.id : next.rescued,

@@ -5,13 +5,13 @@ import { newProfile, startingOffer } from '../profile';
 import type { StoryState } from '../story';
 import { newStory } from '../story';
 import { generateMap, neighbours, placeAllyRoom } from './generate';
-import { resolveFight, startRun } from './run';
+import { resolveFight, roomFight, startRun } from './run';
 import type { FightOutcome } from '../fight/fight';
 import type { RunState } from './types';
 
 // Tamsin's room on a woods run (doc/design/act-one-part-2-prompt.md §6): the
 // furthest room from the way in that isn't the X room becomes his fight, and a
-// won fight there rescues him (with bonus timber if he stood).
+// won fight there rescues him with bonus timber. He stays out of the fight (up his tree).
 
 const offer = startingOffer('tamsin-test');
 const profile = () => newProfile(offer, [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id], 'tamsin-test');
@@ -66,11 +66,11 @@ describe('Tamsin’s room on the woods map', () => {
 });
 
 describe('resolving Tamsin’s fight on the run', () => {
-  const wonOutcome = (run: RunState, allyOut: boolean): FightOutcome => ({
+  const wonOutcome = (run: RunState): FightOutcome => ({
     result: 'won',
     rounds: 3,
     ticks: 30,
-    heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: 10, out: false, consumableCharges: 0, potionLeft: false })).concat([{ heroId: 'tamsin', hp: allyOut ? 0 : 12, out: allyOut, consumableCharges: 0, potionLeft: false }]),
+    heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: 10, out: false, consumableCharges: 0, potionLeft: false })),
     carry: { specialsSpent: [], bonusUses: {} } as unknown as FightOutcome['carry'],
     encounter: { kind: 'fight', name: 'tamsin', groups: [], cleared: true, rounds: 3 } as unknown as FightOutcome['encounter'],
     extraLootRolls: 0,
@@ -83,27 +83,29 @@ describe('resolving Tamsin’s fight on the run', () => {
     return { ...run, pending: { kind: 'fight', roomId, from: run.at, inputs: [], tick: 0 } };
   };
 
-  it('a won fight with him standing rescues him and pays the bonus timber', () => {
+  it('keeps Tamsin out of the fight: only the squad is on the hero side', () => {
+    const p = profile();
     const run = tamsinRun();
-    const won = resolveFight(run, wonOutcome(run, false));
+    const roomId = (run.pending as { roomId: string }).roomId;
+    const { party, room } = roomFight(run, p.roster, roomId);
+    expect(party.map((h) => h.member.heroId)).toEqual(run.heroes.map((h) => h.heroId));
+    expect(party.some((h) => h.member.ally)).toBe(false);
+    expect(room.enemies.map((e) => e.id)).toEqual([...storyRules.tamsinEnemies]);
+  });
+
+  it('a won fight rescues him and pays the bonus timber', () => {
+    const run = tamsinRun();
+    const before = run.loot.materials.timber ?? 0;
+    const won = resolveFight(run, wonOutcome(run));
     expect(won.rescued).toBe('tamsin');
-    expect((won.loot.materials.timber ?? 0)).toBeGreaterThanOrEqual(storyRules.tamsinTimber);
-    // The squad’s heroes map by id, not by party index (the ally rode along last).
+    expect((won.loot.materials.timber ?? 0) - before).toBeGreaterThanOrEqual(storyRules.tamsinTimber);
     expect(won.heroes.map((h) => h.heroId)).toEqual(run.heroes.map((h) => h.heroId));
     expect(won.heroes.every((h) => h.hp === 10)).toBe(true);
   });
 
-  it('a won fight with him knocked out still rescues him, without the timber bonus', () => {
-    const run = tamsinRun();
-    const before = run.loot.materials.timber ?? 0;
-    const won = resolveFight(run, wonOutcome(run, true));
-    expect(won.rescued).toBe('tamsin');
-    expect((won.loot.materials.timber ?? 0) - before).toBeLessThan(storyRules.tamsinTimber);
-  });
-
   it('a lost fight rescues no one', () => {
     const run = tamsinRun();
-    const lost = resolveFight(run, { ...wonOutcome(run, false), result: 'lost' });
+    const lost = resolveFight(run, { ...wonOutcome(run), result: 'lost' });
     expect(lost.status).toBe('wiped');
     expect(lost.rescued).toBeUndefined();
   });
