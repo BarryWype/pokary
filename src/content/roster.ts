@@ -62,13 +62,11 @@ export const heroNames: Record<HeroClassId, string[]> = {
 
 /**
  * The hero names voiced as female (escape-2's line); every other name is voiced as male.
- * Untagged, Clovis to decide: Rowan, Ember, Cinder, Rime, Sleet, Frey, Nim, Slink, Pip, Magpie, Bramble,
- * Oakley, Moss, Linden, Lark, Finch, Sonnet, Quill, Salt, Marlow, Vane, Cinza, Brack, Sefa, Winnow, Sere,
- * Elix, Pila, Unwen, Rhowen, Dree, Yani, Chance.
  */
 export const femaleNames: ReadonlySet<string> = new Set([
   'Hilde', 'Brenna', 'Ysolde', 'Willa', 'Pyra', 'Sorcha', 'Isolde', 'Neve', 'Ulfra', 'Gudrun', 'Mercy', 'Hester',
   'Seraphine', 'Elowen', 'Fern', 'Hazel', 'Melody', 'Cadence', 'Morwen', 'Zara', 'Elspeth', 'Mira', 'Sylvaine',
   'Isabeau', 'Lysette', 'Ryna', 'Ottilie', 'Lysandra', 'Nyx', 'Hawisa', 'Tilda', 'Nyssa', 'Marta', 'Danka', 'Sila',
-  'Farah', 'Saffron', 'Mimi', 'Ilva', 'Fortuna', 'Sable', 'Ashe', 'Wren', 'Vesper', 'Vex',
+  'Farah', 'Saffron', 'Mimi', 'Ilva', 'Fortuna', 'Sable', 'Ashe', 'Wren', 'Vesper', 'Vex', 'Ember', 'Cinder',
+  'Rime', 'Pip', 'Magpie', 'Sefa', 'Sere', 'Pila', 'Rhowen', 'Dree'
 ]);
