@@ -400,6 +400,8 @@ describe('the screens', () => {
       useGameStore.setState({ profile: withOffer, run: null, entered: true });
     });
     const tree = render(<TavernPanel onClose={() => {}} />);
+    // Tapping the row opens the recruit's details; Hire there confirms.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: `${recruit.hero.name}: details` })[0].props.onPress());
     act(() => tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith(`Hire ${recruit.hero.name}`))[0].props.onPress());
     expect(tree.root.findAllByType(PixelFx).map((n) => n.props.name)).toContain('enemy-down');
   });

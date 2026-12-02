@@ -1,11 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { Dialog } from '@/components/Dialog';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
+import { HeroDetails } from '@/components/HeroDetails';
 import { ItemSlot } from '@/components/ItemSlot';
 import { Panel } from '@/components/Panel';
 import { StoryCard } from '@/components/StoryCard';
@@ -13,6 +15,7 @@ import { Text } from '@/components/Text';
 import { dishesText } from '@/content/dishes';
 import { actOneFx, fightFx, guildFx, workshopFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
+import { itemById } from '@/content/lookup';
 import { rosterCapByInnTier } from '@/content/roster';
 import { bridgeOpen, portraits, storyCards, storyRules, storySequences, tavernBoarded, teaseCard, type StoryCardDef } from '@/content/story';
 import { traitById } from '@/content/traits';
@@ -23,6 +26,8 @@ import { markCardSeen } from '@/game/story';
 import { anyWounded, canWashUp, sinkTeaseLine } from '@/game/taverns/dishes';
 import { deliverLarder, larderNeed } from '@/game/taverns/larder';
 import { healAll, healAllCost, healAllProvisions, healAllProvisionsCost, woundCounts } from '@/game/taverns/heal';
+import { heroStats } from '@/game/team/team';
+import type { ConsumableDef } from '@/game/types';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, sheet, ui } from '@/theme';
@@ -91,6 +96,8 @@ export function TavernPanel({ onClose }: Props) {
   const mealPrice = healAllProvisionsCost(profile);
   const canAffordMeal = kitchen && mealPrice > 0 && (profile.materials.provisions ?? 0) >= mealPrice;
   const larder = larderNeed(profile);
+  /** Why the hire button in a recruit's details is greyed, if it is. */
+  const whyNot = (price: number) => (full ? 'The roster is full.' : profile.gold < price ? `Not enough gold: you have ${profile.gold}.` : undefined);
 
   const renovate = () => {
     const before = profile.innTier;
@@ -277,6 +284,7 @@ export function TavernPanel({ onClose }: Props) {
               button="Hire · free"
               label={`Hire ${hero.name} for free`}
               disabled={full}
+              reason={whyNot(0)}
               onHire={() => updateProfile((p) => claimRecruit(p, i))}
             />
           ))}
@@ -291,6 +299,7 @@ export function TavernPanel({ onClose }: Props) {
             button={`${cost} gold`}
             label={`Hire ${wanderer.hero.name} for ${cost} gold`}
             disabled={full || profile.gold < cost}
+            reason={whyNot(cost)}
             fx={fx.fxAt('wanderer', { style: styles.fxFoot })}
             onHire={() => {
               updateProfile((p) => hireWanderer(p));
@@ -319,6 +328,7 @@ export function TavernPanel({ onClose }: Props) {
                   button={hired ? 'Hired' : `${cost} gold`}
                   label={hired ? `${hero.name} hired` : `Hire ${hero.name} for ${cost} gold`}
                   disabled={hired || full || profile.gold < cost}
+                  reason={hired ? `${hero.name} already joined the guild.` : whyNot(cost)}
                   dimmed={hired}
                   fx={fx.fxAt(`r${i}`, { style: styles.fxFoot })}
                   onHire={() => {
@@ -353,20 +363,29 @@ export function TavernPanel({ onClose }: Props) {
   );
 }
 
-/** A recruit: portrait, name, trait, and the hire button with its price. */
+/**
+ * A recruit: portrait, name, trait, and their price. Tapping the row or the
+ * price opens their details (stats, gear, special, trait) with Hire and
+ * Cancel: nobody joins on a single tap.
+ */
 function RecruitRow({
   recruit,
   button,
   label,
   disabled,
+  reason,
   dimmed,
   fx,
   onHire,
 }: {
   recruit: Recruit;
+  /** The price on the row and on the Hire button. */
   button: string;
+  /** The Hire button's accessibility label. */
   label: string;
   disabled: boolean;
+  /** Why Hire is greyed, shown in the details. */
+  reason?: string;
   dimmed?: boolean;
   /** An effect playing over the portrait, not dimmed with the card. */
   fx?: ReactNode;
@@ -375,9 +394,14 @@ function RecruitRow({
   const { hero } = recruit;
   const heroClass = heroClasses[hero.classId];
   const trait = traitById[hero.trait];
+  const [open, setOpen] = useState(false);
+  const consumable = hero.equipment.consumable ? itemById[hero.equipment.consumable] : null;
+  const consumables = [consumable, hero.equipment.potion ? itemById[hero.equipment.potion] : null].filter(
+    (c): c is ConsumableDef => !!c && c.slot === 'consumable',
+  );
   return (
     <View>
-      <View style={[styles.recruit, dimmed && styles.dimmed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${hero.name}: details`} onPress={() => setOpen(true)} style={[styles.recruit, dimmed && styles.dimmed]}>
         <View style={styles.portrait}>
           <GameIcon emoji={heroClass.emoji} icon={heroClass.icon} size={36} />
         </View>
@@ -390,13 +414,49 @@ function RecruitRow({
           </View>
           <Text style={styles.muted}>{trait.description}</Text>
         </View>
-        <Button small title={button} disabled={disabled} onPress={onHire} accessibilityLabel={label} />
-      </View>
+        <Button small title={button} disabled={dimmed} onPress={() => setOpen(true)} accessibilityLabel={`${hero.name}: ${button}, see details`} />
+      </Pressable>
       {fx ? (
         <View pointerEvents="none" style={styles.portraitFx}>
           {fx}
         </View>
       ) : null}
+      <Dialog
+        visible={open}
+        onClose={() => setOpen(false)}
+        title={hero.name}
+        emoji={heroClass.emoji}
+        icon={heroClass.icon}
+        frameKey={`recruit|${hero.id}`}
+        closeLabel="Cancel"
+      >
+        {open ? (
+          <>
+            <ScrollView style={styles.detailsScroll}>
+              <Text style={styles.detailsSub}>{`${heroClass.name}, level ${hero.level}`}</Text>
+              <HeroDetails
+                classId={hero.classId}
+                stats={heroStats({ gear: recruit.gear }, hero)}
+                traitId={hero.trait}
+                specialId={hero.special}
+                equipment={hero.equipment}
+                gear={recruit.gear}
+                consumables={consumables}
+              />
+            </ScrollView>
+            {disabled && reason ? <Text style={styles.full}>{reason}</Text> : null}
+            <Button
+              title={button === 'Hired' || button.startsWith('Hire') ? button : `Hire · ${button}`}
+              disabled={disabled}
+              accessibilityLabel={label}
+              onPress={() => {
+                setOpen(false);
+                onHire();
+              }}
+            />
+          </>
+        ) : null}
+      </Dialog>
     </View>
   );
 }
@@ -432,4 +492,6 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   footerText: { fontSize: 12, color: ui.textMuted },
   full: { color: ui.danger, fontSize: 13, marginBottom: 6 },
+  detailsScroll: { flexShrink: 1 },
+  detailsSub: { fontSize: 15, color: ui.textMuted },
 });

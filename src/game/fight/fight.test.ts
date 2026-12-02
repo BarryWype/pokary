@@ -5,7 +5,7 @@ import { itemById } from '@/content/lookup';
 import { member } from '../expeditions/familyTestHelpers';
 import type { FightEvent, PartyMember, PlayerAction } from '../expeditions/simulate';
 import type { BossDef, ConsumableDef, MobDef } from '../types';
-import { createFight, focusTarget, outcome, replay, specialTarget, step, view, type FightHero, type RoomFight } from './fight';
+import { autoTarget, createFight, outcome, replay, specialTarget, step, view, type FightHero, type RoomFight } from './fight';
 
 const hero = (m: PartyMember, overrides: Partial<FightHero> = {}): FightHero => ({
   member: m,
@@ -239,14 +239,20 @@ describe('player actions', () => {
     expect(specialTarget(specials.secondWind)).toBeNull();
   });
 
-  it('aims an enemy special at the standing focus without asking, and asks otherwise', () => {
-    const { specials } = jest.requireActual('@/content/specials');
-    const enemies = [{ hp: 10 }, { hp: 0 }];
-    expect(focusTarget(specials.flurry, enemies, 0)).toEqual({ side: 'enemy', index: 0 });
-    expect(focusTarget(specials.flurry, enemies, 1)).toBeNull();
-    expect(focusTarget(specials.flurry, enemies, null)).toBeNull();
-    expect(focusTarget(specials.resurrection, enemies, 0)).toBeNull();
-    expect(focusTarget(specials.secondWind, enemies, 0)).toBeNull();
+  it('aims a played special without asking: the focus, else the first enemy standing; a revive at a fallen hero before the ally', () => {
+    const enemies = [{ hp: 0 }, { hp: 10 }, { hp: 5 }];
+    const heroes = [
+      { out: false, ally: false },
+      { out: true, ally: true },
+      { out: true, ally: false },
+    ];
+    expect(autoTarget('enemy', enemies, heroes, 2)).toEqual({ side: 'enemy', index: 2 });
+    expect(autoTarget('enemy', enemies, heroes, 0)).toEqual({ side: 'enemy', index: 1 });
+    expect(autoTarget('enemy', enemies, heroes, null)).toEqual({ side: 'enemy', index: 1 });
+    expect(autoTarget('enemy', [{ hp: 0 }], heroes, null)).toBeNull();
+    expect(autoTarget('fallenAlly', enemies, heroes, null)).toEqual({ side: 'hero', index: 2 });
+    expect(autoTarget('fallenAlly', enemies, heroes.slice(0, 2), null)).toEqual({ side: 'hero', index: 1 });
+    expect(autoTarget('fallenAlly', enemies, heroes.slice(0, 1), null)).toBeNull();
   });
 });
 

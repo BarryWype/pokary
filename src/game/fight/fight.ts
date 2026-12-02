@@ -144,10 +144,25 @@ export function specialTarget(def: SpecialDef): 'enemy' | 'fallenAlly' | null {
   return null;
 }
 
-/** Where an enemy-aimed special goes without asking: the focused enemy, while it stands. Null means the player picks. */
-export function focusTarget(def: SpecialDef, enemies: { hp: number }[], focus: number | null): TargetRef | null {
-  if (specialTarget(def) !== 'enemy' || focus === null || !(enemies[focus]?.hp > 0)) return null;
-  return { side: 'enemy', index: focus };
+/**
+ * Where a played special or revive goes without the player picking: an enemy
+ * one at the enemy the party is hitting (the focus while it stands, else the
+ * first enemy standing, front-most on screen); a revive at the first fallen
+ * hero, the story ally last. Null when there is nothing to aim at.
+ */
+export function autoTarget(
+  aim: 'enemy' | 'fallenAlly',
+  enemies: { hp: number }[],
+  heroes: { out: boolean; ally: boolean }[],
+  focus: number | null,
+): TargetRef | null {
+  if (aim === 'enemy') {
+    const index = focus !== null && enemies[focus]?.hp > 0 ? focus : enemies.findIndex((e) => e.hp > 0);
+    return index >= 0 ? { side: 'enemy', index } : null;
+  }
+  const fallen = heroes.findIndex((h) => h.out && !h.ally);
+  const index = fallen >= 0 ? fallen : heroes.findIndex((h) => h.out);
+  return index >= 0 ? { side: 'hero', index } : null;
 }
 
 const scaled = (def: MobDef | BossDef, isBoss: boolean, rules: FightRules) => ({

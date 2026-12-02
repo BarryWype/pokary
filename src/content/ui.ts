@@ -76,6 +76,18 @@ export const statIcons: Record<StatKey, ImageSourcePropType> = {
   crit: require('../../assets/icons/rpg/dagger-stiletto.png'),
 };
 
+/** A stat's name, beside its icon where there is room for words (the fight's hero panel). */
+export const statNames: Record<StatKey, string> = {
+  hp: 'HP',
+  power: 'Power',
+  magic: 'Magic',
+  armour: 'Armour',
+  resistance: 'Resistance',
+  evasion: 'Evasion',
+  speed: 'Speed',
+  crit: 'Crit',
+};
+
 /** The hero sheet's slot names. */
 export const slotNames = {
   weapon: 'Weapon',

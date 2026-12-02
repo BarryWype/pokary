@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Image, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -5,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
+import { FightInspect, type Inspecting } from '@/components/FightInspect';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { fxOfRound } from '@/components/fx/fightFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
@@ -25,14 +27,13 @@ import { specials } from '@/content/specials';
 import { enemyLooks, fightArt, fightSpeeds, roomLooks } from '@/content/ui';
 import * as rules from '@/game/dungeon/run';
 import type { FightEvent, PlayerAction, Row } from '@/game/expeditions/simulate';
-import { focusTarget, outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
+import { autoTarget, outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
+import { enemyAt, enemyInfo } from '@/game/fight/inspect';
 import { formationSwap, plannedFocus, plannedRows, withRowOrders } from '@/game/fight/formation';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, ui } from '@/theme';
 
-/** A choice waiting on a target the player taps. */
-type Picking = { heroId: string; kind: 'special' | 'consumable'; side: 'enemy' | 'hero' };
 /** A number floating over a hero or an enemy for a moment. */
 type Flash = { text: string; color: string };
 
@@ -168,9 +169,7 @@ function HeroToken({
   flash,
   fx,
   shake,
-  pickable,
-  unpickable,
-  onPick,
+  onInspect,
   onDragRow,
 }: {
   hero: FightView['heroes'][number];
@@ -186,10 +185,8 @@ function HeroToken({
   fx: ReactNode;
   /** Bumped each time the token should shake (hurt, a roar). */
   shake: number;
-  pickable: boolean;
-  /** Another hero is being picked: this one can't be. */
-  unpickable: boolean;
-  onPick: () => void;
+  /** Held: the hero's read-only panel. */
+  onInspect: () => void;
   onDragRow: (heroId: string, row: Row) => void;
 }) {
   // A story ally stands behind the back row, smaller, and never slides lanes.
@@ -245,12 +242,12 @@ function HeroToken({
     <Animated.View {...responder.panHandlers} style={[styles.heroToken, { width: tokenSize + 8 }, slide]}>
       <Pressable
         accessibilityLabel={`${hero.name}, ${isAlly ? 'up a broken tree' : `${hero.row} row`}${moving ? ', moving' : ''}`}
-        onPress={pickable ? onPick : undefined}
-        style={[styles.heroTokenInner, (hero.out || unpickable) && styles.out]}
+        onLongPress={onInspect}
+        style={[styles.heroTokenInner, hero.out && styles.out]}
         testID={`hero-${index}`}
       >
         <BronzeFrame size="small" frameKey={`fight|${hero.heroId}`}>
-          <View style={[styles.token, { width: tokenSize, height: tokenSize }, pickable && styles.pickable]}>
+          <View style={[styles.token, { width: tokenSize, height: tokenSize }]}>
             {isAlly ? (
               <Image source={portraits.tamsin} resizeMode="contain" fadeDuration={0} style={{ width: Math.round(tokenSize * 0.8), height: Math.round(tokenSize * 0.8) }} />
             ) : (
@@ -299,9 +296,11 @@ type DeckProps = {
   onSpecial: (heroId: string) => void;
   onConsumable: (heroId: string) => void;
   onInfo: (text: string) => void;
+  /** Held: the button's read-only panel. */
+  onInspect: (kind: 'special' | 'consumable', heroId: string) => void;
 };
 
-/** One hero's controls under the field: the special and the consumable. Long-press a button to read what it does. */
+/** One hero's controls under the field: the special and the consumable. Hold a button to read what it does. */
 const DeckColumn = memo(function DeckColumn({
   hero,
   size,
@@ -310,6 +309,7 @@ const DeckColumn = memo(function DeckColumn({
   onSpecial,
   onConsumable,
   onInfo,
+  onInspect,
 }: DeckProps) {
   const special = hero.special ? specials[hero.special] : null;
   const item = hero.consumable ? itemById[hero.consumable] : null;
@@ -327,9 +327,10 @@ const DeckColumn = memo(function DeckColumn({
           accessibilityRole="button"
           accessibilityLabel={special ? `${special.name}${uses ? `, ${uses}` : ''}` : 'No special'}
           accessibilityState={{ disabled: specialSpent }}
-          disabled={!special || queuedSpecial}
-          onPress={() => (specialSpent ? why(special!.name, 'no uses left') : onSpecial(hero.heroId))}
-          onLongPress={special ? () => onInfo(`${special.name}: ${special.description}`) : undefined}
+          disabled={!special}
+          // A queued special stays holdable, but a second tap does nothing.
+          onPress={() => (queuedSpecial ? undefined : specialSpent ? why(special!.name, 'no uses left') : onSpecial(hero.heroId))}
+          onLongPress={() => onInspect('special', hero.heroId)}
           style={[styles.specialBtn, { width: size, height: size }, queuedSpecial && styles.queued]}
         >
           {special ? <GameIcon emoji="✨" icon={special.icon} size={Math.round(size * 0.48)} /> : null}
@@ -344,9 +345,8 @@ const DeckColumn = memo(function DeckColumn({
           accessibilityRole="button"
           accessibilityLabel={item ? `${item.name}, ${hero.consumableCharges} left` : hero.potionLeft ? 'Second potion' : 'No consumable'}
           accessibilityState={{ disabled: consumableSpent }}
-          disabled={queuedConsumable}
-          onPress={() => (consumableSpent ? why(item?.name ?? 'Consumable', 'none left') : onConsumable(hero.heroId))}
-          onLongPress={item ? () => onInfo(`${item.name}: ${item.description ?? ''}`) : undefined}
+          onPress={() => (queuedConsumable ? undefined : consumableSpent ? why(item?.name ?? 'Consumable', 'none left') : onConsumable(hero.heroId))}
+          onLongPress={item ? () => onInspect('consumable', hero.heroId) : undefined}
           style={[styles.consumableBtn, queuedConsumable && styles.queued]}
         >
           <GameIcon emoji={item?.emoji ?? '🫙'} icon={item?.icon} size={34} />
@@ -367,7 +367,8 @@ function sameDeck(a: DeckProps, b: DeckProps) {
     a.queuedConsumable === b.queuedConsumable &&
     a.onSpecial === b.onSpecial &&
     a.onConsumable === b.onConsumable &&
-    a.onInfo === b.onInfo
+    a.onInfo === b.onInfo &&
+    a.onInspect === b.onInspect
   );
 }
 
@@ -394,7 +395,6 @@ export default function Fight() {
   const [view, setView] = useState<FightView | null>(() => (boot ? viewOf(boot.state) : null));
   const [paused, setPaused] = useState(() => !!pending && pending.tick > 0);
   const [speed, setSpeed] = useState<(typeof fightSpeeds)[number]>(1);
-  const [picking, setPicking] = useState<Picking | null>(null);
   const [flashes, setFlashes] = useState<Record<string, Flash & { id: number }>>({});
   const fx = useFxQueue();
   const playFx = fx.play;
@@ -404,8 +404,15 @@ export default function Fight() {
   const [lines, setLines] = useState<string[]>([]);
   /** The orders waiting for the next round, shown on their buttons. */
   const [orders, setOrders] = useState<PlayerAction[]>([]);
-  /** What a long-pressed button does, shown in the ticker until the next tap. */
+  /** Why a tapped button does nothing, shown in the ticker until the next tap. */
   const [info, setInfo] = useState<string | null>(null);
+  /** The read-only panel a long press opened: the clock stops while it is up, and runs on as it was when it closes. */
+  const [inspecting, setInspecting] = useState<Inspecting | null>(null);
+  const inspect = useCallback((what: Inspecting) => {
+    setInspecting(what);
+    Haptics.selectionAsync().catch(() => {});
+  }, []);
+  const inspectDeck = useCallback((kind: 'special' | 'consumable', heroId: string) => inspect({ kind, heroId }), [inspect]);
   const reduceMotion = useReducedMotion();
   // The one-time tutorial on the first fight: nothing fires on its own.
   const [tutorial, setTutorial] = useState(() => !!(profile && !profile.seenTutorial && pending));
@@ -486,39 +493,45 @@ export default function Fight() {
     }
   }, [view, playFx]);
 
-  /** Plays a hero's special: at the focused enemy when it aims at one, else after a pick, else at once. */
-  const playSpecial = useCallback(
-    (heroId: string) => {
+  /**
+   * Plays a hero's special or consumable at once: one aimed at an enemy goes to
+   * the enemy the party is hitting (the focus, else the front-most standing), a
+   * revive to a fallen hero. Tapping an enemy first sets the focus, so it picks the target.
+   */
+  const play = useCallback(
+    (heroId: string, kind: 'special' | 'consumable') => {
       if (!fight.current) return;
       const now = viewOf(fight.current);
       const hero = now.heroes.find((h) => h.heroId === heroId)!;
-      const target = hero.special ? specialTarget(specials[hero.special]) : null;
-      const aimed = hero.special ? focusTarget(specials[hero.special], now.enemies, plannedFocus(now.focus, queued.current)) : null;
-      if (aimed) {
-        queue({ kind: 'special', heroId, target: aimed });
-        setLines((old) => [...old, `${specials[hero.special!].name} → ${now.enemies[aimed.index].name}`].slice(-2));
-      } else if (target) setPicking({ heroId, kind: 'special', side: target === 'enemy' ? 'enemy' : 'hero' });
-      else queue({ kind: 'special', heroId });
-    },
-    [queue],
-  );
-  const playConsumable = useCallback(
-    (heroId: string) => {
-      if (!fight.current) return;
-      const hero = viewOf(fight.current).heroes.find((h) => h.heroId === heroId)!;
       const item = hero.consumable ? itemById[hero.consumable] : null;
-      if (item?.slot === 'consumable' && item.elixir?.kind === 'revive') setPicking({ heroId, kind: 'consumable', side: 'hero' });
-      else queue({ kind: 'consumable', heroId });
+      const name = kind === 'special' ? (hero.special ? specials[hero.special].name : '') : (item?.name ?? '');
+      const aim =
+        kind === 'special'
+          ? hero.special
+            ? specialTarget(specials[hero.special])
+            : null
+          : item?.slot === 'consumable' && item.elixir?.kind === 'revive'
+            ? 'fallenAlly'
+            : null;
+      if (!aim) return queue({ kind, heroId });
+      const target = autoTarget(aim, now.enemies, now.heroes, plannedFocus(now.focus, queued.current));
+      if (!target) return setInfo(`${name}: ${aim === 'enemy' ? 'no enemy standing' : 'no one is down'}`);
+      queue({ kind, heroId, target });
+      const who = target.side === 'enemy' ? now.enemies[target.index].name : now.heroes[target.index].name;
+      setLines((old) => [...old, `${name} → ${who}`].slice(-2));
     },
     [queue],
   );
+  const playSpecial = useCallback((heroId: string) => play(heroId, 'special'), [play]);
+  const playConsumable = useCallback((heroId: string) => play(heroId, 'consumable'), [play]);
 
   const done = view?.done ?? true;
   useEffect(() => {
-    if (paused || picking || tutorial || done) return;
+    // A held panel stops the clock without touching the pause and speed buttons, so closing it resumes as before.
+    if (paused || tutorial || inspecting || done) return;
     const timer = setInterval(tick, fightRules.tickMs / speed);
     return () => clearInterval(timer);
-  }, [paused, picking, tutorial, done, speed, tick]);
+  }, [paused, tutorial, inspecting, done, speed, tick]);
 
   if (!run || !profile || !pending || !setup || !view) return null;
   const room = run.map.rooms[pending.roomId];
@@ -526,11 +539,6 @@ export default function Fight() {
   // A restless mound counts down in seconds on this screen (the fight always runs on the clock).
   const moundTotal = locationById[run.map.locationId].restless?.delaySeconds ?? 1;
 
-  const pick = (side: 'enemy' | 'hero', index: number) => {
-    if (!picking || picking.side !== side) return;
-    queue({ kind: picking.kind, heroId: picking.heroId, target: { side, index } });
-    setPicking(null);
-  };
   const ordered = (kind: 'special' | 'consumable', heroId: string) => orders.some((o) => o.kind === kind && o.heroId === heroId);
   // Orders show at once, before the round plays them: heroes in their new lane, the focus on its new enemy.
   const lanes = plannedRows(view.heroes, orders);
@@ -579,9 +587,7 @@ export default function Fight() {
                 flash={flashes[`h${i}`]}
                 fx={fx.fxAt(`h${i}`, { style: fxAnchor(compact ? TOKEN.short : TOKEN.tall), speed })}
                 shake={shakes[i] ?? 0}
-                pickable={picking?.side === 'hero' && hero.out}
-                unpickable={picking?.side === 'hero' && !hero.out}
-                onPick={() => pick('hero', i)}
+                onInspect={() => inspect({ kind: 'hero', index: i })}
                 onDragRow={moveTo}
               />
             ))}
@@ -599,9 +605,11 @@ export default function Fight() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${enemy.name}${mounding ? `, a mound rising in ${Math.ceil(enemy.mound!)}` : ''}${focus === i ? ', focused' : ''}`}
-                    disabled={down}
+                    // A mound can still be held, to read when it rises.
+                    disabled={down && !mounding}
                     testID={`enemy-${i}`}
-                    onPress={() => (picking?.side === 'enemy' ? pick('enemy', i) : queue({ kind: 'focus', enemy: focus === i ? null : i }))}
+                    onPress={() => (down ? undefined : queue({ kind: 'focus', enemy: focus === i ? null : i }))}
+                    onLongPress={() => inspect({ kind: 'enemy', index: i })}
                     style={[styles.enemy, down && !mounding && styles.out]}
                   >
                     <View
@@ -610,7 +618,6 @@ export default function Fight() {
                         { width: size, height: size, borderRadius: size / 2 },
                         enemy.isBoss && styles.boss,
                         focus === i && styles.focused,
-                        picking?.side === 'enemy' && !down && styles.pickable,
                       ]}
                     >
                       {enemy.windUp !== null && !down ? <WindUpRim size={size} reduceMotion={reduceMotion} /> : null}
@@ -678,12 +685,7 @@ export default function Fight() {
       </BronzeFrame>
 
       <View style={styles.ticker}>
-        {picking ? (
-          <View style={styles.pickRow}>
-            <Text style={styles.pickText}>{picking.side === 'enemy' ? 'Tap an enemy' : 'Tap a fallen ally'}</Text>
-            <Button small title="Cancel" onPress={() => setPicking(null)} />
-          </View>
-        ) : info ? (
+        {info ? (
           <Pressable onPress={() => setInfo(null)}>
             <Text style={styles.info}>{info}</Text>
           </Pressable>
@@ -725,17 +727,31 @@ export default function Fight() {
               onSpecial={playSpecial}
               onConsumable={playConsumable}
               onInfo={setInfo}
+              onInspect={inspectDeck}
             />
           ))}
         </View>
       </View>
+
+      <FightInspect
+        inspecting={inspecting}
+        view={view}
+        members={setup.party.map((p) => p.member)}
+        roster={profile.roster}
+        enemyInfoAt={(index) => {
+          const enemy = fight.current ? enemyAt(fight.current.world, index) : null;
+          return enemy ? enemyInfo(enemy.def, { isBoss: view.enemies[index]?.isBoss ?? false, armourLeft: enemy.armour, restless: setup.room.restless }) : null;
+        }}
+        queued={ordered}
+        onClose={() => setInspecting(null)}
+      />
 
       {tutorial ? (
         <View style={styles.tutorial}>
           <Panel>
             <Text style={styles.tutorialTitle}>First fight</Text>
             <Text style={styles.tutorialText}>
-              Nothing acts on its own: a hero’s special and consumable (the buttons along the bottom) fire only when you tap them, at the start of the next round. Hold a button to read what it does. Tap an enemy to focus attacks on it; drag a hero sideways to change rows.
+              Nothing acts on its own: a hero’s special and consumable (the buttons along the bottom) fire only when you tap them, at the start of the next round, aimed at the enemy your party is attacking. Hold a button, a hero or an enemy to read about it; the fight waits while you read. Tap an enemy to focus attacks and specials on it; drag a hero sideways to change rows.
             </Text>
             <Button
               title="Got it"
@@ -785,7 +801,6 @@ const styles = StyleSheet.create({
   intentAll: { fontSize: 9, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 3 },
   windUpBadge: { position: 'absolute', bottom: -8, left: 0, right: 0, alignItems: 'center' },
   windUpText: { fontSize: 10, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 2 },
-  pickable: { borderColor: bronze.highlight, borderWidth: 3, boxShadow: '0 0 12px rgba(181,143,90,0.45)' },
   out: { opacity: 0.35, filter: [{ grayscale: 1 }] },
   gauge: { alignSelf: 'stretch', height: 5, backgroundColor: ui.background, borderWidth: 1, borderColor: ui.outline },
   gaugeFill: { height: '100%', backgroundColor: ui.gild },
@@ -793,8 +808,6 @@ const styles = StyleSheet.create({
   ticker: { minHeight: 30, justifyContent: 'center' },
   line: { color: ui.textMuted, fontSize: 13, textAlign: 'center' },
   info: { color: ui.text, fontSize: 13, textAlign: 'center' },
-  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pickText: { color: bronze.highlight, fontSize: 18, flex: 1 },
   rail: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   railSide: { flex: 1, justifyContent: 'center' },
   railLines: { height: 8 },
