@@ -29,6 +29,7 @@ import { healAll, healAllCost, healAllProvisions, healAllProvisionsCost, woundCo
 import { heroStats } from '@/game/team/team';
 import type { ConsumableDef } from '@/game/types';
 import { hasWorkshop, markWorkshopUnlocksShown } from '@/game/village/build';
+import { canAfford, costLine, costParts } from '@/game/village/costs';
 import { useGameStore } from '@/store/gameStore';
 import { bronze, sheet, ui } from '@/theme';
 
@@ -248,13 +249,22 @@ export function TavernPanel({ onClose }: Props) {
               <Text style={styles.muted}>{workshop ? next.description : workshopGate.note}</Text>
             </View>
             {workshop ? (
-              <Button
-                small
-                accessibilityLabel={`Renovate: ${next.title}`}
-                title={`${next.cost} gold`}
-                disabled={profile.gold < next.cost}
-                onPress={renovate}
-              />
+              <View>
+                <Button
+                  small
+                  accessibilityLabel={`Renovate: ${next.title}`}
+                  title={costLine(next.cost)}
+                  disabled={!canAfford(profile, next.cost)}
+                  onPress={renovate}
+                />
+                <View style={styles.priceRow}>
+                  {costParts(profile, next.cost).map((part) => (
+                    <Text key={part.label} style={[styles.price, part.short && styles.bad]}>
+                      {part.label}
+                    </Text>
+                  ))}
+                </View>
+              </View>
             ) : (
               <Button small title={workshopGate.locked} disabled onPress={() => {}} accessibilityLabel={`${next.title}, locked`} />
             )}
@@ -472,7 +482,8 @@ const styles = StyleSheet.create({
   chip: { alignSelf: 'flex-start', backgroundColor: ui.surfaceSelected, borderWidth: 1, borderColor: bronze.body, paddingHorizontal: 8, paddingVertical: 1, marginBottom: 6 },
   chipText: { fontSize: 13, color: bronze.highlight },
   portraitImg: { width: 44, height: 44 },
-  priceRow: { alignItems: 'center' },
+  priceRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  price: { fontSize: 12, color: ui.textMuted },
   fullPrice: { fontSize: 12, color: ui.textMuted, textDecorationLine: 'line-through' },
   bad: { color: ui.danger },
   meter: { height: 6, backgroundColor: ui.outline, borderWidth: 1, borderColor: bronze.shadow },

@@ -89,18 +89,20 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     }
   }
   const weightOf = (weights: Record<string, number>) => rng.weighted(Object.keys(weights) as RoomType[], (t) => weights[t]!);
+  /** The rooms behind locked side doors, small map or not: loot rooms with their own, better table. */
+  const sideRoomIds = new Set<string>();
+  for (const door of doors.filter((d) => d.lock === 'side')) for (const id of [door.a, door.b]) if (charOf.get(id) === 'o' && neighbours(doors, id).length === 1) sideRoomIds.add(id);
+  for (const id of sideRoomIds) types.set(id, 'loot');
   if (small) {
-    // A small map: no gate, antechamber or wings — each room keeps its fixed type, or is drawn from the location's own roomWeights (the woods).
-    for (const [id, char] of charOf) if (char !== 'S' && char !== 'X') types.set(id, fixedTypes.get(id) ?? (location.roomWeights ? weightOf(location.roomWeights) : 'nothing'));
+    // A small map: no gate, antechamber or wings — each room keeps its fixed type, or is drawn from the location's own roomWeights (the woods, the ravine).
+    for (const [id, char] of charOf) if (char !== 'S' && char !== 'X' && !types.has(id)) types.set(id, fixedTypes.get(id) ?? (location.roomWeights ? weightOf(location.roomWeights) : 'nothing'));
   } else {
-    const sideRooms = new Set(doors.filter((d) => d.lock === 'side').flatMap((d) => [d.a, d.b]).filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1));
-    for (const id of sideRooms) types.set(id, 'loot');
     const outer = shuffled(rng, [...charOf].filter(([id, char]) => char === 'o' && !types.has(id)).map(([id]) => id));
     for (const id of outer) types.set(id, weightOf(mapRules.outerWeights));
     // A fight right by the way in.
     const byStart = neighbours(doors, start).filter((id) => charOf.get(id) === 'o');
     if (!byStart.some((id) => types.get(id) === 'fight')) {
-      const swap = byStart.find((id) => !sideRooms.has(id)) ?? byStart[0];
+      const swap = byStart.find((id) => !sideRoomIds.has(id)) ?? byStart[0];
       const fight = outer.find((id) => types.get(id) === 'fight');
       if (fight && fight !== swap) types.set(fight, types.get(swap)!);
       types.set(swap, 'fight');
@@ -158,10 +160,11 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
     const roomScale = scale * (location.enemyScale ?? 1);
     const fighting = enemies.length > 0;
     const zone = ZONES[char];
+    // Daylight maps have no threats; a rockfall room always carries Traps (loose ledges), like a trap room.
     const count =
-      type === 'trap' ? 0 : type === 'boss' ? mapRules.threats.boss : zone === 'gate' ? mapRules.threats.gate
+      type === 'trap' || type === 'rockfall' ? 0 : type === 'boss' ? mapRules.threats.boss : zone === 'gate' ? mapRules.threats.gate
         : !fighting ? 0 : zone === 'outer' ? (rng.chance(mapRules.outerThreatChance) ? 1 : 0) : mapRules.threats.wing;
-    const threats: ActiveThreat[] = type === 'trap' ? [{ id: 'traps', level: levelOf(mapRules.trapLevels) }] : threatsFor(count, enemies);
+    const threats: ActiveThreat[] = type === 'trap' || type === 'rockfall' ? [{ id: 'traps', level: levelOf(mapRules.trapLevels) }] : threatsFor(count, enemies);
     rooms[id] = {
       id,
       x,
@@ -173,6 +176,7 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       scale: roomScale,
       threats,
       ...(WING_ENDS[char] ? { keyFor: WING_ENDS[char] } : {}),
+      ...(sideRoomIds.has(id) ? { sideRoom: true } : {}),
     };
   }
   return { locationId: location.id, templateId: template.id, mirrored, seed, width, height, rooms, doors, start };
@@ -208,6 +212,26 @@ export function placeAllyRoom(map: DungeonMap, enemies: string[], ally: { id: st
     rooms: {
       ...map.rooms,
       [pick]: { ...room, type: 'fight', enemies: [...enemies], scale: 1, threats: [{ id: 'beasts', level: 1 }], ally },
+    },
+  };
+}
+
+/**
+ * Marrow's room (act-one-part-3 §4): on a ravine run where he's been heard of
+ * but not rescued, one room picked from the seeded RNG — never the way in, the
+ * X room or the locked side room, so he's always reachable without Cunning or
+ * a pick — becomes his: no fight, no threats, just the cart he's pinned under.
+ */
+export function placeMarrowRoom(map: DungeonMap, rng: Rng): DungeonMap {
+  const eligible = Object.values(map.rooms).filter((room) => room.id !== map.start && room.type !== 'boss' && !room.sideRoom);
+  if (eligible.length === 0) return map;
+  const pick = eligible[rng.int(0, eligible.length - 1)].id;
+  const room = map.rooms[pick];
+  return {
+    ...map,
+    rooms: {
+      ...map.rooms,
+      [pick]: { ...room, type: 'nothing', enemies: [], scale: 1, threats: [], marrow: true },
     },
   };
 }

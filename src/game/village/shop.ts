@@ -8,6 +8,7 @@ import { makeGearPiece } from '../gear/make';
 import type { Profile } from '../profile';
 import type { GearDef, GearInstance } from '../types';
 import { hasWorkshop } from './build';
+import { canAfford, pay } from './costs';
 
 // The shop between runs: a small, limited stock that restocks every
 // `shopRules.restockRooms` explored rooms and grows through shop upgrades once
@@ -103,14 +104,27 @@ export function sellMaterial(profile: Profile, materialId: keyof typeof material
 export const sellOre = (profile: Profile, count: number) => sellMaterial(profile, 'ore', count);
 
 /**
- * Upgrades the shop to its next tier, paying the cost and restocking at once
- * from the new tier. Refuses without the workshop, at the top tier, or when
- * gold is short.
+ * Upgrades the shop to its next tier, paying the cost (gold and materials)
+ * and restocking at once from the new tier. Refuses without the workshop, at
+ * the top tier, or when any part of the cost is short.
  */
 export function upgradeShop(profile: Profile): Profile {
   if (!hasWorkshop(profile)) return profile;
   const next = shopTiers[profile.shop.tier + 1];
-  if (!next || profile.gold < next.cost) return profile;
-  const bumped: Profile = { ...profile, gold: profile.gold - next.cost, shop: { ...profile.shop, tier: next.tier } };
+  if (!next || !canAfford(profile, next.cost)) return profile;
+  const bumped: Profile = { ...pay(profile, next.cost), shop: { ...profile.shop, tier: next.tier } };
   return { ...bumped, shop: rollStock(bumped) };
+}
+
+/**
+ * Marrow's rescue opens the shop (act-one-part-3 §5): the flag is set, the
+ * cart starts at tier 0 exactly as `shopTiers[0]` has it, its first stock is
+ * rolled now (so it isn't empty on the first visit) and its restock clock
+ * starts here — explored rooms count from the rescue, not the game's start.
+ * Refuses (returns the profile unchanged) once he's rescued.
+ */
+export function openMarrowShop(profile: Profile): Profile {
+  if (profile.story.flags.marrowRescued) return profile;
+  const opened: Profile = { ...profile, story: { ...profile.story, flags: { ...profile.story.flags, marrowRescued: true } } };
+  return { ...opened, shop: rollStock(opened) };
 }

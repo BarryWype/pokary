@@ -129,6 +129,8 @@ export const fxEffects: FxEntry[] = [
   { name: 'consecrate', id: 'holy/blessing', palette: 'brass', seed: 21, ptPerPx: 1, crop: [10, 0, 60, 126] },
   { name: 'bell-toll', id: 'holy/halo', palette: 'ash', seed: 21, ptPerPx: 1, crop: [6, 4, 44, 42] },
   { name: 'fuse', id: 'fire/candle', palette: 'flame', seed: 21, ptPerPx: 1, crop: [4, 4, 48, 28], downsample: 2, still: 12 },
+  // Marrow's cart lantern's flame (act-one-part-3-shop-cart-prompt.md §4): the candle's flame tongue and blue root only, 6×10 pt inside the 3×5 wu glass. The light stays on, so it glows over the night frieze.
+  { name: 'cart-flame', id: 'fire/candle', palette: 'flame', seed: 21, ptPerPx: 1, crop: [22, 28, 12, 20], downsample: 2 },
   { name: 'charge-blast', id: 'explosions/dirt-explosion', palette: 'ember', seed: 21, ptPerPx: 1, seconds: 1.8 },
   { name: 'light-fuses', id: 'lightning/spark-arc', palette: 'brass', seed: 21, ptPerPx: 1 },
   { name: 'engine-steam', id: 'explosions/smoke-bomb', palette: 'ash', seed: 21, ptPerPx: 1, seconds: 2.5 },
@@ -205,6 +207,8 @@ export const villageFx = {
   skyWu: [8, 34],
   /** Over the inn's cross-fade to its new stage: grey dust at its foot, a brass burst over its middle (the burst's foot, in wu from the top). */
   renovate: { dust: 'enemy-down', burst: 'collect-burst', burstWu: 70 },
+  /** Marrow's cart lantern: the flame loop that swings with it (act-one-part-3-shop-cart-prompt.md §4), and where the one-off nav-glint lands when the cart appears (in wu from the shop's centre, x and from the frieze's top, y). PLACEHOLDER, tune. */
+  cartLantern: { flame: 'cart-flame', glintWu: [-20, 52] as [number, number] },
 } satisfies {
   sky: Record<'day' | 'night', FxName>;
   flightSeconds: number;
@@ -212,6 +216,7 @@ export const villageFx = {
   firstWaitSeconds: [number, number];
   skyWu: [number, number];
   renovate: { dust: FxName; burst: FxName; burstWu: number };
+  cartLantern: { flame: FxName; glintWu: [number, number] };
 };
 
 /** The main menu's braziers. */
@@ -289,6 +294,8 @@ export const dungeonFx = {
   caveIn: 'cave-in',
   graveFog: 'grave-fog',
   mineDrip: 'mine-drip',
+  /** The ravine's pebbles: the same small falling drop in ash, now and then, paused off screen. */
+  ravinePebble: 'mine-drip',
 } satisfies Record<
   | 'unlockGlint'
   | 'graveWisp'
@@ -304,7 +311,8 @@ export const dungeonFx = {
   | 'digThrough'
   | 'caveIn'
   | 'graveFog'
-  | 'mineDrip',
+  | 'mineDrip'
+  | 'ravinePebble',
   FxName
 >;
 
@@ -323,6 +331,15 @@ export const actOneFx = {
   tamsinHurt: 'hero-hurt',
   tamsinDown: 'enemy-down',
   wanderer: 'nav-glint',
+  // Part 3 (act-one-part-3 §8), all reused baked effects: the cries' edge
+  // marker, a rockfall's hit in ash, the "very close" hint, Marrow's freeing,
+  // Odda's lockpick, the shop's opening over the cart.
+  criesMarker: 'nav-glint',
+  rockfall: 'hero-down',
+  marrowClose: 'nav-glint',
+  marrowFreed: 'collect-burst',
+  lockpick: 'collect-burst',
+  shopOpen: 'nav-glint',
 } as const;
 
 /** The rest of the guild's effects: spending gold, hiring, a plate washed, equipping, a potion worn, an injured hero, a tab chosen. */

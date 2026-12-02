@@ -5,11 +5,16 @@ import { startRun } from '../dungeon/run';
 import type { RunState } from '../dungeon/types';
 import { bankRun, buyItem, newProfile, startingOffer, type Profile } from '../profile';
 import type { GearDef } from '../types';
-import { buyGear, restockIfDue, rollStock, roomsToRestock, upgradeShop } from './shop';
+import { buyGear, openMarrowShop, restockIfDue, rollStock, roomsToRestock, upgradeShop } from './shop';
 
 const offer = startingOffer('shop');
 const base = newProfile(offer, [offer[0].hero.id], 'shop');
 const withGold = (gold: number): Profile => ({ ...base, gold });
+/** A guild that can pay the whole cost of the shop's next tier. */
+const canPayTier = (p: Profile, tier: number): Profile => {
+  const cost = shopTiers[tier].cost as { gold: number; timber?: number; stone?: number };
+  return { ...p, gold: cost.gold, materials: { ...p.materials, timber: cost.timber ?? 0, stone: cost.stone ?? 0 } };
+};
 const built = (p: Profile): Profile => ({ ...p, buildings: { workshop: { state: 'built' } } });
 
 /** A finished run that explored `rooms` rooms past the start room. */
@@ -101,11 +106,12 @@ describe('the shop', () => {
   });
 
   it('the upgrade refuses without the workshop, then works and restocks at once from the new tier', () => {
-    const gated = withGold(1000);
+    const gated = canPayTier(withGold(1000), 1);
     expect(upgradeShop(gated)).toBe(gated);
-    const p = upgradeShop(built(withGold(1000)));
+    const p = upgradeShop(built(canPayTier(withGold(1000), 1)));
     expect(p.shop.tier).toBe(1);
-    expect(p.gold).toBe(1000 - shopTiers[1].cost);
+    expect(p.gold).toBe(0);
+    expect(p.materials.timber).toBe(0);
     expect(p.shop.restockedAt).toBe(0);
     expect(p.shop.stock.healingPotion).toBe(5);
     expect(p.shop.stock.lockpick).toBe(3);
@@ -113,14 +119,33 @@ describe('the shop', () => {
     const extras = Object.keys(p.shop.stock).filter((id) => !shopTiers[1].stock.some((s) => s.itemId === id));
     expect(extras).toHaveLength(shopTiers[1].extras);
     // …then to the top tier, where it refuses again.
-    const top = upgradeShop(built({ ...p, gold: 1000 }));
+    const top = upgradeShop(built({ ...p, gold: 1000, materials: { ...p.materials, stone: shopTiers[2].cost.stone ?? 0 } }));
     expect(top.shop.tier).toBe(2);
-    expect(top.gold).toBe(1000 - shopTiers[2].cost);
+    expect(top.gold).toBe(1000 - shopTiers[2].cost.gold);
     expect(top.shop.stock.revivalDraught).toBe(1);
-    const atTop = built({ ...top, gold: 1000 });
+    const atTop = built({ ...top, gold: 1000, materials: { ...top.materials, stone: 50 } });
     expect(upgradeShop(atTop)).toBe(atTop);
-    // Short gold refuses.
-    expect(upgradeShop(built(withGold(shopTiers[1].cost - 1))).shop.tier).toBe(0);
+    // Short of any part of the cost refuses.
+    expect(upgradeShop(built(withGold(shopTiers[1].cost.gold - 1))).shop.tier).toBe(0);
+    expect(upgradeShop(built({ ...canPayTier(withGold(1000), 1), materials: { ...base.materials, stone: 0, timber: (shopTiers[1].cost.timber ?? 0) - 1 } })).shop.tier).toBe(0);
+  });
+
+  it("Marrow's rescue opens the shop: tier 0, stocked now, its clock counting from the rescue", () => {
+    const closed = withGold(1000);
+    expect(closed.story.flags.marrowRescued).toBe(false);
+    // Before the rescue the shop's stock is the profile's creation roll, its clock at the game's start.
+    const opened = openMarrowShop(closed);
+    expect(opened.story.flags.marrowRescued).toBe(true);
+    expect(opened.shop.tier).toBe(0);
+    expect(opened.shop.stock).toEqual({ healingPotion: 3, lockpick: 1 });
+    expect(opened.shop.gear).toHaveLength(1);
+    // The clock starts at the rescue: the rooms explored then.
+    expect(opened.shop.restockedAt).toBe(closed.roomsExplored);
+    expect(roomsToRestock(opened)).toBe(shopRules.restockRooms);
+    // The rescue only happens once, and later restocks roll from the same clock.
+    expect(openMarrowShop(opened)).toBe(opened);
+    const travelled = { ...opened, roomsExplored: opened.roomsExplored + shopRules.restockRooms };
+    expect(restockIfDue(travelled).shop.restockedAt).toBe(travelled.roomsExplored);
   });
 
   it('every stocked and pooled item has a price, and gear rarities are priced', () => {
@@ -136,7 +161,7 @@ describe('selling materials', () => {
   it('sells iron ore at its sell price, and refuses when the guild holds none', async () => {
     const { sellOre } = await import('./shop');
     const { materials } = await import('@/content/materials');
-    let p = { ...newProfile(startingOffer('shop-sell'), [startingOffer('shop-sell')[0].hero.id], 's'), gold: 10, materials: { ore: 3, provisions: 0, timber: 0 } };
+    let p = { ...newProfile(startingOffer('shop-sell'), [startingOffer('shop-sell')[0].hero.id], 's'), gold: 10, materials: { ore: 3, provisions: 0, timber: 0, stone: 0 } };
     const sold = sellOre(p, 2);
     expect(sold.gold).toBe(10 + 2 * materials.ore.sellPrice!);
     expect(sold.materials.ore).toBe(1);
@@ -144,7 +169,7 @@ describe('selling materials', () => {
     expect(sellOre(sold, 5).materials.ore).toBe(0);
     expect(sellOre(sold, 5).gold).toBe(10 + 3 * materials.ore.sellPrice!);
     expect(sellOre(p, 0)).toBe(p);
-    const empty = { ...p, materials: { ore: 0, provisions: 0, timber: 0 } };
+    const empty = { ...p, materials: { ore: 0, provisions: 0, timber: 0, stone: 0 } };
     expect(sellOre(empty, 1)).toBe(empty);
   });
 });

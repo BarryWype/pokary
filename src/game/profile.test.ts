@@ -191,7 +191,7 @@ describe('the guild', () => {
     const p = bankRun(oddaProfile(), finished('won', 0, 0, 'huntingWoods'));
     const cap = rosterCap(p);
     const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ ...p.roster.heroes[0], id: `extra${i}` }));
-    const full = { ...p, gold: 1000, buildings: { workshop: { state: 'built' as const } }, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
+    const full = { ...p, gold: 1000, materials: { ...p.materials, stone: 10 }, buildings: { workshop: { state: 'built' as const } }, roster: { ...p.roster, heroes: [...p.roster.heroes, ...filler(cap - p.roster.heroes.length)] } };
     expect(rosterFull(full)).toBe(true);
     expect(claimRecruit(full, 0)).toBe(full);
     expect(full.freeRecruit).toMatchObject({ claimed: false });
@@ -281,7 +281,7 @@ describe('cleared locations and banked materials', () => {
   it('a new profile starts empty on cleared, materials and seenUnlocks', () => {
     const p = profile();
     expect(p.cleared).toEqual({});
-    expect(p.materials).toEqual({ ore: 0, provisions: 0, timber: 0 });
+    expect(p.materials).toEqual({ ore: 0, provisions: 0, timber: 0, stone: 0 });
     expect(p.seenUnlocks).toEqual([]);
   });
 });

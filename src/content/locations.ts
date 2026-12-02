@@ -10,10 +10,11 @@ import { caveTemplates } from './templates/cave';
 import { mineTemplates } from './templates/mine';
 import { cellarTemplates, trailTemplates } from './templates/trail';
 import { woodsTemplates } from './templates/woods';
+import { ravineTemplates } from './templates/ravine';
 import type { MaterialId } from './materials';
 
-/** The room types a dungeon's free cells are drawn from (felledTree is the woods' own). */
-type FillableRoomType = Exclude<RoomType, 'start' | 'boss' | 'felledTree'>;
+/** The room types a dungeon's free cells are drawn from (felledTree is the woods' own, rockfall the ravine's). */
+type FillableRoomType = Exclude<RoomType, 'start' | 'boss' | 'felledTree' | 'rockfall'>;
 
 /** The restless dead (§2 of doc/design/new-dungeons-prompt.md): what rises, when, and what finishes it for good. */
 export type RestlessRules = {
@@ -68,7 +69,7 @@ export type LocationDef = {
   /** Consumables only this location drops, added to lootRules.consumables. */
   extraConsumables?: { itemId: string; weight: number }[];
   /** The materials banked from this location's rooms, per room slot (§5; the mine keeps exactly its ore numbers). */
-  materials?: Partial<Record<MaterialId, { fight?: [number, number]; loot?: [number, number]; boss?: [number, number]; felledTree?: [number, number] }>>;
+  materials?: Partial<Record<MaterialId, { fight?: [number, number]; loot?: [number, number]; boss?: [number, number]; felledTree?: [number, number]; rockfall?: [number, number]; sideRoom?: [number, number] }>>;
   /** The location's own pixel art: the map panel's floor tile, the Set Out card's emblem and vignette. */
   art: { floor: ImageSourcePropType; emblem: ImageSourcePropType; vignette: ImageSourcePropType };
 };
@@ -166,6 +167,35 @@ export const locations: LocationDef[] = [
       floor: require('../../assets/images/map/forest_floor.png'),
       emblem: require('../../assets/images/locations/woods_emblem.png'),
       vignette: require('../../assets/images/locations/woods_vignette.png'),
+    },
+  },
+  {
+    id: 'ravine',
+    name: 'The Ravine',
+    emoji: '⛰️',
+    tier: 1,
+    kind: 'repeatable',
+    templates: ravineTemplates,
+    pools: ['ravineDepths'],
+    threatWeights: { traps: 4, beasts: 3, darkness: 2 },
+    advice: 'Torches for the dark, and a pick or a cunning hand for the side door.',
+    unlock: { flag: 'ravineHeard' },
+    // Six torches, then the dark. PLACEHOLDER, tune.
+    torches: 6,
+    // The ravine's own room weights for a small map (act-one-part-3 §3). PLACEHOLDER, tune.
+    roomWeights: { fight: 4, loot: 2, rockfall: 2, nothing: 1 },
+    // The brood mother at the bottom, alone or with a burrow spider: base × ravineDepths × this scale, nothing else. PLACEHOLDER, re-tune after cooldowns (scripts/pace/ravine.ts).
+    endRoom: { enemies: ['ravineBroodMother'], scale: 1.0, also: { mob: 'ravineBurrowSpider', chance: 0.5 } },
+    // A bit above the woods: a full clear pays about 30 to 40 gold, the side room its own purse. PLACEHOLDER, tune.
+    rewards: { gold: { fight: [3, 6], loot: [6, 14], boss: [14, 20], sideRoom: [8, 15] } },
+    // Stone: every won fight 0–1 (the wreckers carry it, the spiders don't — the range keeps the average), more from the rest. A full clear with the side room gives about 8 to 11. PLACEHOLDER, tune.
+    materials: {
+      stone: { fight: [0, 1], loot: [2, 3], rockfall: [3, 3], sideRoom: [3, 4], boss: [3, 3] },
+    },
+    art: {
+      floor: require('../../assets/images/map/ravine_rock.png'),
+      emblem: require('../../assets/images/locations/ravine_emblem.png'),
+      vignette: require('../../assets/images/locations/ravine_vignette.png'),
     },
   },
   {

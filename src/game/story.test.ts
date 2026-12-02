@@ -1,9 +1,9 @@
-import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, larderTeaseLine, oddaTeaseLines, portraits, storyCards, storySequences, teaseCard } from '@/content/story';
+import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, larderTeaseLine, oddaTeaseLines, portraits, storyCards, storyRules, storySequences, teaseCard } from '@/content/story';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { bankRun, newProfile, startingOffer } from './profile';
-import { cardFromSeen, markCardSeen, markEntrySeen, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
+import { cardFromSeen, markCardSeen, markEntrySeen, markRavineCalling, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
 
 // Asset requires all resolve to the same stub here; tell the two escape-2 voices apart.
 jest.mock('../../assets/audio/narration/escape_2_f.m4a', () => 'escape_2_f');
@@ -24,7 +24,7 @@ describe('the story flags follow the runs', () => {
     expect(storyAfterRun(newStory(), finished('won', 'goblinTrail')).flags.oddaRescued).toBe(true);
     expect(storyAfterRun(newStory(), finished('left', 'tavernCellar')).flags.cellarCleared).toBe(false);
     expect(storyAfterRun(newStory(), finished('wiped', 'goblinTrail')).flags.oddaRescued).toBe(false);
-    expect(storyAfterRun(newStory(), finished('won', 'cave')).flags).toEqual({ escaped: false, cellarCleared: false, oddaRescued: false, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false });
+    expect(storyAfterRun(newStory(), finished('won', 'cave')).flags).toEqual({ ...newStory().flags });
     // Setting a flag twice changes nothing.
     const once = storyAfterRun(newStory(), finished('won', 'goblinTrail'));
     expect(storyAfterRun(once, finished('won', 'goblinTrail'))).toBe(once);
@@ -45,11 +45,45 @@ describe('storyBeat', () => {
     expect(storyBeat(escaped)).toBe('cellar');
     const cellar = { story: { ...newStory(), flags: { ...newStory().flags, escaped: true, cellarCleared: true, oddaRescued: false } } };
     expect(storyBeat(cellar)).toBe('trail');
-    const odda = { story: { ...newStory(), flags: { escaped: true, cellarCleared: true, oddaRescued: true, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false } } };
-    // After Odda the beat is the woods until the kitchen opens.
+    const odda = { story: { ...newStory(), flags: { ...newStory().flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
+    // After Odda the beat is the woods until the cries are heard and the kitchen opens.
     expect(storyBeat(odda)).toBe('woods');
-    const kitchen = { story: { ...newStory(), flags: { ...odda.story.flags, kitchenOpen: true }, quests: { larder: { delivered: 40, done: true } } } };
+    const kitchen = { story: { ...newStory(), flags: { ...newStory().flags, escaped: true, cellarCleared: true, oddaRescued: true, kitchenOpen: true }, quests: { larder: { delivered: 40, done: true } } } };
     expect(storyBeat(kitchen)).toBe('kitchen');
+  });
+
+  it("gains 'ravine' while Marrow waits, even with the kitchen open (the ravine is the earlier step)", () => {
+    const flags = { ...newStory().flags, escaped: true, cellarCleared: true, oddaRescued: true, ravineHeard: true };
+    expect(storyBeat({ story: { ...newStory(), flags } })).toBe('ravine');
+    // The kitchen open doesn't jump the queue: the ravine is §3.4, the kitchen §3.6.
+    const kitchenToo = { story: { ...newStory(), flags: { ...flags, kitchenOpen: true }, quests: { larder: { delivered: 40, done: true } } } };
+    expect(storyBeat(kitchenToo)).toBe('ravine');
+    // Once Marrow is rescued, the kitchen is the step again (finished or not).
+    expect(storyBeat({ story: { ...newStory(), flags: { ...flags, marrowRescued: true } } })).toBe('woods');
+    expect(storyBeat({ story: { ...kitchenToo.story, flags: { ...kitchenToo.story.flags, marrowRescued: true } } })).toBe('kitchen');
+  });
+});
+
+describe('the cries for help', () => {
+  it('ravineCalling is set at the cries’ mark of provisions brought home, and not one below', () => {
+    expect(markRavineCalling(newStory(), storyRules.criesAt).flags.ravineCalling).toBe(true);
+    expect(markRavineCalling(newStory(), storyRules.criesAt - 1).flags.ravineCalling).toBe(false);
+    // Delivered provisions count too (the “brought home in total” rule).
+    const delivered = { ...newStory(), quests: { larder: { delivered: 20, done: false } } };
+    expect(markRavineCalling(delivered, storyRules.criesAt - 20).flags.ravineCalling).toBe(true);
+    // Set once: after the flag, nothing changes.
+    const calling = markRavineCalling(newStory(), storyRules.criesAt);
+    expect(markRavineCalling(calling, 0)).toBe(calling);
+    // Already heard: the flag stays as it was.
+    const heard = { ...newStory(), flags: { ...newStory().flags, ravineHeard: true } };
+    expect(markRavineCalling(heard, storyRules.criesAt).flags.ravineCalling).toBe(false);
+  });
+
+  it('bankRun sets ravineCalling when the provisions brought home reach the mark', () => {
+    const at = { ...profile(), materials: { ...profile().materials, provisions: storyRules.criesAt } };
+    expect(bankRun(at, finished('left', 'huntingWoods')).story.flags.ravineCalling).toBe(true);
+    const below = { ...profile(), materials: { ...profile().materials, provisions: storyRules.criesAt - 1 } };
+    expect(bankRun(below, finished('left', 'huntingWoods')).story.flags.ravineCalling).toBe(false);
   });
 });
 

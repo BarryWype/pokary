@@ -436,6 +436,19 @@ export const bakedFx = {
       { source: require('../../assets/fx/fuse/fuse-0.png'), size: [144,104] },
     ],
   },
+  "cart-flame": {
+    frame: [6,10],
+    pivot: [3,18],
+    frames: 48,
+    fps: 12,
+    columns: 9,
+    perSheet: 612,
+    loop: true,
+    still: 24,
+    sheets: [
+      { source: require('../../assets/fx/cart-flame/cart-flame-0.png'), size: [54,60] },
+    ],
+  },
   "charge-blast": {
     frame: [250,208],
     pivot: [125,176],

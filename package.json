@@ -53,6 +53,7 @@
     "lint": "expo lint",
     "pace": "node scripts/pace/build.mjs && node node_modules/.cache/pace.cjs",
     "pace:woods": "node scripts/pace/build-woods.mjs && node node_modules/.cache/woods.cjs",
+    "pace:ravine": "node scripts/pace/build-ravine.mjs && node node_modules/.cache/ravine.cjs",
     "fx:bake": "tsx scripts/fx/bake.mjs"
   },
   "private": true,

@@ -137,3 +137,35 @@ describe('a rescued story ally', () => {
     expect(useGameStore.getState().profile!.story.flags.tamsinRescued).toBe(true);
   });
 });
+
+describe("Marrow's rescue", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useGameStore.setState({ offer: null, profile: null, run: null, pendingSeen: [] });
+  });
+
+  it('freeMarrow spends the torch, rescues him for good (a wipe keeps the flag) and opens the shop, stocked from now', async () => {
+    useGameStore.getState().beginOffer();
+    useGameStore.getState().startGame(useGameStore.getState().offer!.slice(0, 3).map((r) => r.hero.id));
+    useGameStore.getState().updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, escaped: true, oddaRescued: true, ravineHeard: true } } }));
+    useGameStore.getState().startRun('ravine');
+    const run = useGameStore.getState().run!;
+    const room = Object.values(run.map.rooms).find((r) => r.marrow)!;
+    // Walk the run straight into his room (the map walk to it is covered elsewhere).
+    useGameStore.getState().updateRun((r) => ({ ...r, at: room.id, visited: [...r.visited, room.id] }));
+    useGameStore.getState().freeMarrow();
+    const after = useGameStore.getState();
+    expect(after.run!.torches).toBe(run.torches - 1);
+    expect(after.run!.map.rooms[room.id].marrow).toBeUndefined();
+    expect(after.profile!.story.flags.marrowRescued).toBe(true);
+    // The shop opened at his rescue: tier 0, stocked now, its clock counting from here.
+    expect(after.profile!.shop.tier).toBe(0);
+    expect(Object.keys(after.profile!.shop.stock)).toEqual(expect.arrayContaining(['healingPotion', 'lockpick']));
+    expect(after.profile!.shop.restockedAt).toBe(after.profile!.roomsExplored);
+    // A wipe afterwards keeps the rescue.
+    useGameStore.getState().updateRun((r) => ({ ...r, status: 'wiped' as const }));
+    useGameStore.getState().bankRun();
+    expect(useGameStore.getState().profile!.story.flags.marrowRescued).toBe(true);
+    expect(useGameStore.getState().run).toBeNull();
+  });
+});

@@ -5,7 +5,7 @@ import { deliverLarder, larderNeed } from './larder';
 
 const offer = startingOffer('larder-test');
 const profile = (): Profile => newProfile(offer, [offer[0].hero.id, offer[1].hero.id, offer[2].hero.id], 'larder-test');
-const withProvisions = (n: number): Profile => ({ ...profile(), materials: { ore: 0, provisions: n, timber: 0 } });
+const withProvisions = (n: number): Profile => ({ ...profile(), materials: { ore: 0, provisions: n, timber: 0, stone: 0 } });
 const withDelivered = (n: number, provisions = 0): Profile => ({
   ...withProvisions(provisions),
   story: { ...profile().story, quests: { larder: { delivered: n, done: n >= storyRules.larderGoal } } },

@@ -27,7 +27,7 @@ import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
 import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, storySequences, type StoryCardDef } from '@/content/story';
-import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
+import { buildings, buildTutorial, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
@@ -125,13 +125,29 @@ function Hall() {
   const [tag, setTag] = useState<VillageBuilding | null>(null);
   // A hall story beat, shown once when the hall regains focus: the cellar-cleared cards, then Odda's terms after the rescue.
   const [beatCard, setBeatCard] = useState<StoryCardDef[] | null>(null);
+  // Odda's lockpick card, shown once the first time the hall shows after the cries are heard (act-one-part-3 §3).
+  // The lockpick lands with the card appearing (once, by flag), so an app kill mid-card can't lose it or double it.
+  const [lockpickCard, setLockpickCard] = useState<StoryCardDef[] | null>(null);
   useFocusEffect(
     useCallback(() => {
       const p = useGameStore.getState().profile;
       if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard(storySequences.cellar.map((id) => storyCards[id]));
       else if (p && p.story.flags.oddaRescued && !p.story.seenCards.includes('odda-2')) setBeatCard(storySequences.oddaHall.map((id) => storyCards[id]));
+      if (p && p.story.flags.ravineHeard && !p.story.flags.ravineLockpick) {
+        setLockpickCard([storyCards['ravine-lockpick-1']]);
+        useGameStore.getState().updateProfile((pf) => ({
+          ...pf,
+          lockpicks: pf.lockpicks + 1,
+          story: markCardSeen({ ...pf.story, flags: { ...pf.story.flags, ravineLockpick: true } }, storyCards['ravine-lockpick-1']),
+        }));
+      }
     }, []),
   );
+  // The lockpick's pickup, over the nav bar's inventory button, as the card closes.
+  const lockpickDone = useCallback(() => {
+    setLockpickCard(null);
+    playFx('lockpick', actOneFx.lockpick);
+  }, [playFx]);
   // A one-off glint on the inn the first time each wanderer appears at the door.
   const wandererSeen = useRef<string | null>(null);
   const wanderer = profile?.story.recruits.wanderer ?? null;
@@ -227,13 +243,14 @@ function Hall() {
           <Text style={styles.guildLine}>{`${villageNames.guild} · ${profile.runsPlayed} runs`}</Text>
         </View>
         <View style={styles.counters}>
-          {/* Banked provisions and timber sit next to the gold, but only once some have ever been banked (none before the woods). */}
+          {/* Banked provisions, timber and stone sit next to the gold, but only once some have ever been banked (none before the woods). */}
           {profile.materials.provisions > 0 || profile.materials.timber > 0 || profile.story.quests.larder.delivered > 0 ? (
             <>
               <IconLabel emoji={materials.provisions.emoji} icon={materials.provisions.icon} label={String(profile.materials.provisions)} size={20} />
               <IconLabel emoji={materials.timber.emoji} icon={materials.timber.icon} label={String(profile.materials.timber)} size={20} />
             </>
           ) : null}
+          {profile.materials.stone > 0 ? <IconLabel emoji={materials.stone.emoji} icon={materials.stone.icon} label={String(profile.materials.stone)} size={20} /> : null}
           <View>
             <IconLabel emoji="🪙" label={`${profile.gold} gold`} size={20} />
             <View pointerEvents="none" style={styles.goldFx}>
@@ -246,8 +263,8 @@ function Hall() {
         tier={profile.innTier}
         open={open}
         onSelect={(b) => {
-          // The shuttered shop's panel is not reachable before Odda.
-          if (b === 'shop' && !bridgeOpen(profile)) return;
+          // The shop's panel waits for Marrow's rescue (act-one-part-3 §5): the bridge no longer gates it.
+          if (b === 'shop' && !profile.story.flags.marrowRescued) return;
           setNav(null);
           setOpen(open === b ? null : b);
         }}
@@ -256,12 +273,16 @@ function Hall() {
         highlight={tag}
         shopTier={profile.shop.tier}
         lit={bridgeOpen(profile)}
-        shopOpen={bridgeOpen(profile)}
+        shopStage={shopStageOf(profile.story.flags.marrowRescued, profile.shop.tier)}
         kitchen={profile.story.flags.kitchenOpen}
       />
       <View pointerEvents="none" style={styles.wandererFx}>
         {fx.fxAt('wanderer', { style: styles.fxFoot })}
         {fx.fxAt('kitchen', { style: styles.fxFoot })}
+      </View>
+      {/* The lockpick's pickup, over the nav bar's inventory button. */}
+      <View pointerEvents="none" style={styles.lockpickFx}>
+        {fx.fxAt('lockpick', { style: styles.fxFoot })}
       </View>
       <BronzeFrame size="large" frameKey="hall-panel" style={styles.lower}>
         <ScrollView style={styles.lowerScroll} contentContainerStyle={styles.lowerContent}>
@@ -318,6 +339,13 @@ function Hall() {
           cards={beatCard}
           onShow={(card) => useGameStore.getState().updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
           onDone={() => setBeatCard(null)}
+        />
+      ) : null}
+      {lockpickCard ? (
+        <StoryCard
+          cards={lockpickCard}
+          onShow={() => {}}
+          onDone={lockpickDone}
         />
       ) : null}
     </View>
@@ -431,6 +459,8 @@ const styles = StyleSheet.create({
   goldFx: { position: 'absolute', left: '50%', top: '100%' },
   /** Over the inn on the frieze, where a wanderer's glint plays. */
   wandererFx: { position: 'absolute', left: '18%', top: '16%' },
+  /** Over the nav bar's inventory button, where the lockpick's pickup plays. */
+  lockpickFx: { position: 'absolute', left: '31%', bottom: 44 },
   /** The Zs' top-left, by the card's top-right corner. */
   sleep: { position: 'absolute', right: 96, top: 4 },
   screen: { flex: 1, backgroundColor: ui.background },

@@ -33,11 +33,11 @@ const goldOf = (location: LocationDef, type: string) => location.rewards?.gold?.
 const xpOf = (location: LocationDef, type: string) => location.rewards?.xp?.[type] ?? lootRules.xp[type] ?? 0;
 
 /** The loot slot a room type rolls its materials from. */
-const slotOf = (type: string) => (type === 'boss' ? 'boss' : type === 'loot' ? 'loot' : type === 'felledTree' ? 'felledTree' : 'fight') as 'fight' | 'loot' | 'boss' | 'felledTree';
+const slotOf = (type: string) => (type === 'boss' ? 'boss' : type === 'loot' ? 'loot' : type === 'felledTree' ? 'felledTree' : type === 'rockfall' ? 'rockfall' : 'fight') as 'fight' | 'loot' | 'boss' | 'felledTree' | 'rockfall' | 'sideRoom';
 
 /** The materials a room type can bank for this location: each material's own range for the slot. */
 const materialsOf = (location: LocationDef, type: string): { id: MaterialId; range: [number, number] }[] => {
-  const slot = slotOf(type);
+  const slot = type === 'sideRoom' ? 'sideRoom' : slotOf(type);
   return Object.entries(location.materials ?? {}).flatMap(([id, spec]) => {
     const range = spec?.[slot];
     return range ? [{ id: id as MaterialId, range }] : [];
@@ -71,6 +71,24 @@ export function lootRoom(room: Room, location: LocationDef): Reward[] {
 export function felledTreeLoot(room: Room, location: LocationDef): Reward[] {
   const rng = createRng(`${room.seed}|felled`);
   return materialsOf(location, 'felledTree').map(({ id, range }) => ({ kind: 'material' as const, id, amount: roll(rng, range) }));
+}
+
+/** A rockfall's finds: the location's rockfall materials (stone in the ravine). */
+export function rockfallLoot(room: Room, location: LocationDef): Reward[] {
+  const rng = createRng(`${room.seed}|rockfall`);
+  return materialsOf(location, 'rockfall').map(({ id, range }) => ({ kind: 'material' as const, id, amount: roll(rng, range) }));
+}
+
+/**
+ * A side room's finds (act-one-part-3 §3): its own, better table — the
+ * location's sideRoom gold, one consumable, and its sideRoom materials.
+ */
+export function sideRoomLoot(room: Room, location: LocationDef): Reward[] {
+  const rng = createRng(`${room.seed}|sideroom`);
+  const finds: Reward[] = [{ kind: 'gold', amount: roll(rng, goldOf(location, 'sideRoom')) }];
+  finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
+  for (const { id, range } of materialsOf(location, 'sideRoom')) finds.push({ kind: 'material', id, amount: roll(rng, range) });
+  return finds;
 }
 
 /** Finds added to the run's loot. */

@@ -246,7 +246,8 @@ describe('the screens', () => {
 
   it('opens the hall’s building panels from the frieze and renovates the inn (workshop built)', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 100, buildings: { workshop: { state: 'built' } }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true, tamsinRescued: true } } }, run: null });
+      // The renovation costs gold and stone now (act-one-part-3 §6).
+      useGameStore.setState({ profile: { ...profile, gold: 100, materials: { ...profile.materials, stone: 10 }, buildings: { workshop: { state: 'built' } }, story: { ...profile.story, flags: { ...profile.story.flags, kitchenOpen: true, tamsinRescued: true, marrowRescued: true } } }, run: null });
     });
     const tree = render(<Home />);
     expect(textOf(tree)).toContain('Dungeons');
@@ -266,8 +267,8 @@ describe('the screens', () => {
     // Tapping the open building again closes back to the guild overview.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'The Sleeping Boar, tavern' })[0].props.onPress());
     expect(textOf(tree)).toContain('The Guild Hall');
-    // The shop building opens the store panel, the site a locked one.
-    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's Goods, shop" })[0].props.onPress());
+    // The shop spot is Marrow's cart at tier 0 (act-one-part-3-shop-cart-prompt.md §2); it opens the store panel, the site a locked one.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: "Marrow's cart, shop" })[0].props.onPress());
     expect(textOf(tree)).toContain("Marrow's Goods");
     expect(textOf(tree)).toContain('Tap an item to see what it does.');
     act(() => screen!.unmount());
@@ -836,7 +837,8 @@ describe('the screens', () => {
 
   it('shows the store between runs and buys a stocked consumable with banked gold', () => {
     act(() => {
-      useGameStore.setState({ profile: { ...profile, gold: 40 }, run: null });
+      // The shop opens with Marrow's rescue (act-one-part-3 §5), not the bridge.
+      useGameStore.setState({ profile: { ...profile, gold: 40, story: { ...profile.story, flags: { ...profile.story.flags, marrowRescued: true } } }, run: null });
     });
     const tree = render(<Shop />);
     expect(textOf(tree)).toContain('40 gold');

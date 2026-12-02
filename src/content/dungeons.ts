@@ -143,9 +143,34 @@ const forestEdge: DungeonDef = {
   xp: 30,
 };
 
+// The Ravine's pool (act-one-part-3 §3): spiders and wreckers, most rooms one or the other.
+const ravineDepths: DungeonDef = {
+  id: 'ravineDepths',
+  name: 'Ravine Depths',
+  emoji: '🕸️',
+  tier: 1,
+  encounterCount: [4, 5],
+  encounters: [
+    // Spiders: the burrow's own, at the ravine's strength.
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'ravineWebling', count: 2 }, { mobId: 'ravineBurrowSpider', count: 1 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'ravineBurrowSpider', count: 2 }] },
+    { type: 'fight', weight: 1, mobs: [{ mobId: 'ravineBroodGuard', count: 1 }, { mobId: 'ravineWebling', count: 1 }] },
+    // Wreckers: the cove's smugglers down in the ravine.
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'ravineCutpurse', count: 2 }] },
+    { type: 'fight', weight: 2, mobs: [{ mobId: 'ravineCutpurse', count: 1 }, { mobId: 'ravineSmuggler', count: 1 }] },
+    { type: 'fight', weight: 1, mobs: [{ mobId: 'ravineSmuggler', count: 2 }] },
+    // And the odd mixed room.
+    { type: 'fight', weight: 1, mobs: [{ mobId: 'ravineBroodGuard', count: 1 }, { mobId: 'ravineCutpurse', count: 1 }] },
+  ],
+  // Never drawn (the ravine's X room is its own endRoom); the brood mother stands in for the pool.
+  boss: bossById.broodMother,
+  gold: [3, 6],
+  xp: 30,
+};
+
 export const dungeons: DungeonDef[] = [ratCellar, goblinWarren];
 /** Pools the new locations draw from, on top of PQ's `dungeons`. */
-export const locationPools: DungeonDef[] = [oldGraveyard, chapelCrypt, koboldDiggings, deepWorkings, forestEdge];
+export const locationPools: DungeonDef[] = [oldGraveyard, chapelCrypt, koboldDiggings, deepWorkings, forestEdge, ravineDepths];
 export const dungeonById: Record<string, DungeonDef> = Object.fromEntries([...dungeons, ...locationPools].map((d) => [d.id, d]));
 
 export const expeditionRules = {

@@ -1,6 +1,7 @@
 import { buildings as buildingDefs } from '@/content/village';
 
 import type { Profile } from '../profile';
+import { canAfford, pay } from './costs';
 
 // The buildings that rise on rubble sites. The workshop is the key to the
 // rest of the village: until it stands, the inn renovations are locked and the
@@ -19,22 +20,24 @@ export type BuildingState =
     unlocksShown?: boolean };
 
 /**
- * Starts a building's work, paying its cost. The workshop's cost is coin and
- * timber (Tamsin's price): both are charged. Refuses (returns the profile
- * unchanged) when either is short, the story hasn't reached the builder
- * (tamsinRescued), or it isn't `none`.
+ * Starts a building's work, paying its cost (gold and materials, both
+ * charged). Refuses (returns the profile unchanged) when any part is short,
+ * the story hasn't reached the builder (tamsinRescued), or it isn't `none`.
+ * Starting the workshop is one of the cries' triggers (act-one-part-3 §2):
+ * the ravine starts calling.
  */
 export function startBuilding(profile: Profile, id: BuildingId): Profile {
   const def = buildingDefs[id];
   const current = profile.buildings[id];
   if (!def || current.state !== 'none') return profile;
   if (id === 'workshop' && !profile.story.flags.tamsinRescued) return profile;
-  if (profile.gold < def.cost.gold || (profile.materials.timber ?? 0) < (def.cost.timber ?? 0)) return profile;
+  if (!canAfford(profile, def.cost)) return profile;
+  const paid = pay(profile, def.cost);
   return {
-    ...profile,
-    gold: profile.gold - def.cost.gold,
-    materials: { ...profile.materials, timber: (profile.materials.timber ?? 0) - (def.cost.timber ?? 0) },
-    buildings: { ...profile.buildings, [id]: { state: 'building', startedAt: profile.roomsExplored } },
+    ...paid,
+    // The cries: the first time the workshop's work starts, the ravine starts calling.
+    story: paid.story.flags.ravineCalling ? paid.story : { ...paid.story, flags: { ...paid.story.flags, ravineCalling: true } },
+    buildings: { ...paid.buildings, [id]: { state: 'building', startedAt: profile.roomsExplored } },
   };
 }
 

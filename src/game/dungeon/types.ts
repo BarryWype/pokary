@@ -23,7 +23,7 @@ export type MapTemplate = {
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
 export type Wing = 'A' | 'B' | 'C';
 
-export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss' | 'felledTree';
+export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss' | 'felledTree' | 'rockfall';
 
 export type Room = {
   /** "x,y". */
@@ -43,6 +43,10 @@ export type Room = {
   keyFor?: Wing;
   /** A story ally cornered in this room (Tamsin in the woods): he fights on the hero side at this HP. */
   ally?: { id: string; hp: number };
+  /** The room behind a locked side door: a loot room with its own, better table. */
+  sideRoom?: true;
+  /** Marrow pinned under his cart (act-one-part-3 §4): no fight, just the torch to free him. */
+  marrow?: true;
 };
 
 /** A door between two rooms; a locked one opens with Cunning or a lockpick (side) or with the keys (boss). */
@@ -97,6 +101,8 @@ export type RunState = {
   loot: RunLoot;
   pending: Pending | null;
   status: 'exploring' | 'won' | 'left' | 'wiped';
+  /** The cries are sounding on this woods run (act-one-part-3 §2): the line and the edge marker are up. */
+  cries?: boolean;
   /** The room whose cave-in trap last sprung, for the map's effect. Transient: never written to the save. */
   lastCaveIn?: string;
   /** A story ally rescued in this run's fight (e.g. 'tamsin'), set when the fight is won; the store reads it at finishFight. */

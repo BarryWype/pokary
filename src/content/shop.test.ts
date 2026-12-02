@@ -8,7 +8,10 @@ test('every consumable has a store price, and the lockpick too', () => {
 
 test('the shop tiers ascend from the free stall, and stock only priced items', () => {
   expect(shopTiers.map((t) => t.tier)).toEqual([0, 1, 2]);
-  expect(shopTiers[0].cost).toBe(0);
+  expect(shopTiers[0].cost).toEqual({ gold: 0 });
+  // Part 3's tier costs (PLACEHOLDER, tune): tier 1 timber, tier 2 stone.
+  expect(shopTiers[1].cost).toEqual({ gold: 100, timber: 10 });
+  expect(shopTiers[2].cost).toEqual({ gold: 200, stone: 15 });
   for (const t of shopTiers) {
     for (const s of t.stock) expect(shopPrices[s.itemId]).toBeGreaterThan(0);
     for (const id of 'extrasPool' in t ? t.extrasPool : []) expect(shopPrices[id]).toBeGreaterThan(0);

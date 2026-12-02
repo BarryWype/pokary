@@ -1,16 +1,16 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from 'react-native-reanimated';
+import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, withDelay, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
-import { shopFx, villageFx, workshopFx } from '@/content/fx';
+import { actOneFx, shopFx, villageFx, workshopFx } from '@/content/fx';
 import { bakedFx } from '@/content/fx.generated';
 
-import { preOddaGates, sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, kitchenSmoke, workshopSmokeEmitters, villageNames, type VillageBuilding } from '@/content/village';
+import { sitePanel, villageArt, villageAtmosphere as A, villageBoxes, villageDayHours, villageFrieze as F, villageGlows, villageHotspots, villageLabels, innSmokeEmitters, kitchenSmoke, workshopSmokeEmitters, villageNames, type ShopStage, type VillageBuilding } from '@/content/village';
 import { villageLayout as computeLayout } from '@/game/village/layout';
 import type { InnTier } from '@/game/types';
 import { bronze, ui } from '@/theme';
@@ -44,8 +44,8 @@ type Props = {
   shopTier?: number;
   /** The inn is lit (after Odda): before that, no lights layer and no smoke. */
   lit?: boolean;
-  /** The shop is open (after Odda): before that it is shuttered and its panel unreachable. */
-  shopOpen?: boolean;
+  /** The shop spot's stage: the empty plot before Marrow's rescue, his cart at shop tier 0, the building from tier 1 up. */
+  shopStage?: ShopStage;
   /** The kitchen is open: the inn's chimney gets a second, thicker plume. */
   kitchen?: boolean;
 };
@@ -55,6 +55,9 @@ const H_PT = F.heightWu * P;
 
 /** The player's pan position, kept for the session (not persisted). */
 let rememberedX: number | null = null;
+
+/** Whether the one-off nav-glint over Marrow's cart has played this session (not persisted). */
+let cartGlinted = false;
 
 const cxOf = (l: ReturnType<typeof computeLayout>, b: VillageBuilding) =>
   b === 'inn' ? l.inn.cx : b === 'shop' ? l.shop.cx : l.sites.find((s) => s.id === b)!.cx;
@@ -68,7 +71,7 @@ const isDay = () => {
   return h >= villageDayHours.start && h < villageDayHours.end;
 };
 
-export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier, lit = true, shopOpen = true, kitchen = false }: Props) {
+export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlight, shopTier, lit = true, shopStage = 'building', kitchen = false }: Props) {
   const reduceMotion = useReducedMotion();
   // The frieze is full-width, so the window width is the frame width; onLayout keeps it honest on rotation.
   const { width: windowWidth } = useWindowDimensions();
@@ -148,6 +151,53 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
   }, [prevWs, wsFade, clearPrevWs, playFx]);
   const wsFadeStyle = useAnimatedStyle(() => ({ opacity: wsFade.value }));
 
+  // The shop spot's stage swap (plot → cart on Marrow's rescue, cart → building on the tier 1
+  // upgrade): same cross-fade as the inn, with dust at the spot's foot. The rescue also gets
+  // part 3's one-off nav-glint over the cart; the upgrade's burst is the shopTier effect below.
+  const [shownShop, setShownShop] = useState(shopStage);
+  const [prevShop, setPrevShop] = useState<ShopStage | null>(null);
+  if (shownShop !== shopStage) {
+    setShownShop(shopStage);
+    setPrevShop(reduceMotion ? null : shownShop);
+  }
+  const shopFade = useSharedValue(1);
+  const clearPrevShop = useCallback(() => setPrevShop(null), []);
+  useEffect(() => {
+    if (prevShop === null) return;
+    shopFade.value = 0;
+    shopFade.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }, (done) => {
+      if (done) runOnJS(clearPrevShop)();
+    });
+    playFx('shop-dust', villageFx.renovate.dust);
+    if (shopStage === 'cart' && !cartGlinted) {
+      cartGlinted = true;
+      playFx('cart-glint', actOneFx.shopOpen);
+    }
+  }, [prevShop, shopStage, shopFade, clearPrevShop, playFx]);
+  const shopFadeStyle = useAnimatedStyle(() => ({ opacity: shopFade.value }));
+
+  // The one-off glint over the cart the first time the hall shows it after Marrow's rescue
+  // (when the frieze mounted already at the cart stage, the swap above never ran).
+  useEffect(() => {
+    if (shopStage === 'cart' && !cartGlinted) {
+      cartGlinted = true;
+      playFx('cart-glint', actOneFx.shopOpen);
+    }
+  }, [shopStage, playFx]);
+
+  // Whether the shop spot is on screen, so the cart lantern's loops can rest while it is scrolled away.
+  const [cartVisible, setCartVisible] = useState(true);
+  const noteScroll = useCallback(
+    (x: number, l: ReturnType<typeof computeLayout>, frameW: number) => {
+      rememberedX = x;
+      const left = (l.shop.cx + villageBoxes.shop.cart.x) * P - x;
+      const right = left + villageBoxes.shop.cart.w * P;
+      const visible = right > -40 && left < frameW + 40;
+      setCartVisible((v) => (v === visible ? v : visible));
+    },
+    [],
+  );
+
   // While the workshop is under construction, now and then a small brass spark at
   // the frame, as if someone were hammering. Pauses when the hall isn't focused.
   useEffect(() => {
@@ -223,15 +273,20 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
     />
   );
 
+  // The shop spot's stage: the empty plot has no tap target; the cart and the building do.
+  const shopHot = villageHotspots.shop[shopStage];
   const targets: { b: VillageBuilding; cx: number; hot: { x: number; y: number; w: number; h: number } }[] = [
     { b: 'inn', cx: layout.inn.cx, hot: villageHotspots.inn[tier] },
-    { b: 'shop', cx: layout.shop.cx, hot: villageHotspots.shop },
+    ...(shopHot ? [{ b: 'shop' as const, cx: layout.shop.cx, hot: shopHot }] : []),
     ...layout.sites.map((s) => ({
       b: s.id,
       cx: s.cx,
       hot: s.id === 'west' && workshop.state !== 'none' ? villageHotspots.workshop[wsStage] : villageHotspots.site,
     }) as const),
   ];
+
+  /** The shop spot's base sprite and box for a stage (the plot and the cart share one box). */
+  const shopSprite = (stage: ShopStage) => (stage === 'plot' ? villageArt.shop.plot : stage === 'cart' ? villageArt.shop.cart.base : villageArt.shop.building.base);
 
   return (
     <BronzeFrame size="large" frameKey="village-frieze" edges={{ top: true, bottom: true, left: false, right: false }} style={styles.frame}>
@@ -244,7 +299,7 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
           contentOffset={{ x: initialX, y: 0 }}
           scrollEventThrottle={16}
           onScroll={(e) => {
-            rememberedX = e.nativeEvent.contentOffset.x;
+            if (layout) noteScroll(e.nativeEvent.contentOffset.x, layout, frameWidth);
           }}
           onContentSizeChange={() => {
             // Android ignores contentOffset: apply the starting offset once, without animation.
@@ -270,7 +325,8 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
             {/* 2. warm glows (the only scaled sprite) */}
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glowStyle]}>
               {glow(layout.inn.cx, villageGlows.inn[tier])}
-              {glow(layout.shop.cx, villageGlows.shop)}
+              {/* The shop spot's glow, behind the buildings like the others: the building's, or the cart's pool on its lantern; the plot has none. */}
+              {shopStage === 'building' ? glow(layout.shop.cx, villageGlows.shop.building!) : shopStage === 'cart' ? glow(layout.shop.cx, villageGlows.shop.cart!) : null}
               {glow(layout.lamp.cx, villageGlows.lamp)}
               {workshop.state !== 'none' ? glow(layout.sites[0].cx, villageGlows.workshop[wsStage]) : null}
             </Animated.View>
@@ -287,7 +343,30 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
             )}
             {building(layout.sites[1].cx, villageBoxes.rubble, villageArt.rubble.east)}
             {building(layout.lamp.cx, villageBoxes.lamp, villageArt.lamp.base)}
-            {building(layout.shop.cx, villageBoxes.shop, villageArt.shop.base)}
+            {/* The shop spot's stage: plot, cart or building, cross-faded on a swap (the plot and the cart share one box). */}
+            {prevShop === null ? (
+              building(layout.shop.cx, villageBoxes.shop[shopStage], shopSprite(shopStage))
+            ) : (
+              <>
+                {building(layout.shop.cx, villageBoxes.shop[prevShop], shopSprite(prevShop))}
+                <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shopFadeStyle]}>
+                  {building(layout.shop.cx, villageBoxes.shop[shopStage], shopSprite(shopStage))}
+                </Animated.View>
+              </>
+            )}
+            {/* Marrow's cart lantern hangs from the cart's pole and swings (it fades with the cart's stage). */}
+            {prevShop === 'cart' && shopStage !== 'cart' ? (
+              <CartLantern cx={layout.shop.cx} flick={flick} day={day} active={focused && cartVisible} reduceMotion={reduceMotion} />
+            ) : null}
+            {shopStage === 'cart' ? (
+              prevShop === null ? (
+                <CartLantern cx={layout.shop.cx} flick={flick} day={day} active={focused && cartVisible} reduceMotion={reduceMotion} />
+              ) : (
+                <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shopFadeStyle]}>
+                  <CartLantern cx={layout.shop.cx} flick={flick} day={day} active={focused && cartVisible} reduceMotion={reduceMotion} />
+                </Animated.View>
+              )
+            ) : null}
             {prevTier === null ? (
               building(layout.inn.cx, villageBoxes.inn, inn.base)
             ) : (
@@ -300,7 +379,21 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
             )}
             {/* 4. lit windows and lanterns, flickering on their own layer (the inn's only once it is lit) */}
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightsStyle]}>
-              {building(layout.shop.cx, villageBoxes.shop, villageArt.shop.lights)}
+              {/* Only the shop building has a lights layer; the cart's lantern lights swing with the lantern. */}
+              {shopStage === 'building' || prevShop === 'building' ? (
+                <>
+                  {prevShop === 'building' ? building(layout.shop.cx, villageBoxes.shop.building, villageArt.shop.building.lights) : null}
+                  {shopStage === 'building' ? (
+                    prevShop === null ? (
+                      building(layout.shop.cx, villageBoxes.shop.building, villageArt.shop.building.lights)
+                    ) : (
+                      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shopFadeStyle]}>
+                        {building(layout.shop.cx, villageBoxes.shop.building, villageArt.shop.building.lights)}
+                      </Animated.View>
+                    )
+                  ) : null}
+                </>
+              ) : null}
               {building(layout.lamp.cx, villageBoxes.lamp, villageArt.lamp.lights)}
               {wsSprite.lights
                 ? prevWs === null || wsPrevSprite!.lights === null ? (
@@ -354,20 +447,21 @@ export function VillageFrieze({ tier, open, onSelect, workshop, glideTo, highlig
             {fx.fxAt('ws-burst', { style: { left: layout.sites[0].cx * P, top: workshopFx.renovate.burstWu * P } })}
             {fx.fxAt('ws-hammer', { style: { left: (layout.sites[0].cx + workshopFx.hammerWu[0]) * P, top: workshopFx.hammerWu[1] * P } })}
             {fx.fxAt('shop-burst', { style: { left: layout.shop.cx * P, top: shopFx.upgradeBurstWu * P } })}
+            {fx.fxAt('shop-dust', { style: { left: layout.shop.cx * P, top: F.groundY * P } })}
+            {fx.fxAt('cart-glint', { style: { left: (layout.shop.cx + villageFx.cartLantern.glintWu[0]) * P, top: villageFx.cartLantern.glintWu[1] * P } })}
             {/* 6. fog at the two ends of the world (scrolls with it) */}
             <Image source={fog.left} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.left[0] * P, top: 0, width: (layout.fog.left[1] - layout.fog.left[0]) * P, height: H_PT }} />
             <Image source={fog.right} fadeDuration={0} resizeMode="stretch" style={{ position: 'absolute', left: layout.fog.right[0] * P, top: 0, width: (layout.fog.right[1] - layout.fog.right[0]) * P, height: H_PT }} />
             {/* 7. tap targets and name tags */}
             {targets.map(({ b, cx, hot }) => {
               const shown = b === 'inn' || open === b || highlight === b;
-              const shuttered = b === 'shop' && !shopOpen;
-              const tagText = shuttered ? preOddaGates.shopTag : b === 'inn' ? villageNames.inn : b === 'shop' ? villageNames.shop : b === 'west' ? westTag : villageNames.site;
+              const tagText = b === 'inn' ? villageNames.inn : b === 'shop' ? (shopStage === 'cart' ? villageNames.cart : villageNames.shop) : b === 'west' ? westTag : villageNames.site;
+              const label = b === 'shop' ? (shopStage === 'cart' ? villageLabels.shopCart : villageLabels.shop) : b === 'west' ? westTag : villageLabels[b];
               return (
                 <Pressable
                   key={b}
                   accessibilityRole="button"
-                  accessibilityLabel={shuttered ? preOddaGates.shopTag : b === 'west' ? westTag : villageLabels[b]}
-                  disabled={shuttered}
+                  accessibilityLabel={label}
                   hitSlop={6}
                   onPress={() => select(b)}
                   style={{ position: 'absolute', left: (cx + hot.x) * P, top: hot.y * P, width: hot.w * P, height: hot.h * P }}
@@ -453,6 +547,73 @@ function SmokePuff({ x, y, delay, reduceMotion, size = 12 }: { x: number; y: num
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - size / 2, top: y - size / 2 }, style]}>
       <Image source={villageArt.smoke} fadeDuration={0} resizeMode="stretch" style={{ width: size, height: size }} />
+    </Animated.View>
+  );
+}
+
+/**
+ * Marrow's cart lantern: the lantern sprite swings from its hook — the top centre of its box —
+ * with its lit glass and the pixelfx flame moving together (the warm glow pool stays in the
+ * frieze's glow layer, behind the cart like the other buildings' glows). The rotation
+ * is a translate–rotate–translate around that pivot (transformOrigin isn't reliable on every
+ * platform). Hangs straight when the hall isn't focused, the cart is scrolled off screen, or
+ * motion is reduced; the flame's loop then holds its still frame, as PixelFx does anyway.
+ */
+function CartLantern({ cx, flick, day, active, reduceMotion }: { cx: number; flick: SharedValue<number>; day: boolean; active: boolean; reduceMotion: boolean }) {
+  const { swingDegrees, swingSeconds, gustDegrees, gustWaitSeconds } = A.cartLantern;
+  const box = villageBoxes.shop.lantern;
+  const swing = useSharedValue(0);
+
+  // The pendulum — one full swing (there and back) every swingSeconds, eased with a sine — and
+  // now and then one stronger gust for a cycle, then back to the pendulum.
+  useEffect(() => {
+    if (!active || reduceMotion) {
+      cancelAnimation(swing);
+      swing.value = 0;
+      return;
+    }
+    const half = (swingSeconds * 1000) / 2;
+    const ease = Easing.inOut(Easing.sin);
+    const pendulum = () => {
+      swing.value = withRepeat(withSequence(withTiming(swingDegrees, { duration: half, easing: ease }), withTiming(-swingDegrees, { duration: half, easing: ease })), -1);
+    };
+    pendulum();
+    let timer: ReturnType<typeof setTimeout>;
+    const gust = () => {
+      cancelAnimation(swing);
+      swing.value = withSequence(
+        withTiming(gustDegrees, { duration: half, easing: ease }),
+        withTiming(-gustDegrees, { duration: half, easing: ease }),
+        withTiming(gustDegrees, { duration: half, easing: ease }, (done) => {
+          if (done) scheduleOnRN(pendulum);
+        }),
+      );
+      timer = setTimeout(gust, between(gustWaitSeconds) * 1000);
+    };
+    timer = setTimeout(gust, between(gustWaitSeconds) * 1000);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(swing);
+    };
+  }, [active, reduceMotion, swing, swingDegrees, swingSeconds, gustDegrees, gustWaitSeconds]);
+
+  // Rotate around the hook: the top centre of the lantern's box. RN rotates around the view's
+  // centre, so shift up by half the height, rotate, and shift back.
+  const halfH = (box.h * P) / 2;
+  const swingStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -halfH }, { rotate: `${swing.value}deg` }, { translateY: halfH }],
+  }));
+  const lightsStyle = useAnimatedStyle(() => ({ opacity: flick.value * (day ? A.lightsOpacity.day : A.lightsOpacity.night) }));
+
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: (cx + box.x) * P, top: box.y * P, width: box.w * P, height: box.h * P }, swingStyle]}>
+      {/* The lantern's warm pool stays in the frieze's glow layer, behind the cart like the other buildings' glows. */}
+      <Image source={villageArt.shop.cart.lantern} fadeDuration={0} resizeMode="stretch" style={{ width: box.w * P, height: box.h * P }} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightsStyle]}>
+        <Image source={villageArt.shop.cart.lanternLights} fadeDuration={0} resizeMode="stretch" style={{ width: box.w * P, height: box.h * P }} />
+      </Animated.View>
+      {/* The flame in the 3×5 wu glass, its baked pivot (the wick) landing on the glass's bottom centre (3.5, 8) wu in the lantern's box; PixelFx subtracts the pivot itself. */}
+      <PixelFx name={villageFx.cartLantern.flame} mode="loop" paused={!active} style={{ left: 3.5 * P, top: 8 * P }} />
     </Animated.View>
   );
 }

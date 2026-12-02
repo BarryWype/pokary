@@ -10,7 +10,7 @@ import type { SquadSlot } from './dungeon/run';
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
-import { markTamsinHeard, newStory, storyAfterRun, type StoryState } from './story';
+import { markRavineCalling, markTamsinHeard, newStory, storyAfterRun, type StoryState } from './story';
 import { addXp, healingPotion, heroStats } from './team/team';
 import { isKnockedOut } from './taverns/heal';
 import type { GearDef, InnTier, Roster } from './types';
@@ -85,7 +85,7 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     roomsExplored: 0,
     shop: { tier: 0, stock: {}, gear: [], restockedAt: 0 },
     cleared: {},
-    materials: { ore: 0, provisions: 0, timber: 0 },
+    materials: { ore: 0, provisions: 0, timber: 0, stone: 0 },
     seenUnlocks: [],
     seed,
   };
@@ -206,6 +206,8 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   if (kept) for (const [id, n] of Object.entries(run.loot.materials)) materials[id as MaterialId] = (materials[id as MaterialId] ?? 0) + n;
   // Tamsin is heard of once the provisions brought home in total reach the mark.
   story = markTamsinHeard(story, materials.provisions ?? 0);
+  // The ravine starts calling once the provisions brought home reach the cries' mark (act-one-part-3 §2; the workshop is the other trigger).
+  story = markRavineCalling(story, materials.provisions ?? 0);
   // The story recruits: the free one on the first woods run banked (won, left or wiped), then a wanderer every wandererRooms rooms.
   let recruits = story.recruits;
   if (run.map.locationId === 'huntingWoods' && !recruits.firstOffered) {

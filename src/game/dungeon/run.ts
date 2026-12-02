@@ -3,19 +3,20 @@ import { fightRules } from '@/content/fight';
 import { locationById, runRules } from '@/content/locations';
 import { familyOfThreat } from '@/content/families';
 
-import { storyRules } from '@/content/story';
+import { storyRules, ravineText } from '@/content/story';
 
 import { answersMemberOf, type PartyMember } from '../expeditions/simulate';
 import { allyMember } from '../fight/ally';
 import { createFight, outcome, step, type FightHero, type FightOutcome, type InputLog, type RoomFight } from '../fight/fight';
+import { createRng } from '../generation/rng';
 import { heroAnswers } from '../threats/answers';
 import { threatPenalties } from '../threats/penalties';
 import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { StoryState } from '../story';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
-import { doorId, generateMap, neighbours, placeAllyRoom } from './generate';
-import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, takeFinds } from './loot';
+import { doorId, generateMap, neighbours, placeAllyRoom, placeMarrowRoom } from './generate';
+import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, rockfallLoot, sideRoomLoot, takeFinds } from './loot';
 import type { Door, Room, RunHero, RunState } from './types';
 
 // The run through a location's map, room by room. Pure: every function takes
@@ -40,13 +41,17 @@ export function maxCharges(roster: Roster, heroId: string) {
  * A new run: the location's map from the seed, the squad at their carried HP
  * (max HP minus their wounds, at least 0) with full consumables, standing at
  * the way in. On a woods run where Tamsin's been heard of but not rescued, the
- * map's furthest room becomes his (fed the story state).
+ * map's furthest room becomes his; on a ravine run where Marrow waits, one
+ * random eligible room becomes his (fed the story state).
  */
 export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}, story?: StoryState): RunState {
   const location = locationById[locationId];
   let map = generateMap(location, seed);
   if (locationId === 'huntingWoods' && story?.flags.tamsinHeard && !story.flags.tamsinRescued) {
     map = placeAllyRoom(map, [...storyRules.tamsinEnemies], { id: 'tamsin', hp: storyRules.tamsinHp });
+  }
+  if (locationId === 'ravine' && story?.flags.ravineHeard && !story.flags.marrowRescued) {
+    map = placeMarrowRoom(map, createRng(`${seed}|marrow`));
   }
   return {
     version: 1,
@@ -243,8 +248,15 @@ export function enterRoom(run: RunState, roster: Roster, id: string): RunState {
   switch (room.type) {
     case 'trap':
       return sprung(next, roster, room);
+    case 'rockfall': {
+      // A rockfall: the Traps threat's wounds unless the squad answers it, then the stone to look over.
+      const wounded = sprung(next, roster, room);
+      const finds = rockfallLoot(room, location);
+      return { ...wounded, loot: takeFinds(wounded.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
+    }
     case 'loot': {
-      const finds = lootRoom(room, location);
+      // A side room on a location with its own, better table (the ravine's purse) rolls that instead.
+      const finds = room.sideRoom && location.rewards?.gold?.sideRoom ? sideRoomLoot(room, location) : lootRoom(room, location);
       return { ...next, loot: takeFinds(next.loot, finds), pending: { kind: 'loot', roomId: id, finds } };
     }
     case 'felledTree': {
@@ -318,6 +330,17 @@ export function leave(run: RunState): RunState {
   return { ...run, status: 'left', pending: null };
 }
 
+/**
+ * The cries for help (act-one-part-3 §2): whether they sound as this room is
+ * entered — a woods run with the ravine calling, the line not yet heard, and
+ * `storyRules.criesAfterRooms` rooms explored (the way in doesn't count).
+ * When they do, the caller sets the run's `cries` and the story's
+ * `ravineHeard` at once, so a wipe afterwards can't miss the ravine.
+ */
+export function criesOnEnter(run: RunState, story: StoryState): boolean {
+  return run.map.locationId === 'huntingWoods' && story.flags.ravineCalling && !story.flags.ravineHeard && !run.cries && run.visited.length - 1 >= storyRules.criesAfterRooms;
+}
+
 /** A threat's sockets as the map and fight show them: the family that answers it, the tags it needs and how many the squad has. */
 export function threatSockets(run: RunState, roster: Roster, threats: ActiveThreat[]) {
   const answers = runParty(run, roster).map((m) => heroAnswers(answersMemberOf(m)));
@@ -325,4 +348,55 @@ export function threatSockets(run: RunState, roster: Roster, threats: ActiveThre
     const family = familyOfThreat(threat.id);
     return { threat, family, needed: threat.level, have: Math.min(threat.level, familyCount(answers, family, threat.level)) };
   });
+}
+
+// Marrow, hidden in the ravine (act-one-part-3 §4): his cries get louder as the
+// party nears his unmarked room, and freeing him costs a torch.
+
+/** The graph distance from the party's room to Marrow's, through open doors only — locked ones count as closed, so the hint never points through a door the party can't open yet. */
+export function marrowDistance(run: RunState): number | null {
+  const marrow = Object.values(run.map.rooms).find((room) => room.marrow);
+  if (!marrow || run.status !== 'exploring') return null;
+  const dist = new Map<string, number>([[run.at, 0]]);
+  const queue = [run.at];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (id === marrow.id) return dist.get(id)!;
+    for (const door of run.map.doors) {
+      if (!passable(run, door)) continue;
+      const next = door.a === id ? door.b : door.b === id ? door.a : null;
+      if (next && !dist.has(next)) {
+        dist.set(next, dist.get(id)! + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return null;
+}
+
+/** The hint line under the map, by distance to Marrow's room (null when the party stands in it, he's far, or he's freed). */
+export const marrowHint = (run: RunState): string | null => {
+  const distance = marrowDistance(run);
+  return distance && distance > 0 && distance <= 3 ? (ravineText.marrowHints[distance] ?? null) : null;
+};
+
+/**
+ * Frees Marrow from his cart: spends the torch (the dark rises if it was the
+ * last, as any torch) and his room is done. The flag is set by the store as
+ * soon as he's freed, so a wipe afterwards keeps the rescue. Refuses (returns
+ * the run unchanged) when the party isn't in his room or has no torch.
+ */
+export function freeMarrow(run: RunState): RunState {
+  const room = run.map.rooms[run.at];
+  if (run.status !== 'exploring' || run.pending || !room.marrow || run.torches < storyRules.marrowTorchCost) return run;
+  const torches = run.torches - storyRules.marrowTorchCost;
+  const freed = { ...room };
+  delete freed.marrow;
+  return {
+    ...run,
+    torches,
+    darkness: torches > 0 ? run.darkness : run.darkness + runRules.darknessPerRoom,
+    rescued: 'marrow',
+    map: { ...run.map, rooms: { ...run.map.rooms, [room.id]: freed } },
+  };
 }

@@ -7,7 +7,7 @@ import type { Recruit } from './roster/recruit';
 import type { InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null; pendingSeen: string[] };
 
@@ -126,7 +126,7 @@ export function migrateV6toV7(save: SaveV6): Save {
     profile: {
       ...save.profile,
       cleared: save.profile.cleared ?? {},
-      materials: { ore: 0, provisions: 0, timber: 0, ...save.profile.materials },
+      materials: { ore: 0, provisions: 0, timber: 0, stone: 0, ...save.profile.materials },
       seenUnlocks: save.profile.seenUnlocks ?? [],
     },
   };
@@ -162,8 +162,18 @@ export function migrateV9toV10(save: SaveV9): Save {
   return { ...save, pendingSeen: save.pendingSeen ?? [] };
 }
 
+/**
+ * v10 → v11: Act I part 3 changed the saved state (the ravine's story flags
+ * and quests, banked stone, the run's new room types and Marrow). Before the
+ * first public build, older saves reset to a fresh save, which lands on the
+ * new-game screen.
+ */
+export function migrateV10toV11(_save: unknown): Save {
+  return { offer: null, profile: null, run: null, pendingSeen: [] };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

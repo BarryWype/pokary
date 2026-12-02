@@ -73,16 +73,20 @@ describe.each(dungeonTemplates)('the %s dungeon template', (_id, template) => {
 });
 
 describe.each(smallTemplates)('the %s small story template', (id, template) => {
-  // A small map with its own room weights (the woods) also branches: a fork, a dead end, and the camp far from the way in.
+  // A small map with its own room weights (the woods, the ravine) also branches: a fork, a dead end, and the camp far from the way in.
   const weighted = !!locationById[id.split('/')[0]]?.roomWeights;
+  // The ravine's small maps carry one locked side room, in the cave templates' door format (act-one-part-3 §3).
+  const ravine = id.startsWith('ravine/');
   for (const mirrored of [false, true]) {
     const label = mirrored ? 'mirrored' : 'plain';
     const { cells, doors } = parseTemplate(template, mirrored);
 
-    test(`${label}: exactly one way in and one camp, no locks, 2 to 8 rooms`, () => {
+    test(`${label}: exactly one way in and one camp, no locks but side doors, 2 to 8 rooms`, () => {
       expect(cells.filter((c) => c.char === 'S')).toHaveLength(1);
       expect(cells.filter((c) => c.char === 'X')).toHaveLength(1);
-      expect(doors.every((d) => !d.lock)).toBe(true);
+      expect(doors.every((d) => !d.lock || d.lock === 'side')).toBe(true);
+      if (ravine) expect(doors.filter((d) => d.lock === 'side')).toHaveLength(1);
+      else expect(doors.every((d) => !d.lock)).toBe(true);
       expect(cells.length).toBeGreaterThanOrEqual(2);
       expect(cells.length).toBeLessThanOrEqual(8);
     });
@@ -92,6 +96,25 @@ describe.each(smallTemplates)('the %s small story template', (id, template) => {
       const seen = reach(doors, start, () => true);
       for (const { cell } of cells) expect(seen.has(roomId(cell))).toBe(true);
     });
+
+    if (ravine) {
+      test(`${label}: the side lock leads to exactly one room, off the main path and unreachable while locked`, () => {
+        const charOf = new Map(cells.map(({ cell, char }) => [roomId(cell), char]));
+        for (const door of doors.filter((d) => d.lock === 'side')) {
+          const singles = [door.a, door.b].filter((id) => charOf.get(id) === 'o' && neighbours(doors, id).length === 1);
+          expect(singles).toHaveLength(1);
+        }
+        const start = roomId(cells.find((c) => c.char === 'S')!.cell);
+        const side = doors.find((d) => d.lock === 'side')!;
+        const sideRoomId = [side.a, side.b].find((id) => neighbours(doors, id).length === 1)!;
+        // While the side door is closed, the way in reaches everything but the side room.
+        const closed = reach(doors, start, (d) => d.lock !== 'side');
+        expect(closed.has(sideRoomId)).toBe(false);
+        for (const { cell } of cells) {
+          if (roomId(cell) !== sideRoomId) expect(closed.has(roomId(cell))).toBe(true);
+        }
+      });
+    }
 
     if (weighted) {
       test(`${label}: branches (a fork and a dead end) and the camp far from the way in`, () => {

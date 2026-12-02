@@ -14,12 +14,12 @@ import { femaleNames } from './roster';
 
 /**
  * The bridge: until the later parts exist, everything gated "after Odda" opens
- * once she is rescued, so the game stays playable. Part 2 turns two pieces off
+ * once she is rescued, so the game stays playable. Part 2 turned two pieces off
  * — hiring (the tavern's regular offer waits for the kitchen) and the
  * workshop (the west site's build row waits for Tamsin) — by reading the story
- * flags directly instead of the bridge. Still on the bridge for part 3: the
- * caves' and the shop's "after Odda" gates (`bridgeOpen`), and the mine's
- * workshop condition.
+ * flags directly instead of the bridge. Part 3 turns the shop off too (it waits
+ * for Marrow). Only the caves' gate is left on the bridge, for part 4's reeve,
+ * and the mine's workshop condition.
  */
 export const storyBridge = { afterOdda: true } as const;
 
@@ -42,6 +42,33 @@ export const storyRules = {
   tamsinEnemies: ['forestGreyWolf', 'forestGreyWolf', 'forestWolfPup'],
   /** The timber a standing Tamsin earns on top of the room's loot. PLACEHOLDER, tune. */
   tamsinTimber: 5,
+  /** Provisions brought home in total at which the ravine starts calling — about 75% of the larder's goal. PLACEHOLDER, tune. */
+  criesAt: 30,
+  /** Rooms explored (the way in doesn't count) before the cries sound on a woods run. PLACEHOLDER, tune. */
+  criesAfterRooms: 2,
+  /** The torch freeing Marrow costs. PLACEHOLDER, tune. */
+  marrowTorchCost: 1,
+} as const;
+
+/**
+ * The ravine's one-time lines: the cries on a woods run, and Marrow's hot-and-cold
+ * hints by graph distance from his room (rooms, through open doors).
+ */
+export const ravineText = {
+  cries: 'Someone is shouting, down toward the ravine.',
+  criesMarker: 'Toward the cries',
+  criesConfirm: "Follow the cries? You'll bank what you've found.",
+  /** The hint line under the map, by distance to Marrow's room. */
+  marrowHints: {
+    3: 'A faint cry, somewhere below.',
+    2: 'The cries are closer.',
+    1: "Very close now. Someone's calling for help.",
+  } as Record<number, string>,
+  /** His room's card, with a torch to spend. */
+  marrowRoom: { title: 'A cart on its side', line: 'A pedlar pinned under his cart, waving a bruised hand. Careful now.' },
+  marrowFree: (torches: number) => `Free him · ${torches} torch${torches === 1 ? '' : 'es'}`,
+  marrowNeedsTorch: 'Needs a torch',
+  marrowTooDark: 'Too dark to shift the cart. Come back with light.',
 } as const;
 
 /** Voiced narration playback (doc/design/intro-narration-prompt.md §4). */
@@ -63,11 +90,12 @@ export type StoryCardDef = {
   voice?: AudioSource;
 };
 
-/** The story portraits, copied from ../pocket-quartermaster/assets/characters/ (warrior/296.png, cook/181.png, monk/457.png). */
+/** The story portraits, copied from ../pocket-quartermaster/assets/characters/ (warrior/296.png, cook/181.png, monk/457.png, monk/459.png). */
 export const portraits = {
   captain: require('../../assets/images/portraits/captain.png') as ImageSourcePropType,
   odda: require('../../assets/images/portraits/odda.png') as ImageSourcePropType,
   tamsin: require('../../assets/images/portraits/tamsin.png') as ImageSourcePropType,
+  marrow: require('../../assets/images/portraits/marrow.png') as ImageSourcePropType,
 };
 
 /** Names joined naturally: "Hilde, Krag and Mercy". */
@@ -262,6 +290,14 @@ export const storyCards: Record<string, StoryCardDef> = {
     voiceName: 'tamsin',
     lines: ["I owe you. That rubble west of the inn: bring me timber and a bit of coin, and I'll make you a workshop."],
   },
+  'ravine-lockpick-1': {
+    id: 'ravine-lockpick-1',
+    speaker: 'Odda',
+    portrait: portraits.odda,
+    lines: ["The ravine? Folk lose their footing down there, and their purses. Take this: my late husband's. Don't ask what he used it for."],
+  },
+  'marrow-1': { id: 'marrow-1', speaker: 'Marrow', portrait: portraits.marrow, lines: ["Careful with that wheel, it's worth more than me. Well. About the same."] },
+  'marrow-2': { id: 'marrow-2', speaker: 'Marrow', portrait: portraits.marrow, lines: ["Keep the road safe and I'll set up by your inn. Fair prices. Fairish."] },
 };
 
 /** The sequence each beat plays. */
@@ -274,6 +310,8 @@ export const storySequences = {
   oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
   tamsin: ['tamsin-1', 'tamsin-2'],
+  ravineLockpick: ['ravine-lockpick-1'],
+  marrow: ['marrow-1', 'marrow-2'],
 } as const;
 
 /** Which flag marks each one-time story location as done (it disappears from Set Out). */
