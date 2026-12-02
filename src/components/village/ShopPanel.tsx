@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { GearFamilyTags, gridTagsOf } from '@/components/FamilyTags';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { InventoryGrid, type GridItem } from '@/components/InventoryGrid';
@@ -99,6 +100,7 @@ export function ShopPanel({ onClose }: Props) {
       emoji: item.emoji,
       icon: item.icon,
       rarity: gearRules.colors[piece.rarity],
+      tags: gridTagsOf(item),
       accessibilityLabel: gearName(piece),
       onPress: () => setTip({ kind: 'gear', uid: piece.uid }),
     };
@@ -250,6 +252,7 @@ export function ShopPanel({ onClose }: Props) {
                   <>
                     <Text style={styles.tipTitle}>{gearName(piece)}</Text>
                     <Text style={styles.tipText}>{`${rarityNames[piece.rarity]} · tier ${item.tier} ${item.slot}`}</Text>
+                    <GearFamilyTags item={item} />
                     {stats.map(([key, value]) => (
                       <Text key={key} style={styles.tipText}>{`+${value} ${STAT_NAMES[key]}`}</Text>
                     ))}

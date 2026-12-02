@@ -6,7 +6,20 @@ import { itemById } from '@/content/lookup';
 import type { GearDef, GearInstance, HeroClassId, HeroState } from '@/game/types';
 
 
-import { activeFamilies, bestPartyCounts, familyLevel, familyProgress, gearFamilyTags, heroFamilyTags, partyFamilies } from './families';
+import {
+  activeFamilies,
+  bestPartyCounts,
+  equipFamilyChanges,
+  familyChangeKind,
+  familyChanges,
+  familyLevel,
+  familyMeter,
+  familyProgress,
+  gearFamilyTags,
+  heroFamilyTags,
+  partyFamilies,
+  previewHeroIds,
+} from './families';
 
 const piece = (uid: string, itemId: string, extra: Partial<GearInstance> = {}): GearInstance => ({
   uid,
@@ -132,5 +145,57 @@ describe('familyProgress', () => {
   test('ties keep the families order, and an empty party carries nothing', () => {
     expect(familyProgress({ wild: 2, faith: 2 }).map((entry) => entry.family)).toEqual(['faith', 'wild']);
     expect(familyProgress({})).toEqual([]);
+  });
+});
+
+describe('familyMeter', () => {
+  test('counts against the next level, then the top one once maxed', () => {
+    expect(familyMeter(0)).toEqual({ count: 0, level: 0, target: 2, fill: 0 });
+    expect(familyMeter(1)).toEqual({ count: 1, level: 0, target: 2, fill: 0.5 });
+    expect(familyMeter(2)).toEqual({ count: 2, level: 1, target: 4, fill: 0.5 });
+    expect(familyMeter(5)).toEqual({ count: 5, level: 2, target: 6, fill: 5 / 6 });
+    expect(familyMeter(6)).toEqual({ count: 6, level: 3, target: 6, fill: 1 });
+    expect(familyMeter(8)).toEqual({ count: 8, level: 3, target: 6, fill: 1 });
+  });
+});
+
+describe('familyChanges', () => {
+  test('lists only the families that move, level gains first, then losses, then counts', () => {
+    const changes = familyChanges({ bloodrage: 3, wild: 2, shadow: 1, faith: 1 }, { bloodrage: 4, wild: 1, shadow: 2, faith: 1, volley: 1 });
+    expect(changes.map((c) => [c.family, familyChangeKind(c)])).toEqual([
+      ['bloodrage', 'unlock'],
+      ['shadow', 'unlock'],
+      ['wild', 'break'],
+      ['volley', 'count'],
+    ]);
+    expect(changes[0]).toEqual({ family: 'bloodrage', before: 3, after: 4, levelBefore: 1, levelAfter: 2 });
+  });
+
+  test('nothing moves, nothing listed', () => {
+    expect(familyChanges({ pack: 2 }, { pack: 2 })).toEqual([]);
+  });
+});
+
+describe('previewHeroIds', () => {
+  test('the squad when the hero is in it, else the hero alone', () => {
+    const squad = [{ heroId: 'a' }, { heroId: 'b' }];
+    expect(previewHeroIds(squad, 'b')).toEqual({ heroIds: ['a', 'b'], inSquad: true });
+    expect(previewHeroIds(squad, 'c')).toEqual({ heroIds: ['c'], inSquad: false });
+  });
+});
+
+describe('equipFamilyChanges', () => {
+  test('a weapon put on shows its tags arriving over the counted heroes', () => {
+    const type = Object.keys(gearProfiles).find((t) => gearProfiles[t as keyof typeof gearProfiles].twoHanded)!;
+    const hero = newHero('h', 'H', 'warrior', 'resilient');
+    const before = saveWith(hero, []);
+    const weapon = piece('g1', itemIdOfGearType(type));
+    const after = saveWith(newHero('h', 'H', 'warrior', 'resilient'), [weapon]);
+    const before2 = { ...before, gear: [weapon] };
+    const changes = equipFamilyChanges(before2, after, ['h']);
+    const family = gearProfiles[type as keyof typeof gearProfiles].familyTag;
+    const change = changes.find((c) => c.family === family)!;
+    expect(change.after - change.before).toBe(2);
+    expect(equipFamilyChanges(after, after, ['h'])).toEqual([]);
   });
 });

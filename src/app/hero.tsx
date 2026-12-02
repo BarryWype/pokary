@@ -19,6 +19,7 @@ import { BronzeFrame } from '@/components/BronzeFrame';
 import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
 import { FamilyBonuses } from '@/components/FamilyBonuses';
+import { FamilyChanges, gridTagsOf } from '@/components/FamilyTags';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { useFxQueue } from '@/components/fx/useFxQueue';
 import { useScreenFocused } from '@/components/fx/useScreenFocused';
@@ -37,7 +38,7 @@ import { specials } from '@/content/specials';
 import { traitById } from '@/content/traits';
 import { slotNames } from '@/content/ui';
 import { equipFromBag, heroBag, slotFit, unequip, type BagEntry, type SheetSlot } from '@/game/equipment/bag';
-import { gearFamilyTags } from '@/game/families/families';
+import { equipFamilyChanges, familyChangeKind, gearFamilyTags, previewHeroIds, type FamilyChange } from '@/game/families/families';
 import { actionTime } from '@/game/fight/speed';
 import { gearStats } from '@/game/gear/stats';
 import { dismissHero, type Profile } from '@/game/profile';
@@ -363,8 +364,17 @@ export default function HeroSheet() {
   const blank = <View style={styles.dollCell} />;
   const rowGap = active ? 4 : 10;
 
+  // Family previews count the squad's tags when the hero is in it, else the hero's own.
+  const preview = previewHeroIds(profile.squad, hero.id);
+  /** What equipping a bag entry in the drawer's slot does to the family levels. */
+  const familyChangesOf = (slot: SheetSlot, entry: BagEntry): FamilyChange[] =>
+    entry.kind === 'gear' && slotFit(profile, hero.id, slot, entry) === null
+      ? equipFamilyChanges(profile.roster, equipFromBag(profile, hero.id, slot, entry).roster, preview.heroIds)
+      : [];
+
   const drawer = () => {
     if (!drawerSlot) return null;
+    const selectedChanges = selectedEntry ? familyChangesOf(drawerSlot, selectedEntry) : [];
     const equipped = wornEntry(hero, drawerSlot);
     const equippedLook = equipped ? lookOf(profile, equipped) : null;
     const bar = selectedLook ?? equippedLook;
@@ -417,11 +427,15 @@ export default function HeroSheet() {
           ) : null}
         </View>
 
+        <FamilyChanges changes={selectedChanges} who={preview.inSquad ? 'Squad' : 'This hero'} />
+
         <ScrollView style={styles.drawerGrid}>
           <InventoryGrid
             width={width - 2 * SIDE}
             items={bag.map((entry) => {
               const look = lookOf(profile, entry)!;
+              const kinds = familyChangesOf(drawerSlot, entry).map(familyChangeKind);
+              const item = look.piece ? (itemById[look.piece.itemId] as GearDef) : null;
               return {
                 key: entryKey(entry),
                 emoji: look.emoji,
@@ -431,6 +445,8 @@ export default function HeroSheet() {
                 accessibilityLabel: look.name,
                 selected: selected === entryKey(entry),
                 greyed: slotFit(profile, hero.id, drawerSlot, entry) !== null,
+                tags: item ? gridTagsOf(item) : undefined,
+                badge: kinds.includes('unlock') ? 'up' : kinds.includes('break') ? 'down' : undefined,
                 onPress: () => tapEntry(entry),
               };
             })}

@@ -125,3 +125,47 @@ export function bestPartyCounts(save: Pick<Roster, 'heroes' | 'gear'>, size: num
   }
   return best;
 }
+
+/** A family's meter: the tags carried against the next level's threshold ("2/4"), or the top one once maxed; `fill` is the share of that target reached. */
+export type FamilyMeter = { count: number; level: number; target: number; fill: number };
+
+export function familyMeter(count: number): FamilyMeter {
+  const level = familyLevel(count);
+  const levels = familyRules.levels;
+  const target = levels[level] ?? levels[levels.length - 1];
+  return { count, level, target, fill: Math.min(1, count / target) };
+}
+
+/** How one family's tags move when the gear changes, and the levels on either side. */
+export type FamilyChange = { family: FamilyId; before: number; after: number; levelBefore: number; levelAfter: number };
+
+/** A change reaches a level (`unlock`), drops one (`break`), or only moves the tag count (`count`). */
+export function familyChangeKind(change: FamilyChange): 'unlock' | 'break' | 'count' {
+  if (change.levelAfter > change.levelBefore) return 'unlock';
+  if (change.levelAfter < change.levelBefore) return 'break';
+  return 'count';
+}
+
+/** The families whose tags differ between two counts: level gains first, then level losses, then the rest, each in `families` order. */
+export function familyChanges(before: FamilyCounts, after: FamilyCounts): FamilyChange[] {
+  const rank = { unlock: 0, break: 1, count: 2 };
+  return families
+    .map(({ id }) => {
+      const b = before[id] ?? 0;
+      const a = after[id] ?? 0;
+      return { family: id, before: b, after: a, levelBefore: familyLevel(b), levelAfter: familyLevel(a) };
+    })
+    .filter((change) => change.before !== change.after)
+    .sort((x, y) => rank[familyChangeKind(x)] - rank[familyChangeKind(y)]);
+}
+
+/** Whose tags an equip preview sums: the squad when the hero is in it, else the hero alone. */
+export function previewHeroIds(squad: { heroId: string }[], heroId: string): { heroIds: string[]; inSquad: boolean } {
+  const inSquad = squad.some((slot) => slot.heroId === heroId);
+  return inSquad ? { heroIds: squad.map((slot) => slot.heroId), inSquad } : { heroIds: [heroId], inSquad };
+}
+
+/** The family changes from one roster to another (an equip tried out), over the given heroes. */
+export function equipFamilyChanges(before: Pick<Roster, 'heroes' | 'gear'>, after: Pick<Roster, 'heroes' | 'gear'>, heroIds: string[]): FamilyChange[] {
+  return familyChanges(partyFamilies(before, heroIds), partyFamilies(after, heroIds));
+}

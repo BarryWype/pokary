@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { FamilyChanges, GearFamilyTags, gridTagsOf } from '@/components/FamilyTags';
 import { InventoryGrid, type GridItem } from '@/components/InventoryGrid';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
@@ -10,6 +11,7 @@ import { gearRules, rarityNames } from '@/content/gear';
 import { gearName, itemById } from '@/content/lookup';
 import { materialById, type MaterialId } from '@/content/materials';
 import { wornBy } from '@/game/equipment/bag';
+import { equipFamilyChanges, previewHeroIds } from '@/game/families/families';
 import { equipGear, type GearSlot } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -93,6 +95,7 @@ export function InventoryPanel() {
       <>
         <Text style={styles.tipTitle}>{gearName(piece)}</Text>
         <Text style={styles.tipText}>{`${rarityNames[piece.rarity]} · tier ${item.tier} ${item.slot}${wearer ? ` · worn by ${wearer.name}` : ''}`}</Text>
+        <GearFamilyTags item={item} />
         {stats.map(([key, value]) => (
           <Text key={key} style={styles.tipText}>{`+${value} ${STAT_NAMES[key]}`}</Text>
         ))}
@@ -117,6 +120,7 @@ export function InventoryPanel() {
         emoji: item.emoji,
         icon: item.icon,
         rarity: piece.rarity === 'common' ? undefined : gearRules.colors[piece.rarity],
+        tags: gridTagsOf(item),
         accessibilityLabel: gearName(piece),
         onPress: () => {
           setTip({ kind: 'gear', uid: piece.uid });
@@ -172,19 +176,27 @@ export function InventoryPanel() {
             {tipPiece && equipUid === tipPiece.uid ? (
               <View style={styles.picker}>
                 <Text style={styles.muted}>Hand it to:</Text>
-                {profile.roster.heroes.map((hero) => (
-                  <Button
-                    key={hero.id}
-                    small
-                    accessibilityLabel={`Equip on ${hero.name}`}
-                    title={hero.name}
-                    onPress={() => {
-                      updateProfile((p) => equipGear(p, hero.id, (itemById[tipPiece.itemId] as GearDef).slot as GearSlot, tipPiece.uid));
-                      setTip(null);
-                      setEquipUid(null);
-                    }}
-                  />
-                ))}
+                {profile.roster.heroes.map((hero) => {
+                  const slot = (itemById[tipPiece.itemId] as GearDef).slot as GearSlot;
+                  // What handing it over does to the family levels: the squad's when they're in it, else their own.
+                  const { heroIds, inSquad } = previewHeroIds(profile.squad, hero.id);
+                  const changes = equipFamilyChanges(profile.roster, equipGear(profile, hero.id, slot, tipPiece.uid).roster, heroIds);
+                  return (
+                    <View key={hero.id} style={styles.pick}>
+                      <Button
+                        small
+                        accessibilityLabel={`Equip on ${hero.name}`}
+                        title={hero.name}
+                        onPress={() => {
+                          updateProfile((p) => equipGear(p, hero.id, slot, tipPiece.uid));
+                          setTip(null);
+                          setEquipUid(null);
+                        }}
+                      />
+                      <FamilyChanges changes={changes} who={inSquad ? 'Squad' : hero.name} />
+                    </View>
+                  );
+                })}
               </View>
             ) : null}
             <Button small title="Close" onPress={() => { setTip(null); setEquipUid(null); }} />
@@ -202,5 +214,6 @@ const styles = StyleSheet.create({
   tipCard: { maxWidth: 340, gap: 6 },
   tipTitle: { fontSize: 22 },
   tipText: { fontSize: 16 },
+  pick: { gap: 3 },
   picker: { gap: 6, borderTopWidth: 1, borderColor: ui.textMuted, paddingTop: 6 },
 });

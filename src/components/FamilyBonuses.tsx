@@ -10,6 +10,7 @@ import { bronze, ui } from '@/theme';
 import { BronzeFrame } from './BronzeFrame';
 import { Dialog } from './Dialog';
 import { FamilyLevels } from './FamilyLevels';
+import { FamilyMeterBar } from './FamilyTags';
 import { GameIcon } from './GameIcon';
 import { Text } from './Text';
 
@@ -76,9 +77,13 @@ export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, em
                 style={[styles.chip, entry.level > 0 && styles.chipActive]}
               >
                 <GameIcon emoji={def.emoji} icon={def.icon} size={22} />
-                <Text style={[styles.count, entry.level === 0 && styles.muted]}>{String(entry.count)}</Text>
-                <Pips level={entry.level} />
-                {entry.toNext > 0 ? <Text style={styles.next}>{`+${entry.toNext}`}</Text> : null}
+                <View style={styles.chipBody}>
+                  <View style={styles.chipTop}>
+                    <Text style={[styles.name, entry.level === 0 && styles.muted]}>{def.name}</Text>
+                    <Pips level={entry.level} />
+                  </View>
+                  <FamilyMeterBar count={entry.count} />
+                </View>
               </Pressable>
             );
           })}
@@ -110,11 +115,12 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6, paddingVertical: 3, borderWidth: 2, borderColor: ui.outline, backgroundColor: ui.surfaceRaised },
   chipActive: { borderColor: bronze.body },
-  count: { fontSize: 16, color: ui.text },
+  chipBody: { gap: 1 },
+  chipTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  name: { fontSize: 14, color: ui.text },
   pips: { flexDirection: 'row', gap: 2 },
   pip: { width: 5, height: 5, backgroundColor: ui.outline, borderWidth: 1, borderColor: ui.rim },
   pipLit: { backgroundColor: bronze.highlight, borderColor: bronze.highlight },
-  next: { fontSize: 13, color: ui.textMuted },
   muted: { color: ui.textMuted },
   body: { fontSize: 16, color: ui.text },
 });
