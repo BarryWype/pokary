@@ -282,9 +282,19 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/kitchen_2.m4a') as AudioSource,
     lines: ["Travellers stop where there's hot food, and some of them carry swords. Go and have a look."],
   },
+  // A woods run with Tamsin's room: his cry carries through the trees after the first room explored.
+  'tamsin-cry': {
+    id: 'tamsin-cry',
+    voice: require('../../assets/audio/narration/tamsin_cry.m4a') as AudioSource,
+    speaker: 'A voice in the trees',
+    portrait: null,
+    voiceName: 'tamsin',
+    lines: ["Help! Somebody, anybody! They're going to eat me! I'm all gristle, I promise!"],
+  },
   // Tamsin's room first comes into view on a woods run: the captain sees him up his tree, and he calls down.
   'tamsin-found-1': {
     id: 'tamsin-found-1',
+    voice: require('../../assets/audio/narration/tamsin_found_1.m4a') as AudioSource,
     speaker: null,
     portrait: portraits.captain,
     voiceName: 'captain',
@@ -292,18 +302,46 @@ export const storyCards: Record<string, StoryCardDef> = {
   },
   'tamsin-found-2': {
     id: 'tamsin-found-2',
+    voice: require('../../assets/audio/narration/tamsin_found_2.m4a') as AudioSource,
     speaker: 'Tamsin',
     portrait: portraits.tamsin,
     voiceName: 'tamsin',
     lines: ["You there, with the swords! Chase them off, would you? I'll stay up here. Well out of the way."],
   },
-  'tamsin-1': { id: 'tamsin-1', speaker: 'Tamsin', portrait: portraits.tamsin, voiceName: 'tamsin', lines: ["Three hours up that tree. Three! I'm a carpenter, not a squirrel."] },
+  'tamsin-1': { id: 'tamsin-1', speaker: 'Tamsin', portrait: portraits.tamsin, voiceName: 'tamsin', voice: require('../../assets/audio/narration/tamsin_1.m4a') as AudioSource, lines: ["Three hours up that tree. Three! I'm a carpenter, not a squirrel."] },
   'tamsin-2': {
     id: 'tamsin-2',
+    voice: require('../../assets/audio/narration/tamsin_2.m4a') as AudioSource,
     speaker: 'Tamsin',
     portrait: portraits.tamsin,
     voiceName: 'tamsin',
-    lines: ["I owe you. That rubble west of the inn: bring me timber and a bit of coin, and I'll make you a workshop."],
+    lines: ["Name's Tamsin. I built half the houses in Hollowmere, back when there was a Hollowmere. Walk me home, and I'll find a way to pay you back."],
+  },
+  // Back in the hall after the rescue (replaces the old build tutorial): what he can do, and what he needs.
+  // tamsin-hall-3 says the workshop's price aloud: keep it in step with buildings.workshop.cost (content/village.ts).
+  'tamsin-hall-1': {
+    id: 'tamsin-hall-1',
+    voice: require('../../assets/audio/narration/tamsin_hall_1.m4a') as AudioSource,
+    speaker: 'Tamsin',
+    portrait: portraits.tamsin,
+    voiceName: 'tamsin',
+    lines: ['So this is your guild. Cosy. And that heap of rubble left of the inn? Wasted ground. I can raise you a workshop there.'],
+  },
+  'tamsin-hall-2': {
+    id: 'tamsin-hall-2',
+    voice: require('../../assets/audio/narration/tamsin_hall_2.m4a') as AudioSource,
+    speaker: 'Tamsin',
+    portrait: portraits.tamsin,
+    voiceName: 'tamsin',
+    lines: ["Give me a workshop and I can patch up Odda's inn, fit out a proper shop, and put up whatever else the guild needs."],
+  },
+  'tamsin-hall-3': {
+    id: 'tamsin-hall-3',
+    voice: require('../../assets/audio/narration/tamsin_hall_3.m4a') as AudioSource,
+    speaker: 'Tamsin',
+    portrait: portraits.tamsin,
+    voiceName: 'tamsin',
+    lines: ["Sixty gold and ten timber gets me started. Then keep exploring: the walls go up while you're out. I work faster when nobody's watching."],
   },
   'ravine-lockpick-1': {
     id: 'ravine-lockpick-1',
@@ -326,9 +364,14 @@ export const storySequences = {
   /** On the first hall view after the rescue, keyed on 'odda-2' (older saves saw it with the rescue). */
   oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
+  /** On the map, after the first room explored on a run with Tamsin's room; keyed on 'tamsin-cry'. */
+  tamsinCry: ['tamsin-cry'],
   /** On the map, the first time Tamsin's room comes into view; keyed on 'tamsin-found-1'. */
   tamsinFound: ['tamsin-found-1', 'tamsin-found-2'],
+  /** On the won run's summary, keyed on 'tamsin-1'. */
   tamsin: ['tamsin-1', 'tamsin-2'],
+  /** On the first hall view after the rescue, while the workshop isn't started (profile.seenBuildTutorial). */
+  tamsinHall: ['tamsin-hall-1', 'tamsin-hall-2', 'tamsin-hall-3'],
   ravineLockpick: ['ravine-lockpick-1'],
   marrow: ['marrow-1', 'marrow-2'],
 } as const;

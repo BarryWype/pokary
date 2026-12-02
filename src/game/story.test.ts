@@ -171,16 +171,22 @@ describe('the voiced intro narration', () => {
     expect(storySequences.oddaRescue).toEqual(['odda-rescue-1', 'odda-1', 'odda-rescue-2']);
     expect(storySequences.oddaHall).toEqual(['odda-2', 'odda-3', 'odda-4']);
     for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall]) expect(storyCards[id]).toBeDefined();
-    // Every card has a voice slot: the speaker's, or the captain's for the narration (first-recruit aside).
-    for (const card of Object.values(storyCards).filter((c) => c.id !== 'first-recruit')) {
+    // Every card has a voice slot: the speaker's, or the captain's for the narration (first-recruit aside;
+    // Tamsin's cry is his voice before he has a name).
+    for (const card of Object.values(storyCards).filter((c) => c.id !== 'first-recruit' && c.id !== 'tamsin-cry')) {
       expect(card.voiceName).toBe(card.speaker === null ? 'captain' : card.speaker.toLowerCase());
     }
+    expect(storyCards['tamsin-cry'].voiceName).toBe('tamsin');
     // Odda's cards are recorded, and saved by id, so no clip id is ever persisted.
     for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall, 'kitchen-1', 'kitchen-2']) {
       expect(storyCards[id].voice).toBeDefined();
       expect(seenEntry(storyCards[id])).toBe(id);
     }
     for (const line of [...oddaTeaseLines, larderTeaseLine]) expect(teaseCard(line).voice).toBeDefined();
+    // Tamsin's three beats (the woods, the rescue, the hall) are all recorded.
+    for (const id of [...storySequences.tamsinCry, ...storySequences.tamsinFound, ...storySequences.tamsin, ...storySequences.tamsinHall]) {
+      expect(storyCards[id].voice).toBeDefined();
+    }
   });
 });
 

@@ -307,19 +307,6 @@ export const sitePanel = {
   },
 } as const;
 
-/**
- * The one-time build tutorial, shown on the hall the first time it gains focus
- * after Tamsin is rescued (act-one-part-2 §7). Tamsin speaks it, his portrait on
- * each step.
- */
-export const buildTutorial = {
-  title: ['The empty site', 'Build the workshop', 'Builders at work'],
-  text: ["Here's your spot, left of the inn.", "Timber and coin, and I'll start.", "Keep exploring. I work faster when I'm not being watched."],
-  next: 'Next',
-  skip: 'Skip',
-  done: 'Got it',
-} as const;
-
 /** The hall's bottom nav bar, left to right; Set out is the primary entry. */
 export const hallNav = {
   labels: { roster: 'Roster', inventory: 'Inventory', setOut: 'Dungeons', settings: 'Settings' },

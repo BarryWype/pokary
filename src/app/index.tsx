@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,6 @@ import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
 import { HpBar } from '@/components/HpBar';
 import { IconLabel } from '@/components/IconLabel';
-import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { BottomNav } from '@/components/village/BottomNav';
 import { SETTINGS_READY } from '@/components/village/GlobalNav';
@@ -26,8 +25,8 @@ import { dishesText } from '@/content/dishes';
 import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, storySequences, type StoryCardDef } from '@/content/story';
-import { buildings, buildTutorial, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
+import { afterPickCards, bridgeOpen, introColdOpen, newGameText, storyCards, storySequences, type StoryCardDef } from '@/content/story';
+import { buildings, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
@@ -119,8 +118,10 @@ function Hall() {
   const params = useLocalSearchParams<{ panel?: string }>();
   const [open, setOpen] = useState<VillageBuilding | null>(null);
   const [nav, setNav] = useState<NavPanel | null>(null);
-  // The build tutorial's step, and the frieze's one-off glide / lit tag.
-  const [tut, setTut] = useState<0 | 1 | 2 | null>(null);
+  // Tamsin's hall cards after his rescue (they replace the old build tutorial), then a glint on the build button.
+  const [tamsinHall, setTamsinHall] = useState(false);
+  const [glintBuild, setGlintBuild] = useState(false);
+  // The frieze's one-off glide / lit tag.
   const [glide, setGlide] = useState<VillageBuilding | null>(null);
   const [tag, setTag] = useState<VillageBuilding | null>(null);
   // A hall story beat, shown once when the hall regains focus: the cellar-cleared cards, then Odda's terms after the rescue.
@@ -172,16 +173,18 @@ function Hall() {
   const home = useCallback(() => {
     setOpen(null);
     setNav(null);
+    setTag(null);
+    setGlintBuild(false);
     if (params.panel) router.setParams({ panel: undefined });
   }, [params.panel, router]);
 
   // Re-entering the hall from another route lands on the overview; Android back closes a panel first.
   useFocusEffect(home);
-  // The build tutorial starts when the hall gains focus after Tamsin is rescued (his trigger, not gold).
+  // Tamsin's hall cards play when the hall gains focus after his rescue, while the workshop isn't started.
   useFocusEffect(
     useCallback(() => {
       const p = useGameStore.getState().profile;
-      if (p && p.buildings.workshop.state === 'none' && p.story.flags.tamsinRescued && !p.seenBuildTutorial) setTut(0);
+      if (p && p.buildings.workshop.state === 'none' && p.story.flags.tamsinRescued && !p.seenBuildTutorial) setTamsinHall(true);
     }, []),
   );
   // The workshop's reveal: the first time the hall is shown after it became built, glide to it once.
@@ -194,11 +197,9 @@ function Hall() {
       }
     }, []),
   );
-  // Building before ever seeing the tutorial marks it seen (in the store); while it's
-  // showing, the build moves it to its last step (adjusted during render, like the frieze's stages).
+  // Building before ever hearing Tamsin's hall cards marks them seen, so they don't play after the fact.
   const workshopState = profile?.buildings.workshop.state ?? ('none' as const);
   const seenBuildTutorial = profile?.seenBuildTutorial ?? false;
-  if (workshopState !== 'none' && tut !== null && tut !== 2) setTut(2);
   useEffect(() => {
     if (workshopState !== 'none' && !seenBuildTutorial) useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
   }, [workshopState, seenBuildTutorial]);
@@ -215,11 +216,15 @@ function Hall() {
     }, [shown, home]),
   );
 
-  /** The tutorial's dismiss: mark it seen and drop the overlay. */
-  const dismissTut = useCallback(() => {
-    setTut(null);
-    setTag(null);
+  /** Tamsin's hall cards end: mark them seen, glide to the west site and open its panel, the build button glinting. */
+  const tamsinHallDone = useCallback(() => {
+    setTamsinHall(false);
     useGameStore.getState().updateProfile((p) => ({ ...p, seenBuildTutorial: true }));
+    if (useGameStore.getState().profile?.buildings.workshop.state !== 'none') return;
+    setTag('west');
+    setGlide('west');
+    setOpen('west');
+    setGlintBuild(true);
   }, []);
 
   // The store nulls the profile on "Erase and start over" while this screen is still mounted under the menu: render nothing then.
@@ -291,38 +296,12 @@ function Hall() {
             {shown === 'roster' ? <RosterPanel profile={profile} onHero={hero} /> : null}
             {shown === 'tavern' ? <TavernPanel onClose={home} /> : null}
             {shown === 'shop' ? <ShopPanel onClose={home} /> : null}
-            {shown === 'site' ? <SitePanel site={open === 'east' ? 'east' : 'west'} onClose={home} glintBuild={tut === 1} /> : null}
+            {shown === 'site' ? <SitePanel site={open === 'east' ? 'east' : 'west'} onClose={home} glintBuild={glintBuild} /> : null}
             {shown === 'inventory' ? <InventoryPanel /> : null}
             {shown === 'setOut' ? <SetOutPanel /> : null}
           </Animated.View>
         </ScrollView>
       </BronzeFrame>
-      {tut !== null ? (
-        <View style={[styles.tutorial, tut === 1 && styles.tutorialStep2]} pointerEvents={tut === 1 ? 'box-none' : 'auto'}>
-          <View style={styles.tutorialCard}>
-            <Panel>
-              <View style={styles.tutorialHead}>
-                <Image source={portraits.tamsin} style={styles.tutorialPortrait} resizeMode="contain" fadeDuration={0} />
-                <Text style={styles.tutorialTitle}>{buildTutorial.title[tut]}</Text>
-              </View>
-              <Text style={styles.tutorialText}>{buildTutorial.text[tut]}</Text>
-              {tut === 0 ? (
-                <Button
-                  title={buildTutorial.next}
-                  onPress={() => {
-                    setTut(1);
-                    setTag('west');
-                    setGlide('west');
-                    setOpen('west');
-                  }}
-                />
-              ) : null}
-              {tut === 1 ? <Button small title={buildTutorial.skip} onPress={dismissTut} /> : null}
-              {tut === 2 ? <Button title={buildTutorial.done} onPress={dismissTut} /> : null}
-            </Panel>
-          </View>
-        </View>
-      ) : null}
       <BottomNav
         active={shown === 'roster' ? 'roster' : shown === 'inventory' ? 'inventory' : shown === 'setOut' ? 'setOut' : null}
         canSetOut={profile.squad.length > 0}
@@ -339,6 +318,13 @@ function Hall() {
           cards={beatCard}
           onShow={(card) => useGameStore.getState().updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
           onDone={() => setBeatCard(null)}
+        />
+      ) : null}
+      {tamsinHall ? (
+        <StoryCard
+          cards={storySequences.tamsinHall.map((id) => storyCards[id])}
+          onShow={(card) => useGameStore.getState().updateProfile((p) => ({ ...p, story: markCardSeen(p.story, card) }))}
+          onDone={tamsinHallDone}
         />
       ) : null}
       {lockpickCard ? (
@@ -491,12 +477,5 @@ const styles = StyleSheet.create({
   memberName: { fontSize: 14 },
   hint: { fontSize: 13, color: ui.textMuted, marginTop: 4 },
   bad: { color: ui.danger },
-  tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   /** Step 2 doesn't dim or block: the site panel below stays open and its build button tappable. */
-  tutorialStep2: { backgroundColor: 'transparent', justifyContent: 'flex-end', paddingBottom: 110 },
-  tutorialCard: { alignSelf: 'stretch', maxWidth: 360 },
-  tutorialHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  tutorialPortrait: { width: 44, height: 44 },
-  tutorialTitle: { fontSize: 24, flex: 1 },
-  tutorialText: { fontSize: 16, marginBottom: 12 },
 });
