@@ -128,10 +128,14 @@ describe('a story ally in the fight', () => {
       hero(member('c', { name: 'Cleric', classId: 'cleric', maxHp: 90, hp: 90, power: 6, special: 'mend' })),
       hero(allyMember('tamsin', 'Tamsin', 20), { row: 'back' }),
     ];
-    // Hurt the ally first so mend's weakest-ally heal lands on him.
+    // Hurt the ally first so mend's weakest-ally heal lands on him; keep him barely standing while mend's 8 s ready wait runs out.
     const state = createFight(p, wolves(), 'heal-ally', undefined, fightRules);
     const ally = state.world.heroes[2];
     ally.hp = 3;
+    while (!view(state).heroes[1].specialReady && !state.done) {
+      step(state);
+      if (ally.hp < 3) ally.hp = 3;
+    }
     step(state, [{ kind: 'special', heroId: 'c' }]);
     expect(ally.hp).toBeGreaterThan(3);
   });

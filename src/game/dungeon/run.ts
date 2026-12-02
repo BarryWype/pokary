@@ -16,7 +16,7 @@ import type { StoryState } from '../story';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
 import { doorId, generateMap, neighbours, placeAllyRoom, placeMarrowRoom } from './generate';
 import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, rockfallLoot, sideRoomLoot, takeFinds } from './loot';
-import type { Door, Room, RunHero, RunState } from './types';
+import type { Door, Reward, Room, RunHero, RunState } from './types';
 
 // The run through a location's map, room by room. Pure: every function takes
 // a run and returns the next one.
@@ -295,13 +295,18 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
   const finds = room.type === 'boss' && location.endLoot ? endLoot(room, location) : fightLoot(room, location);
   // A rescued ally: won with him in the room, he's saved and his timber comes on top.
   const bonus = room.ally ? [{ kind: 'material' as const, id: 'timber' as const, amount: storyRules.tamsinTimber }] : [];
+  // A Steal's robbery joins the run's loot like a drop.
+  const stolen: Reward[] = [
+    ...(result.stolen.gold > 0 ? [{ kind: 'gold' as const, amount: result.stolen.gold }] : []),
+    ...result.stolen.consumables.map((itemId) => ({ kind: 'consumable' as const, itemId })),
+  ];
   const won: RunState = {
     ...next,
     rescued: room.ally ? room.ally.id : next.rescued,
     visited: [...next.visited, roomId],
     at: roomId,
     keys: room.keyFor ? [...next.keys, room.keyFor] : next.keys,
-    loot: takeFinds(takeFinds(next.loot, finds), bonus),
+    loot: takeFinds(takeFinds(takeFinds(next.loot, finds), bonus), stolen),
   };
   if (room.type === 'boss') {
     if (location.endLoot) return { ...won, status: 'won' };

@@ -720,12 +720,11 @@ describe('the screens', () => {
     if (textOf(tree).includes('Tap an enemy')) act(() => enemy.props.onPress());
     act(() => jest.advanceTimersByTime(fightRules.roundMs));
     const spent = tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && n.props.hero.heroId === heroId)[0];
-    expect(spent.props.hero).toMatchObject({ specialReady: false, specialUses: 0 });
-    // Counts show only from two uses up.
-    expect(textOf(tree)).not.toMatch(/"[01]×"/);
+    expect(spent.props.hero.specialReady).toBe(false);
+    expect(spent.props.hero.specialCooldown).toBeGreaterThan(0);
     const button = spent.findAll((n) => n.props.accessibilityState?.disabled === true && typeof n.props.onPress === 'function')[0];
     act(() => button.props.onPress());
-    expect(textOf(tree)).toContain('no uses left');
+    expect(textOf(tree)).toMatch(/ready in \d+ s/);
   });
 
   it('shows the first-fight tutorial once: the fight waits for it, and dismissing marks it seen', () => {

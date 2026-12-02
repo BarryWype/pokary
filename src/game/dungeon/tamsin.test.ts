@@ -71,9 +71,10 @@ describe('resolving Tamsin’s fight on the run', () => {
     rounds: 3,
     ticks: 30,
     heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: 10, out: false, consumableCharges: 0, potionLeft: false })),
-    carry: { specialsSpent: [], bonusUses: {} } as unknown as FightOutcome['carry'],
+    carry: { specialsSpent: [] } as unknown as FightOutcome['carry'],
     encounter: { kind: 'fight', name: 'tamsin', groups: [], cleared: true, rounds: 3 } as unknown as FightOutcome['encounter'],
     extraLootRolls: 0,
+    stolen: { gold: 0, consumables: [] },
   });
 
   const tamsinRun = (): RunState => {

@@ -142,8 +142,8 @@ export const familyEffectRules = {
   spellweave: { perRound: 0.025, max: 0.125, chainShare: 0.4, lateDamage: 1.1, advantageScale: 1.5 },
   /** The spirit hound each fight: its share of the carrier's hit and its rounds (one at level 1, a second at level 3); every summon's extra rounds and damage (level 2). */
   pack: { houndShare: 0.35, houndRounds: 2, extraRounds: 1, damage: 1.25 },
-  /** Party damage; the party's heal between fights (level 2); more party damage and extra uses of every special per run (level 3). */
-  rally: { damage: 1.05, healShare: 0.08, lateDamage: 1.05, extraSpecialUses: 1 },
+  /** Party damage; the party's heal between fights (level 2); more party damage and shorter special cooldowns (level 3). */
+  rally: { damage: 1.05, healShare: 0.08, lateDamage: 1.05, cooldownCut: 0.2 },
   /** The run's gold; monster parts per won fight (level 2); rarity steps on gear loot (level 3). */
   plunder: { gold: 1.1, partsPerFight: 1, raritySteps: 1 },
 };
@@ -221,7 +221,7 @@ export const familyLevelEffects: Record<FamilyId, [string, string, string]> = {
   rally: [
     `+${pct(R.rally.damage - 1)} party damage.`,
     `The party heals ${pct(R.rally.healShare)} between fights.`,
-    `Another +${pct(R.rally.lateDamage - 1)} party damage, and +${R.rally.extraSpecialUses} use of every special per run.`,
+    `Another +${pct(R.rally.lateDamage - 1)} party damage, and every special's cooldown ${pct(R.rally.cooldownCut)} shorter.`,
   ],
   plunder: [
     `+${pct(R.plunder.gold - 1)} gold from runs.`,

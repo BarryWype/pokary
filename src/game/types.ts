@@ -380,7 +380,13 @@ export type SpecialId =
   | 'doubleOrNothing'
   | 'meteor'
   | 'deepFreeze'
-  | 'resurrection'
+  | 'onslaught'
+  | 'blessedStrikes'
+  | 'bulwark'
+  | 'evasion'
+  | 'hex'
+  | 'cripple'
+  | 'sanctuary'
   | 'banish'
   | 'summon'
   | 'parley'
@@ -397,6 +403,8 @@ export type SpecialEffect =
   | { kind: 'sureCrit' }
   /** `hits` quick hits at `share` each. */
   | { kind: 'multiHit'; hits: number; share: number }
+  /** Up to `hits` hits at `share` each on one enemy; the first miss ends it, each with `chance` to land. */
+  | { kind: 'chainHits'; hits: number; share: number; chance: number }
   /** The target takes `share` of a hit per round for `rounds` rounds. */
   | { kind: 'damageOverTime'; share: number; rounds: number }
   /** One empowered hit: ×`multiplier`, at `target`, with a `missChance` miss chance. */
@@ -418,24 +426,32 @@ export type SpecialEffect =
   | { kind: 'shieldWeakest'; rounds: number }
   /** Absorbs the next `hits` hits on `target`. */
   | { kind: 'absorb'; target: 'self' | 'ally'; hits: number }
-  /** Dodges every attack for `rounds` rounds. */
-  | { kind: 'dodge'; rounds: number }
+  /** Dodges `share` of attacks (from `damageType` enemies when `physicalOnly`) for `rounds` rounds. */
+  | { kind: 'dodge'; rounds: number; share: number; physicalOnly?: boolean }
   /** Counters the next `hits` hits taken for `share` of a hit each. */
   | { kind: 'counter'; hits: number; share: number }
   /** Heals `target` this share of max HP (1 = back to full). */
   | { kind: 'heal'; target: 'self' | 'weakest' | 'party'; pct: number }
   /** The target heals this share of max HP per round, for `rounds` rounds. */
   | { kind: 'healOverTime'; pct: number; rounds: number }
-  /** A knocked-out ally gets back up at this share of max HP. */
-  | { kind: 'revive'; pct: number; chance: number }
+  /** For `rounds` rounds, `share` of the hero's direct hits heals the weakest conscious ally. */
+  | { kind: 'lifesteal'; share: number; rounds: number }
+  /** For `rounds` rounds, the party takes `amount` less damage from every source. */
+  | { kind: 'partyDamageTaken'; amount: number; rounds: number }
+  /** For `rounds` rounds, every party member dodges `chance` of incoming attacks. */
+  | { kind: 'partyDodge'; chance: number; rounds: number }
+  /** One enemy deals `amount` less damage for `rounds` rounds. */
+  | { kind: 'weaken'; amount: number; rounds: number }
+  /** One enemy's gauge fills `amount` slower for `rounds` rounds (clock mode only). */
+  | { kind: 'slow'; amount: number; rounds: number }
+  /** A hit at `share` of a hit on one enemy, then a robbery roll (gold, consumable, or nothing; once per enemy). */
+  | { kind: 'steal'; share: number }
   /** Party damage ×`multiplier` for `rounds` rounds. */
   | { kind: 'partyDamage'; multiplier: number; rounds: number }
   /** One enemy leaves the fight: defeated when `loot`, gone when not. */
   | { kind: 'removeEnemy'; tags?: Tag[]; loot: boolean; chance: number }
   /** A temporary ally dealing `share` of the hero's hit each round, for `rounds` (null: the whole fight). */
   | { kind: 'ally'; share: number; rounds: number | null }
-  /** `rolls` extra loot rolls from the boss's row. */
-  | { kind: 'extraLoot'; rolls: number }
   /** The hero's gauge fills at once (clock mode: act now), once per fight. */
   | { kind: 'actNow' }
   /** The hero's fill is multiplied by `mult` for `seconds` (clock mode: haste). */
@@ -470,7 +486,12 @@ export type SpecialTrigger =
   | { kind: 'allyKnockedOut' }
   | { kind: 'bossWon' };
 
-export type SpecialUses = 'perFight' | 'perExpedition' | 'betweenFights';
+export type SpecialUses =
+  /** Comes back `cooldown` seconds after it fires; first usable `ready` seconds into each fight (default 0). */
+  | { cooldown: number; ready?: number }
+  | 'perExpedition'
+  /** Fires on its own after each won fight; never played in a fight. */
+  | 'afterFight';
 
 export type SpecialDef = {
   id: SpecialId;

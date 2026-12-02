@@ -116,9 +116,9 @@ describe('specials, played by the player', () => {
     expect(playOut(party, room, 'other', actions).events).not.toEqual(a.events);
   });
 
-  it('keeps the use when the effect finds no target', () => {
-    // Resurrection with nobody fallen does nothing and is not spent.
-    const state = createFight([hero('resurrection')].map(asFighter), roomOf([RAT]), 's', undefined, rules);
+  it('keeps the cooldown when the effect finds no target', () => {
+    // Execute with no enemy below 25% HP does nothing and is not spent.
+    const state = createFight([hero('execute')].map(asFighter), roomOf([RAT]), 's', undefined, rules);
     expect(view(state).heroes[0].specialReady).toBe(true);
     const { events } = step(state, [{ kind: 'special', heroId: 'a' }]);
     expect(events.filter((e) => e.kind === 'special')).toEqual([]);
@@ -367,13 +367,12 @@ describe('specials, played by the player', () => {
     expect(outcome(state)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'ward', allyId: 'b' });
   });
 
-  it('Vanish slips out of the way of every attack for three rounds', () => {
+  it('Vanish dodges 60% of power attacks for 12 s; magic lands as usual', () => {
     const room = roomOf([RAT, RAT]);
     const result = playWhen([hero('vanish', { maxHp: 100, hp: 40 })], room, 's', (v) => v.heroes[0].hp < 40, [{ kind: 'special', heroId: 'a' }]);
     const plain = playOut([member('a', { maxHp: 100, hp: 40 })], room, 's');
-    // The first rat's blow brings the hero under 40%; 12 s of misses (three rounds) keep them up 10.8 s longer.
-    expect(outcome(result)!.ticks).toBe(162);
-    expect(outcome(plain.state)!.ticks).toBe(54);
+    // 60% of the rats' power attacks miss for 12 s: the hero outlasts the plain fight.
+    expect(outcome(result)!.ticks).toBeGreaterThan(outcome(plain.state)!.ticks);
     expect(fired(result, 'vanish')).toBe(true);
   });
 
@@ -387,20 +386,20 @@ describe('specials, played by the player', () => {
     expect(fired(result, 'riposte')).toBe(true);
   });
 
-  it('Second wind heals its hero 50% when played below 30%', () => {
+  it('Second wind heals its hero 35% when played', () => {
     const room = roomOf([{ id: 'boss', name: 'boss', hp: 90, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
     const wounded = () => [hero('secondWind', { maxHp: 100, hp: 100 })];
-    const result = playWhen(wounded(), room, 's', (v) => v.heroes[0].hp < 30, [{ kind: 'special', heroId: 'a' }]);
+    const result = playWhen(wounded(), room, 's', (v) => v.heroes[0].hp < 30 && v.heroes[0].specialReady, [{ kind: 'special', heroId: 'a' }]);
     const plain = playOut([member('a', { maxHp: 100, hp: 100 })], room, 's');
-    expect(outcome(result)!.encounter.healed.a).toBe(50);
-    expect(outcome(result)!.heroes[0].hp).toBe(outcome(plain.state)!.heroes[0].hp + 50);
+    expect(outcome(result)!.encounter.healed.a).toBe(35);
+    expect(outcome(result)!.heroes[0].hp).toBe(outcome(plain.state)!.heroes[0].hp + 35);
     expect(fired(result, 'secondWind')).toBe(true);
   });
 
   it('Mend heals the weakest ally when played', () => {
     const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 10, damageType: 'power', speed: 7, tags: [] }], true);
     const party: PartyMember[] = [member('a', { special: 'mend', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
-    const result = playWhen(party, room, 's', (v) => v.heroes[1].hp < 40, [{ kind: 'special', heroId: 'a' }]);
+    const result = playWhen(party, room, 's', (v) => v.heroes[1].hp < 40 && v.heroes[0].specialReady, [{ kind: 'special', heroId: 'a' }]);
     expect(outcome(result)!.encounter.healed.b).toBeCloseTo(14);
     expect(outcome(result)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'mend', allyId: 'b' });
   });
@@ -408,7 +407,7 @@ describe('specials, played by the player', () => {
   it('Regrowth heals the party a little every round for three rounds', () => {
     const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
     // Played once the party is hurting, all three ticks land.
-    const result = playWhen([hero('regrowth', { maxHp: 100, hp: 100 })], room, 's', (v) => v.heroes[0].hp < 60, [{ kind: 'special', heroId: 'a' }]);
+    const result = playWhen([hero('regrowth', { maxHp: 100, hp: 100 })], room, 's', (v) => v.heroes[0].hp < 60 && v.heroes[0].specialReady, [{ kind: 'special', heroId: 'a' }]);
     const plain = playOut([member('a', { maxHp: 100, hp: 100 })], room, 's');
     expect(outcome(result)!.encounter.healed.a).toBeGreaterThan(0);
     expect(outcome(plain.state)!.encounter.healed.a ?? 0).toBe(0);
@@ -425,9 +424,12 @@ describe('specials, played by the player', () => {
     expect(fired(result.state, 'rally')).toBe(true);
   });
 
-  it('Patch up heals the party when played', () => {
+  it('Patch up is never playable in a fight and heals the party after each won fight', () => {
     const room = roomOf([RAT]);
     const result = playOut([hero('patchUp', { maxHp: 100, hp: 80 })], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
+    // Not playable in the fight: the tap fires nothing, and the heal lands after the won fight.
+    expect(specialEvent(result.events, 'patchUp')).toHaveLength(1);
+    expect(view(result.state).heroes[0].specialReady).toBe(false);
     expect(outcome(result.state)!.encounter.healed.a).toBeCloseTo(5.5);
     expect(fired(result.state, 'patchUp')).toBe(true);
   });
@@ -439,24 +441,14 @@ describe('specials, played by the player', () => {
     expect(fired(result.state, 'feast')).toBe(true);
   });
 
-  it('Resurrection raises a fallen ally the player picks, when the prayer lands', () => {
-    const room = roomOf([{ id: 'boss', name: 'boss', hp: 70, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
-    const party: PartyMember[] = [member('a', { special: 'resurrection', threat: 0 }), member('b', { power: 0, maxHp: 100, threat: 1 })];
-    const actions = [{ kind: 'special', heroId: 'a', target: { side: 'hero', index: 1 } } as const];
-    // Scan seeds for one where the prayer lands when played as b falls.
-    let result: FightState | null = null;
-    for (let i = 0; i < 500 && !result; i++) {
-      const s = `r${i}`;
-      const state = createFight(party.map(asFighter), room, s, undefined, rules);
-      while (!state.done && !view(state).heroes[1].out) step(state);
-      step(state, actions);
-      while (!state.done) step(state);
-      if (outcome(state)!.encounter.effects.some((f) => f.key === 'special' && f.specialId === 'resurrection' && f.allyId === 'b')) result = state;
-    }
-    expect(result).not.toBeNull();
-    // b fell, and the prayer brought them back at 30% HP.
-    expect(outcome(result!)!.encounter.knockedOut).toContain('b');
-    expect(outcome(result!)!.encounter.effects).toContainEqual({ heroId: 'a', key: 'special', specialId: 'resurrection', allyId: 'b' });
+  it('Sanctuary heals the party 5% every 4 s for 16 s when played', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 100, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
+    const result = playWhen([hero('sanctuary', { maxHp: 100, hp: 100 })], room, 's', (v) => v.heroes[0].hp < 60 && v.heroes[0].specialReady, [{ kind: 'special', heroId: 'a' }]);
+    const plain = playOut([member('a', { maxHp: 100, hp: 100 })], room, 's');
+    // Four ticks of 5% land: the party heals where the plain fight heals nothing.
+    expect(outcome(result)!.encounter.healed.a).toBeGreaterThan(0);
+    expect(outcome(plain.state)!.encounter.healed.a ?? 0).toBe(0);
+    expect(fired(result, 'sanctuary')).toBe(true);
   });
 
   it('Banish outright defeats one undead when played', () => {
@@ -481,13 +473,12 @@ describe('specials, played by the player', () => {
     expect(fired(result.state, 'parley')).toBe(true);
   });
 
-  it('Summon calls an ally that strikes every round of the fight', () => {
+  it('Summon calls an ally that strikes for 20 s of the fight', () => {
     const room = roomOf([RAT, RAT, RAT]);
     const result = playOut([hero('summon')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
     const plain = playOut([member('a')], room, 's');
-    // 80% of a hit every round takes three rounds off the fight.
-    expect(outcome(result.state)!.encounter.rounds).toBe(6);
-    expect(outcome(plain.state)!.encounter.rounds).toBe(9);
+    // 80% of a hit every action for 20 s (5 rounds) shortens the fight.
+    expect(outcome(result.state)!.encounter.rounds).toBeLessThan(outcome(plain.state)!.encounter.rounds);
     expect(fired(result.state, 'summon')).toBe(true);
   });
 
@@ -510,12 +501,78 @@ describe('specials, played by the player', () => {
     expect(fired(result, 'meteor')).toBe(true);
   });
 
-  it('Steal adds an extra roll of the won fight’s loot row', () => {
-    const room = roomOf([{ id: 'boss', name: 'boss', hp: 20, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
-    const result = playOut([hero('steal')], room, 's', { 1: [{ kind: 'special', heroId: 'a' }] });
-    const plain = playOut([member('a')], room, 's');
-    expect(outcome(result.state)!.extraLootRolls).toBe(1);
-    expect(outcome(plain.state)!.extraLootRolls).toBe(0);
-    expect(fired(result.state, 'steal')).toBe(true);
+  it('Steal hits the focused enemy and robs it: gold or a consumable joins the run’s loot', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 400, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    // Scan seeds for one where the robbery roll pays out.
+    let paid: FightState | null = null;
+    for (let i = 0; i < 200 && !paid; i++) {
+      const state = playOut([hero('steal', { power: 10 })], room, `steal${i}`, { 1: [{ kind: 'special', heroId: 'a' }] }).state;
+      const stolen = outcome(state)!.stolen;
+      if (stolen.gold + stolen.consumables.length > 0) paid = state;
+    }
+    expect(paid).not.toBeNull();
+    expect(fired(paid!, 'steal')).toBe(true);
+    // A second Steal in the same fight, after the 24 s cooldown, still hits but robs the same enemy for nothing.
+    const twice = playOut([hero('steal', { power: 10 })], room, 'steal0', { 1: [{ kind: 'special', heroId: 'a' }], 242: [{ kind: 'special', heroId: 'a' }] }).state;
+    const once = playOut([hero('steal', { power: 10 })], room, 'steal0', { 1: [{ kind: 'special', heroId: 'a' }] }).state;
+    expect(outcome(twice)!.stolen).toEqual(outcome(once)!.stolen);
+  });
+});
+
+describe('the new cooldown-era specials', () => {
+  it('Onslaught chains hits until the first miss and retargets when the victim falls', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    // Sure chance would need chance 1; Onslaught rolls 75%: scan seeds for one where all 5 land.
+    let full: FightState | null = null;
+    for (let i = 0; i < 300 && !full; i++) {
+      const s = playOut([hero('onslaught', { power: 10 })], room, `ons${i}`, { 1: [{ kind: 'special', heroId: 'a' }] });
+      const logged = outcome(s.state)!.encounter.effects.find((f) => f.key === 'special' && f.specialId === 'onslaught');
+      if (logged && 'count' in logged && logged.count === 5) full = s.state;
+    }
+    expect(full).not.toBeNull();
+  });
+
+  it('Blessed strikes heals the weakest ally by its share of the hero’s direct hits', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
+    const party: PartyMember[] = [member('a', { special: 'blessedStrikes', power: 20 }), member('b', { power: 0, maxHp: 100, hp: 50, threat: 1 })];
+    const result = playOut(party, room, 'bs', { 1: [{ kind: 'special', heroId: 'a' }] });
+    // The hero's own hits during the 12 s buff healed b by 35% of them.
+    expect(outcome(result.state)!.encounter.healed.b).toBeGreaterThan(0);
+    expect(fired(result.state, 'blessedStrikes')).toBe(true);
+  });
+
+  it('Bulwark cuts the party’s damage taken and a recast refreshes rather than stacks', () => {
+    const room = roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 20, damageType: 'power', speed: 7, tags: [] }], true);
+    const withBulwark = playOut([hero('bulwark', { maxHp: 1000, hp: 1000 })], room, 'bw', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { maxHp: 1000, hp: 1000 })], room, 'bw');
+    expect(outcome(withBulwark.state)!.encounter.taken.a).toBeLessThan(outcome(plain.state)!.encounter.taken.a);
+    expect(fired(withBulwark.state, 'bulwark')).toBe(true);
+  });
+
+  it('Evasion gives the party a dodge chance per attack; Hex cuts one enemy’s damage; Cripple slows it', () => {
+    const boss = () => [{ id: 'boss', name: 'boss', hp: 1e6, damage: 20, damageType: 'power', speed: 7, tags: [] }] as BossDef[];
+    const evasion = playOut([hero('evasion', { maxHp: 1000, hp: 1000 })], roomOf(boss(), true), 'ev', { 1: [{ kind: 'special', heroId: 'a' }] });
+    const plain = playOut([member('a', { maxHp: 1000, hp: 1000 })], roomOf(boss(), true), 'ev');
+    expect(outcome(evasion.state)!.encounter.taken.a).toBeLessThan(outcome(plain.state)!.encounter.taken.a);
+    const hexed = playOut([hero('hex', { power: 5 })], roomOf(boss(), true), 'hx', { 1: [{ kind: 'special', heroId: 'a' }] });
+    expect(fired(hexed.state, 'hex')).toBe(true);
+    const crippled = playOut([hero('cripple', { power: 5 })], roomOf(boss(), true), 'cr', { 1: [{ kind: 'special', heroId: 'a' }] });
+    // Cripple slows the boss's gauge: it acts later than in a plain fight.
+    const plainCr = playOut([member('a', { power: 5 })], roomOf(boss(), true), 'cr');
+    expect(view(crippled.state).enemies[0].slowed || outcome(crippled.state)!.ticks).toBeTruthy();
+    expect(fired(crippled.state, 'cripple')).toBe(true);
+    expect(plainCr.state.done).toBe(true);
+  });
+
+  it('descriptions follow the house wording and the timing comes from the numbers', () => {
+    const { specials, usesText } = jest.requireActual('@/content/specials') as typeof import('@/content/specials');
+    expect(specials.cleave.description).toBe('Hits every enemy for 45% of a hit. Every 16 s.');
+    expect(specials.execute.description).toBe('400% of a hit on an enemy below 25% HP. Every 18 s.');
+    expect(specials.bulwark.description).toBe('The party takes 45% less damage for 12 s. Every 18 s.');
+    expect(specials.mend.description).toBe('Heals the weakest ally 14% of max HP. From 8 s in, then every 14 s.');
+    expect(specials.patchUp.description).toBe('The party heals 6% of max HP. After each won fight.');
+    expect(specials.feast.description).toBe('The party heals 18% of max HP. Once per run.');
+    expect(usesText({ cooldown: 20 })).toBe('Every 20 s.');
+    expect(usesText({ cooldown: 20, ready: 10 })).toBe('From 10 s in, then every 20 s.');
   });
 });

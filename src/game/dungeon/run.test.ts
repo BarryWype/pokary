@@ -39,9 +39,10 @@ const won = (run: RunState): FightOutcome => ({
   rounds: 5,
   ticks: 40,
   heroes: run.heroes.map((h) => ({ heroId: h.heroId, hp: h.hp, out: false, consumableCharges: h.consumableCharges, potionLeft: h.potionLeft })),
-  carry: { specialsSpent: [], bonusUses: {}, lastStands: [], runOnce: [], raised: [], raisedFor: [], parleyed: false, calmed: false, fightsSeen: 1 },
+  carry: { specialsSpent: [], lastStands: [], runOnce: [], raised: [], raisedFor: [], parleyed: false, calmed: false, fightsSeen: 1 },
   encounter: {} as FightOutcome['encounter'],
   extraLootRolls: 0,
+  stolen: { gold: 0, consumables: [] },
 });
 
 describe('starting a run', () => {

@@ -101,7 +101,7 @@ describe('playing a special without picking', () => {
   it('queues it at once, an enemy one aimed at the enemy the party is hitting', () => {
     const tree = open();
     const columns = () => tree.root.findAll((n) => typeof n.props.onSpecial === 'function' && n.props.hero);
-    const playable = columns().filter((c) => c.props.hero.specialReady && c.props.hero.special && specialTarget(specials[c.props.hero.special as SpecialId]) !== 'fallenAlly');
+    const playable = columns().filter((c) => c.props.hero.specialReady && c.props.hero.special && specialTarget(specials[c.props.hero.special as SpecialId]) === 'enemy');
     expect(playable.length).toBeGreaterThan(0);
     for (const column of playable) act(() => column.props.onSpecial(column.props.hero.heroId));
     const queued = columns().filter((c) => c.props.queuedSpecial);

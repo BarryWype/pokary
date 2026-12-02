@@ -127,6 +127,7 @@ describe('a rescued story ally', () => {
       carry: null as unknown as FightOutcome['carry'],
       encounter: {} as unknown as FightOutcome['encounter'],
       extraLootRolls: 0,
+      stolen: { gold: 0, consumables: [] },
     };
     useGameStore.getState().finishFight(won);
     expect(useGameStore.getState().run!.rescued).toBe('tamsin');

@@ -5,13 +5,13 @@ import { elementInfo } from '@/content/elements';
 import { mobById } from '@/content/enemies';
 import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
-import { specials } from '@/content/specials';
+import { specials, usesText } from '@/content/specials';
 import { enemyLooks } from '@/content/ui';
 import type { Element } from '@/game/elements';
 import type { PartyMember } from '@/game/expeditions/simulate';
 import { specialTarget, type FightView } from '@/game/fight/fight';
 import type { EnemyInfo, EnemyMove } from '@/game/fight/inspect';
-import type { GearDef, Roster, SpecialUses, Stats } from '@/game/types';
+import type { GearDef, Roster, Stats } from '@/game/types';
 import { ui } from '@/theme';
 
 import { Dialog } from './Dialog';
@@ -44,8 +44,6 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const times = (n: number) => `×${Number(n.toFixed(2))}`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const seconds = (s: number) => `${s.toFixed(1)} s`;
-
-const usesWhen: Record<SpecialUses, string> = { perFight: 'this fight', perExpedition: 'this run', betweenFights: 'between fights' };
 
 /**
  * The fight's read-only panels, opened by holding a special, a consumable, a
@@ -98,16 +96,19 @@ function specialPanel(hero: ViewHero, ctx: Ctx): Panel | null {
   if (!hero.special) return null;
   const def = specials[hero.special];
   const target = specialTarget(def);
-  const uses = Number.isFinite(hero.specialUses)
-    ? `${hero.specialUses} ${hero.specialUses === 1 ? 'use' : 'uses'} left ${usesWhen[def.uses]}`
-    : 'Never runs out';
   const status = hero.out
     ? `${hero.name} is down.`
     : ctx.queued('special', hero.heroId)
       ? 'Queued: it plays at the start of the next round.'
       : hero.specialReady
         ? 'Ready: tap it to play it.'
-        : 'Not ready now.';
+        : hero.specialCooldown > 0
+          ? `Ready in ${Math.ceil(hero.specialCooldown)} s.`
+          : def.uses === 'afterFight'
+            ? 'Not playable in a fight: it heals after each won fight.'
+            : def.uses === 'perExpedition'
+              ? 'Already used this run.'
+              : 'Not ready now.';
   return {
     title: def.name,
     emoji: '✨',
@@ -116,10 +117,10 @@ function specialPanel(hero: ViewHero, ctx: Ctx): Panel | null {
       <>
         <Text style={styles.sub}>{`${hero.name}'s special`}</Text>
         <Text style={styles.para}>{def.description}</Text>
-        <Line label="Uses" value={uses} />
+        <Line label="Cooldown" value={usesText(def.uses)} />
         <Line
           label="Target"
-          value={target === 'enemy' ? 'Your focused enemy, or one you pick' : target === 'fallenAlly' ? 'A fallen ally you pick' : 'None: it plays at once'}
+          value={target === 'enemy' ? 'Your focused enemy, or one you pick' : 'None: it plays at once'}
         />
         <Text style={[styles.note, hero.out && styles.warn]}>{status}</Text>
       </>

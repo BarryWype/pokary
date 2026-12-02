@@ -1,13 +1,13 @@
 import type { MaterialId } from '@/content/materials';
 
-import type { Row } from './expeditions/simulate';
+import type { Row, RunCarry } from './expeditions/simulate';
 import type { RunState } from './dungeon/types';
 import type { Profile } from './profile';
 import type { Recruit } from './roster/recruit';
-import type { InnTier } from './types';
+import type { GearInstance, HeroState, InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null; pendingSeen: string[] };
 
@@ -172,12 +172,41 @@ export function migrateV10toV11(_save: unknown): Save {
   return { offer: null, profile: null, run: null, pendingSeen: [] };
 }
 
+/** The saved state as version 11 wrote it: heroes could roll Resurrection, and a run's carry held `bonusUses`. */
+type SaveV11 = Omit<Save, 'offer' | 'profile' | 'run'> & {
+  offer: (Omit<Recruit, 'hero'> & { hero: Omit<HeroState, 'special'> & { special?: string } })[] | null;
+  profile: (Omit<Profile, 'roster'> & { roster: { heroes: (Omit<HeroState, 'special'> & { special?: string })[]; gear: GearInstance[] } }) | null;
+  run: (Omit<NonNullable<Save['run']>, 'carry'> & { carry: (Omit<RunCarry, 'bonusUses'> & { bonusUses?: Record<string, number> }) | null }) | null;
+};
+
+/**
+ * v11 → v12: hero specials moved to cooldowns (doc/design/skill-cooldowns-prompt.md),
+ * so Resurrection is gone and every Cleric with it becomes Sanctuary; the run carry's
+ * `bonusUses` (extra uses) is dropped, cooldown cuts don't carry. Nothing earned is lost.
+ */
+export function migrateV11toV12(save: SaveV11): Save {
+  const resurrect = <H extends { special?: string }>(hero: H): H => (hero.special === 'resurrection' ? { ...hero, special: 'sanctuary' } : hero);
+  const offer = (save.offer?.map((r) => ({ ...r, hero: resurrect(r.hero) })) ?? null) as Save['offer'];
+  const profile = (
+    save.profile ? { ...save.profile, roster: { ...save.profile.roster, heroes: save.profile.roster.heroes.map(resurrect) } } : null
+  ) as Save['profile'];
+  const run = (
+    save.run
+      ? {
+          ...save.run,
+          carry: save.run.carry ? (({ bonusUses: _bonusUses, ...carry }) => carry)(save.run.carry) : null,
+        }
+      : null
+  ) as Save['run'];
+  return { offer, profile, run, pendingSeen: save.pendingSeen ?? [] };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {
   let save = persisted as Save;
-  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3 & SaveV4 & SaveV6);
+  for (let v = version; v < SAVE_VERSION; v++) save = steps[v - 1](save as SaveV1 & SaveV2 & SaveV3 & SaveV4 & SaveV6 & SaveV11);
   return save;
 }

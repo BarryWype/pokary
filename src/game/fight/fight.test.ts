@@ -166,23 +166,39 @@ describe('player actions', () => {
     expect(view(state).heroes[2].out).toBe(false);
   });
 
-  it('brings back the fallen ally the player picks with a resurrection, or says the prayer went unanswered', () => {
-    const outcomes = new Set<string>();
-    for (let i = 0; i < 20; i++) {
-      const state = createFight(
-        [hero(member('c', { classId: 'cleric', special: 'resurrection' })), hero(member('a')), hero(member('b', { hp: 0 }))],
-        band(),
-        `res${i}`,
-      );
-      expect(view(state).heroes[0]).toMatchObject({ specialReady: true, specialUses: 1 });
-      const { events } = step(state, [{ kind: 'special', heroId: 'c', target: { side: 'hero', index: 2 } }]);
-      // Answered or not, the use is gone.
-      expect(view(state).heroes[0]).toMatchObject({ specialReady: false, specialUses: 0 });
-      if (events.some((e) => e.kind === 'revive' && e.hero === 2)) outcomes.add('revived');
-      else if (events.some((e) => e.kind === 'specialFailed' && e.hero === 0)) outcomes.add('failed');
-      else outcomes.add('silent');
-    }
-    expect([...outcomes].sort()).toEqual(['failed', 'revived']);
+  it('puts a played special on cooldown until the fight clock reaches it again', () => {
+    // Cleave: cooldown 16 s, ready at 0.
+    const state = createFight([hero(member('a', { special: 'cleave' }))], band(), 'cd');
+    expect(view(state).heroes[0]).toMatchObject({ specialReady: true, specialCooldown: 0, specialCooldownTotal: 16 });
+    step(state, [{ kind: 'special', heroId: 'a' }]);
+    // Right after firing: not playable, ~16 s left of 16.
+    expect(view(state).heroes[0].specialReady).toBe(false);
+    expect(view(state).heroes[0].specialCooldown).toBeCloseTo(16, 0);
+    expect(view(state).heroes[0].specialCooldownTotal).toBe(16);
+    // A second tap within the cooldown does nothing.
+    const { events } = step(state, [{ kind: 'special', heroId: 'a' }]);
+    expect(events.filter((e) => e.kind === 'special')).toEqual([]);
+    // 15 s in: 1 s left, still not ready; at 16 s it is back.
+    for (let i = 0; i < 150; i++) step(state);
+    expect(view(state).heroes[0].specialReady).toBe(false);
+    expect(view(state).heroes[0].specialCooldown).toBeCloseTo(1, 0);
+    for (let i = 0; i < 10; i++) step(state);
+    expect(view(state).heroes[0]).toMatchObject({ specialReady: true, specialCooldown: 0 });
+  });
+
+  it('holds a heal back until its ready wait, then lets it fire', () => {
+    // Mend: ready at 8 s, cooldown 14 s.
+    const state = createFight([hero(member('a', { special: 'mend', maxHp: 100, hp: 40 })), hero(member('b', { maxHp: 100, hp: 30 }))], band(), 'mend');
+    expect(view(state).heroes[0]).toMatchObject({ specialReady: false, specialCooldown: 8, specialCooldownTotal: 8 });
+    for (let i = 0; i < 79; i++) step(state);
+    expect(view(state).heroes[0].specialReady).toBe(false);
+    step(state);
+    expect(view(state).heroes[0]).toMatchObject({ specialReady: true, specialCooldown: 0, specialCooldownTotal: 8 });
+    const { events } = step(state, [{ kind: 'special', heroId: 'a' }]);
+    expect(events.some((e) => e.kind === 'special' && e.specialId === 'mend')).toBe(true);
+    expect(view(state).heroes[0].specialReady).toBe(false);
+    expect(view(state).heroes[0].specialCooldown).toBeCloseTo(14, 0);
+    expect(view(state).heroes[0].specialCooldownTotal).toBe(14);
   });
 
   it('resets the mover’s gauge to 0 on a row change mid-fight', () => {
@@ -235,7 +251,8 @@ describe('player actions', () => {
   it('names what a special asks the player to pick', () => {
     const { specials } = jest.requireActual('@/content/specials');
     expect(specialTarget(specials.flurry)).toBe('enemy');
-    expect(specialTarget(specials.resurrection)).toBe('fallenAlly');
+    expect(specialTarget(specials.meteor)).toBe('enemy');
+    expect(specialTarget(specials.hex)).toBe('enemy');
     expect(specialTarget(specials.secondWind)).toBeNull();
   });
 
@@ -807,8 +824,8 @@ describe('the end of a room fight', () => {
     expect(outcome(long.state)).toMatchObject({ result: 'timeout', rounds: expeditionRules.maxRounds === fightRules.maxRounds ? expeditionRules.maxRounds : fightRules.maxRounds });
   });
 
-  it('carries per-run special uses to the next room', () => {
-    const wounded = () => [hero(member('a', { maxHp: 100, hp: 20, power: 50, special: 'secondWind' }))];
+  it('carries a spent per-run special to the next room, and resets a cooldown special', () => {
+    const wounded = () => [hero(member('a', { maxHp: 100, hp: 20, power: 50, special: 'feast' }))];
     // Played by hand once, a per-run special is spent for the rest of the run.
     const first = createFight(wounded(), room([mob('m', { hp: 300 })]), 'carry');
     step(first, [{ kind: 'special', heroId: 'a' }]);
@@ -817,5 +834,34 @@ describe('the end of a room fight', () => {
     expect(carry.specialsSpent).toEqual(['a']);
     const next = createFight(wounded(), room([mob('m', { hp: 30 })]), 'carry2', carry);
     expect(view(next).heroes[0].specialReady).toBe(false);
+    // A cooldown special resets at the next fight.
+    const cooled = () => [hero(member('a', { power: 50, special: 'cleave' }))];
+    const c1 = createFight(cooled(), room([mob('m', { hp: 300 })]), 'carry3');
+    step(c1, [{ kind: 'special', heroId: 'a' }]);
+    expect(view(c1).heroes[0].specialReady).toBe(false);
+    while (!c1.done) step(c1);
+    const c2 = createFight(cooled(), room([mob('m', { hp: 30 })]), 'carry4', outcome(c1)!.carry);
+    expect(view(c2).heroes[0].specialReady).toBe(true);
+  });
+});
+
+describe('status icons for timed special effects', () => {
+  it('shows a hero buff and an enemy debuff with their seconds left', () => {
+    const room: RoomFight = { name: 't', enemies: [{ id: 'boss', name: 'boss', hp: 500, damage: 5, damageType: 'power', speed: 7, tags: [] }], isBoss: true, threats: [], tier: 1 };
+    const state = createFight(
+      [hero(member('a', { special: 'bulwark', maxHp: 100, hp: 100 })), hero(member('b', { special: 'hex', power: 5 }))],
+      room,
+      'fx',
+    );
+    step(state, [
+      { kind: 'special', heroId: 'a' },
+      { kind: 'special', heroId: 'b' },
+    ]);
+    const v = view(state);
+    expect(v.heroes[0].statusFx).toContainEqual({ key: 'bulwark', seconds: 12 });
+    expect(v.enemies[0].statusFx).toContainEqual({ key: 'hex', seconds: 12 });
+    // Four seconds later the badges count down.
+    for (let i = 0; i < 40; i++) step(state);
+    expect(view(state).heroes[0].statusFx).toContainEqual({ key: 'bulwark', seconds: 8 });
   });
 });

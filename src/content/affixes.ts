@@ -22,7 +22,7 @@ export type AffixEffect =
   | { kind: 'forage' } | { kind: 'gatherRadius' } | { kind: 'pocketYield' }
   // The helmet's "mind" affixes.
   | { kind: 'critVs'; tags: Tag[] } | { kind: 'firstRoundSpeed' } | { kind: 'critTaken' } | { kind: 'shopPrices' }
-  | { kind: 'partyDamage' } | { kind: 'maxHp' } | { kind: 'specialPower' } | { kind: 'targetWeight' } | { kind: 'specialUses' };
+  | { kind: 'partyDamage' } | { kind: 'maxHp' } | { kind: 'specialPower' } | { kind: 'targetWeight' } | { kind: 'specialCooldown' };
 export type AffixDef = {
   id: string;
   name: string;
@@ -403,9 +403,9 @@ export const affixes: AffixDef[] = [
     group: 'caster',
     source: { kind: 'part', partId: 'ritualCandle' },
     slot: 'helmet',
-    effect: { kind: 'specialUses' },
-    range: { min: 1, max: 1 },
-    unit: 'flat',
+    effect: { kind: 'specialCooldown' },
+    range: { min: 15, max: 15 },
+    unit: 'pct',
     weight: 0.25,
   },
 

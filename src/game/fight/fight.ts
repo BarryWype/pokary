@@ -69,6 +69,8 @@ export type FightOutcome = {
   carry: RunCarry;
   encounter: EncounterResult;
   extraLootRolls: number;
+  /** Loot a Steal robbed in the fight: gold and consumables, joining the run's loot like a drop. */
+  stolen: { gold: number; consumables: string[] };
 };
 
 export type FightView = {
@@ -90,8 +92,14 @@ export type FightView = {
     special: SpecialId | null;
     /** The special can be played now (only the player plays it). */
     specialReady: boolean;
-    /** The special's uses left: per fight or per run, spent by a failed roll too; Infinity when it never runs out. */
+    /** The special's uses left (only a once-per-run special runs out). */
     specialUses: number;
+    /** Seconds until a cooldown special is playable again (0 when ready). */
+    specialCooldown: number;
+    /** The cooldown's full length in seconds (the ready wait before the first use). */
+    specialCooldownTotal: number;
+    /** The hero's timed special buffs standing now, with seconds left (0 = until it ends otherwise). */
+    statusFx: { key: string; seconds: number }[];
     consumable: string | null;
     consumableCharges: number;
     /** The Alchemist's second potion, still to use. */
@@ -131,16 +139,18 @@ export type FightView = {
     hasted: boolean;
     slowed: boolean;
     frozen: boolean;
+    /** The enemy's timed special debuffs standing now, with seconds left. */
+    statusFx: { key: string; seconds: number }[];
   }[];
 };
 
 /** What a played special or consumable needs picked: an enemy, a fallen ally, or nothing. */
-export function specialTarget(def: SpecialDef): 'enemy' | 'fallenAlly' | null {
+export function specialTarget(def: SpecialDef): 'enemy' | null {
   const e = def.effect;
-  if (e.kind === 'revive') return 'fallenAlly';
-  if (e.kind === 'multiHit' || e.kind === 'damageOverTime' || e.kind === 'ally') return 'enemy';
-  if (e.kind === 'strike' && e.target === 'any') return 'enemy';
-  if (e.kind === 'skipTurn' && e.target === 'one') return 'enemy';
+  if (e.kind === 'multiHit' || e.kind === 'chainHits' || e.kind === 'damageOverTime' || e.kind === 'ally') return 'enemy';
+  if (e.kind === 'strike' && (e.target === 'any' || e.target === 'tags' || e.target === 'belowHp')) return 'enemy';
+  if ((e.kind === 'skipTurn' || e.kind === 'knockback' || e.kind === 'freeze') && e.target === 'one') return 'enemy';
+  if (e.kind === 'weaken' || e.kind === 'slow' || e.kind === 'steal') return 'enemy';
   return null;
 }
 
@@ -245,6 +255,9 @@ export function view(state: FightState): FightView {
       special: hero.member.special ?? null,
       specialReady: !state.done && !!live?.playable(hero),
       specialUses: live?.usesLeft(hero) ?? 0,
+      specialCooldown: live?.cooldownLeft(hero) ?? 0,
+      specialCooldownTotal: live?.cooldownTotal(hero) ?? 0,
+      statusFx: live?.statusOf(hero) ?? [],
       consumable: hero.member.consumable?.id ?? null,
       consumableCharges: hero.consumableCharges,
       potionLeft: hero.potionLeft,
@@ -276,6 +289,7 @@ export function view(state: FightState): FightView {
         hasted: hasteAt(enemy.fx, state.tick) !== null,
         slowed: slowAt(enemy.fx, state.tick) !== null,
         frozen: frozenAt(enemy.fx, state.tick),
+        statusFx: live?.enemyStatusOf(enemy) ?? [],
       };
     }),
   };
@@ -301,6 +315,7 @@ export function outcome(state: FightState): FightOutcome | null {
     carry: state.world.carried(),
     encounter: state.result,
     extraLootRolls: state.world.extraLootRolls(),
+    stolen: state.world.stolenLoot(),
   };
 }
 

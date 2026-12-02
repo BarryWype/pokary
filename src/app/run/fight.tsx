@@ -118,6 +118,35 @@ const DECK_GAP = 14;
 type Tinted = { hasted: boolean; slowed: boolean; frozen: boolean };
 const tintOf = (a: Tinted) => (a.frozen ? ui.textMuted : a.slowed ? ui.keyword : a.hasted ? ui.goodText : undefined);
 
+/** The emoji for a timed special buff or debuff, in its own element (never mixed with words in a Text). */
+const STATUS_EMOJI: Record<string, string> = {
+  taunt: '😡',
+  vanish: '👻',
+  absorb: '🛡️',
+  riposte: '🗡️',
+  lifesteal: '💉',
+  bulwark: '🧱',
+  evasion: '🦇',
+  shield: '✨',
+  hex: '💀',
+  slow: '🐌',
+};
+
+/** Small status icons with their seconds left, over a token. */
+function StatusBadges({ statusFx }: { statusFx: { key: string; seconds: number }[] }) {
+  if (statusFx.length === 0) return null;
+  return (
+    <View style={styles.statusRow}>
+      {statusFx.map((s) => (
+        <View key={s.key} style={styles.statusBadge}>
+          <GameIcon emoji={STATUS_EMOJI[s.key] ?? '✨'} size={13} />
+          {s.seconds > 0 ? <Text style={styles.statusSeconds}>{Math.ceil(s.seconds)}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** An action gauge: fills linearly between ticks on the UI thread, and empties at once when its actor acts. */
 const Gauge = memo(function Gauge({ value, tint, stepMs, reduceMotion }: { value: number; tint?: string; stepMs: number; reduceMotion: boolean }) {
   const share = Math.min(1, Math.max(0, value));
@@ -281,6 +310,7 @@ function HeroToken({
           </Text>
           <HpBar hp={hero.hp} maxHp={hero.maxHp} height={6} />
           {isAlly ? null : <Gauge value={hero.gauge} tint={tintOf(hero)} stepMs={stepMs} reduceMotion={reduceMotion} />}
+          <StatusBadges statusFx={hero.statusFx} />
           <Text style={styles.tokenHp}>{`${Math.max(0, Math.round(hero.hp))}/${hero.maxHp}`}</Text>
         </View>
       </Pressable>
@@ -332,23 +362,37 @@ const DeckColumn = memo(function DeckColumn({
 }: DeckProps) {
   const special = hero.special ? specials[hero.special] : null;
   const item = hero.consumable ? itemById[hero.consumable] : null;
+  const cooling = special && hero.specialCooldown > 0;
+  // One short glint when the special comes back, no sound.
+  const wasCooling = useRef(false);
+  const [glint, setGlint] = useState(false);
+  useEffect(() => {
+    if (wasCooling.current && !cooling && special) setGlint(true);
+    wasCooling.current = !!cooling;
+  }, [cooling, special]);
   const specialSpent = !special || !hero.specialReady || hero.out;
   const consumableSpent = hero.out || (hero.consumableCharges <= 0 && !hero.potionLeft);
-  // Counts show only when there's more than one use: one use left needs no number, none shows as greyed.
-  const uses = special && Number.isFinite(hero.specialUses) && hero.specialUses >= 2 ? `${hero.specialUses}×` : null;
   const charges = hero.consumableCharges + (hero.potionLeft ? 1 : 0);
   // A spent button stays tappable, to say why it does nothing.
   const why = (name: string, none: string) => onInfo(hero.out ? `${hero.name} is down` : `${name}: ${none}`);
+  // While the special cools, a dark sweep over the icon shrinks as it comes back.
+  const sweep = cooling && hero.specialCooldownTotal > 0 ? Math.min(1, hero.specialCooldown / hero.specialCooldownTotal) : 0;
   return (
     <View style={styles.deckColumn}>
       <BronzeFrame size="small" frameKey={`fight|${hero.heroId}|special`} style={specialSpent && !queuedSpecial ? styles.spent : undefined}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={special ? `${special.name}${uses ? `, ${uses}` : ''}` : 'No special'}
+          accessibilityLabel={special ? `${special.name}${cooling ? `, ready in ${Math.ceil(hero.specialCooldown)} s` : ''}` : 'No special'}
           accessibilityState={{ disabled: specialSpent }}
           disabled={!special}
           // A queued special stays holdable, but a second tap does nothing.
-          onPress={() => (queuedSpecial ? undefined : specialSpent ? why(special!.name, 'no uses left') : onSpecial(hero.heroId))}
+          onPress={() =>
+            queuedSpecial
+              ? undefined
+              : specialSpent
+                ? why(special!.name, hero.specialCooldown > 0 ? `ready in ${Math.ceil(hero.specialCooldown)} s` : 'no uses left')
+                : onSpecial(hero.heroId)
+          }
           onLongPress={() => onInspect('special', hero.heroId)}
           style={[styles.specialBtn, { width: size, height: size }, queuedSpecial && styles.queued]}
         >
@@ -356,7 +400,13 @@ const DeckColumn = memo(function DeckColumn({
           <Text style={[styles.deckLabel, queuedSpecial && styles.queuedText]} numberOfLines={1}>
             {queuedSpecial ? 'Queued' : (special?.name ?? '—')}
           </Text>
-          {uses ? <Text style={styles.uses}>{uses}</Text> : null}
+          {cooling ? (
+            <>
+              <View style={[styles.cooldownSweep, { height: `${sweep * 100}%` }]} />
+              <Text style={styles.cooldownText}>{Math.ceil(hero.specialCooldown)}</Text>
+            </>
+          ) : null}
+          {glint ? <PixelFx name="nav-glint" mode="once" style={styles.glint} onDone={() => setGlint(false)} /> : null}
         </Pressable>
       </BronzeFrame>
       <BronzeFrame size="small" frameKey={`fight|${hero.heroId}|consumable`} style={consumableSpent && !queuedConsumable ? styles.spent : undefined}>
@@ -378,7 +428,7 @@ const DeckColumn = memo(function DeckColumn({
 
 /** A deck column redraws only when what it shows changes, not on every tick's gauge. */
 function sameDeck(a: DeckProps, b: DeckProps) {
-  const keys = ['heroId', 'name', 'out', 'special', 'specialReady', 'specialUses', 'consumable', 'consumableCharges', 'potionLeft'] as const;
+  const keys = ['heroId', 'name', 'out', 'special', 'specialReady', 'specialUses', 'specialCooldown', 'specialCooldownTotal', 'consumable', 'consumableCharges', 'potionLeft'] as const;
   return (
     keys.every((k) => a.hero[k] === b.hero[k]) &&
     a.size === b.size &&
@@ -673,6 +723,11 @@ export default function Fight() {
                           <GameIcon emoji="💫" size={16} />
                         </View>
                       ) : null}
+                      {enemy.statusFx.length > 0 && !down ? (
+                        <View style={styles.enemyStatus}>
+                          <StatusBadges statusFx={enemy.statusFx} />
+                        </View>
+                      ) : null}
                       {enemy.intent && !down ? (
                         <View style={styles.intentBadge}>
                           {enemy.intent === 'all' ? (
@@ -824,6 +879,10 @@ const styles = StyleSheet.create({
   enemyInfo: { width: 90, gap: 2, alignItems: 'center' },
   enemyName: { fontSize: 12, color: ui.text },
   badge: { position: 'absolute', top: -6, right: -6 },
+  statusRow: { flexDirection: 'row', gap: 2, marginTop: 2, minHeight: 16 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: ui.surfaceRaised, borderWidth: 1, borderColor: ui.outline, borderRadius: 4, paddingHorizontal: 2, gap: 1 },
+  statusSeconds: { fontSize: 10, color: ui.text },
+  enemyStatus: { position: 'absolute', bottom: -14, left: 0, right: 0, alignItems: 'center' },
   focused: { borderStyle: 'dashed', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 12px rgba(156,74,60,0.5)' },
   focusBadge: { position: 'absolute', top: -6, left: -6 },
   windUpRim: { position: 'absolute', borderColor: ui.danger, borderWidth: 3, boxShadow: '0 0 14px rgba(156,74,60,0.85)' },
@@ -856,6 +915,9 @@ const styles = StyleSheet.create({
   queuedText: { color: bronze.highlight },
   spent: { opacity: 0.35, filter: [{ grayscale: 1 }] },
   uses: { position: 'absolute', top: 2, right: 4, fontSize: 12, color: ui.text },
+  cooldownSweep: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,8,6,0.72)', borderTopLeftRadius: 6, borderTopRightRadius: 6, pointerEvents: 'none' },
+  cooldownText: { position: 'absolute', top: 2, right: 4, fontSize: 12, color: ui.text },
+  glint: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   consumableBtn: { width: CONSUMABLE_SIZE, height: CONSUMABLE_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: ui.surfaceRaised, borderWidth: 2, borderColor: ui.outline },
   consumableText: { position: 'absolute', right: 4, bottom: 1, color: ui.text, fontSize: 14, textShadowColor: ui.outline, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 },
   tutorial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },

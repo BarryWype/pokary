@@ -1,0 +1,41 @@
+id,name,uses,ready_s,cooldown_s,amount,hits,duration_s,chance,notes,rounds,casts_per_60s
+cleave,Cleave,cooldown,0,16,0.45,,,,,,3.75
+elementalBlast,Elemental blast,cooldown,0,16,0.45,,,,Same as Cleave on paper; the element is its difference.,,3.75
+aimedStrike,Aimed strike,cooldown,0,12,,,,,Only the extra over a normal hit. Weak on paper; better with crit gear.,,5.00
+flurry,Flurry,cooldown,0,20,1,3,,,,,3.00
+onslaught,Onslaught,cooldown,0,16,1,5,,0.75,"Expected 2.29 hits; 24% chance of all 5, 25% of none.",,3.75
+poison,Poison,cooldown,0,16,0.6,,12,,,3,3.75
+smite,Smite,cooldown,0,16,4,,,,Zero against other enemies.,,3.75
+execute,Execute,cooldown,0,18,4,,,,Cooldown 12 → 18 s: it out-damaged everything. Overkill wastes part of it.,,3.33
+focus,Focus,cooldown,0,12,2,,,,Cooldown 16 → 12 s: it was weak.,,5.00
+doubleOrNothing,Double or nothing,cooldown,0,20,8,,,0.5,High variance.,,3.00
+meteor,Meteor,cooldown,0,24,3,,,,,,2.50
+summon,Summon,cooldown,0,30,0.8,,20,,,5,2.00
+turret,Turret,cooldown,0,18,0.4,,12,,Cooldown 24 → 18 s: it was weak.,3,3.33
+adrenaline,Adrenaline,cooldown,0,16,,,,,Cooldown 24 → 16 s: it was weak.,,3.75
+riposte,Riposte,cooldown,0,16,1,2,,,Only lands if the hero is hit twice.,,3.75
+stagger,Stagger,cooldown,0,10,,,,0.3,,,6.00
+entangle,Entangle,cooldown,0,14,,,,0.75,,,4.29
+dirtyTrick,Dirty trick,cooldown,0,20,,,,0.55,,,3.00
+deepFreeze,Deep freeze,cooldown,0,30,,,,0.7,,,2.00
+tremor,Tremor,cooldown,0,20,0.3,,,0.6,,,3.00
+banish,Banish,cooldown,0,30,,,,1,Removes a whole enemy: no number. About a third of a room fight.,,2.00
+parley,Parley,cooldown,0,40,,,,0.5,Chance 75% → 50%. Removes a whole enemy: no number.,,1.50
+taunt,Taunt,cooldown,0,20,0.5,,8,,,2,3.00
+distraction,Distraction,cooldown,0,28,,,16,,"Moves damage, doesn't remove it: no number. Saves knockouts.",4,2.14
+ward,Ward,cooldown,0,14,,1,,,,,4.29
+manaShield,Mana shield,cooldown,0,14,,1,,,,,4.29
+vanish,Vanish,cooldown,0,30,0.6,,12,,"Was 100% of everything for 12 s. Boss: all the boss hits on this hero, if targeted.",3,2.00
+mend,Mend,cooldown,8,14,0.14,,,,,,2.73
+regrowth,Regrowth,cooldown,10,20,0.04,,12,,5% → 4%: heals left no room for buffs (Party check).,3,2.00
+secondWind,Second wind,cooldown,12,40,0.35,,,,,,1.15
+sanctuary,Sanctuary,cooldown,12,30,0.05,,16,,Lowered from 7% / 28 s: it undid almost all incoming damage.,4,1.43
+blessedStrikes,Blessed strikes,cooldown,0,24,0.35,,12,,"Monk and Paladin. Counts only normal attacks: specials' hits during it heal too (Onslaught, Smite).",3,2.50
+patchUp,Patch up,afterFight,,,0.055,,,,"Becomes automatic after each won fight, not a button.",,
+feast,Feast,perExpedition,,,0.18,,,,,,
+rally,Rally,cooldown,0,20,0.15,,8,,Kept as it is. A stronger version waits until speed matters. Also boosts the hits of specials.,2,3.00
+bulwark,Bulwark,cooldown,0,18,0.45,,12,,"Timed against a boss wind-up, it blunts the big hit a heal can only clean up after.",3,3.33
+evasion,Evasion,cooldown,0,18,0.35,,12,,,3,3.33
+hex,Hex,cooldown,0,20,0.4,,12,,A boss tool: in rooms it covers one enemy of three.,3,3.00
+cripple,Cripple,cooldown,0,20,0.35,,12,,"Like Hex, and it also delays wind-ups. Uses the existing slow.",3,3.00
+steal,Steal,cooldown,0,24,0.5,,,,"About +5 gold and +1.5 consumables per run, against a dungeon gold range of 5-12. Economy call for you.",,2.50

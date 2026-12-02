@@ -3,8 +3,13 @@ import { familyEffectRules } from '@/content/families';
 import { itemById } from '@/content/lookup';
 
 import type { BossDef, ConsumableDef, DungeonDef } from '../types';
+import { createFight, step, view } from '../fight/fight';
+import type { FightHero } from '../fight/fight';
 import { driveFight } from './familyTestHelpers';
 import { simulateRun, type PartyMember, type PlayerAction, type RunResult } from './simulate';
+
+const asFighter = (m: PartyMember): FightHero => ({ member: m, row: 'front', consumableCharges: 0, potionLeft: false });
+const roomOf = (enemies: BossDef[], isBoss = true) => ({ name: 'test room', enemies, isBoss, threats: [], tier: 1 });
 
 /** No mishaps or run-wide luck, so each test sees the mechanic it targets. */
 const calm = { ...expeditionRules, mishapChance: 0, fortune: 0 };
@@ -239,18 +244,24 @@ describe('helmet affixes', () => {
     expect(dealt([10, 5])).toBeCloseTo(22, 5);
   });
 
-  it('Focus lens makes the special stronger; Arcane gives it one more use', () => {
+  it('Focus lens makes the special stronger; the Arcane helmet cuts its cooldown 15%', () => {
     const rules = { ...steady, maxRounds: 2 };
-    // Smite (×4) is played by hand in rounds 1 and 2; without a second use the round 2 play does nothing.
-    const play = { 1: [{ kind: 'special', heroId: 'a' }], 2: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
+    // Smite (×4) is played by hand in round 1.
+    const play = { 1: [{ kind: 'special', heroId: 'a' }] } as Record<number, PlayerAction[]>;
     const dealt = (affixes: Record<string, number>) =>
       driveFight(null, 0, { boss: { tags: ['undead'], damage: 0 }, party: { a: { affixes, maxHp: 1e6, special: 'smite' } }, options: { rules } }, play).result.dealt.a!;
     const base = dealt({});
     // Round 1: smite 40 plus the turn's hit 10; round 2: a plain hit 10.
     expect(base).toBeCloseTo(60, 5);
     expect(dealt({ focusLens: 25 }) - base).toBeCloseTo(40 * 0.25, 5);
-    // The Arcane helmet's extra use lets the round 2 play fire too: one more smite on top.
-    expect(dealt({ arcane: 1 }) - base).toBeCloseTo(40, 5);
+    // The Arcane helmet shortens the cooldown: 16 s × 0.85 = 13.6 s.
+    const withArcane = createFight(
+      [asFighter(member('a', { arcane: 15 }, { special: 'smite' }))],
+      roomOf([{ id: 'boss', name: 'boss', hp: 1e6, damage: 0, damageType: 'power', speed: 7, tags: ['undead'] }], true),
+      'arcane',
+    );
+    step(withArcane, [{ kind: 'special', heroId: 'a' }]);
+    expect(view(withArcane).heroes[0].specialCooldownTotal).toBeCloseTo(13.6, 5);
   });
 
   it("Dragon's gaze makes its wearer a less likely target", () => {

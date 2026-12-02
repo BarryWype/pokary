@@ -3,14 +3,14 @@ import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
 import { bossById, bossClockRules, bossEventRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf, type BossEventRule } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
-import { clockFillPerTick, emptyFx, frozenAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
+import { clockFillPerTick, emptyFx, frozenAt, slowAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
 import { heroClasses } from '@/content/heroes';
 import type { RestlessRules } from '@/content/locations';
 import { restrictionRules } from '@/content/threats';
 import { gearKeywordRules } from '@/content/equipment';
 import { infusionRules } from '@/content/elements';
-import { specials } from '@/content/specials';
+import { specials, specialRules, stealRules } from '@/content/specials';
 import { traitById } from '@/content/traits';
 
 import { beaterOf, beats, incomingMultiplier, weaponMultiplier, type Element } from '../elements';
@@ -568,8 +568,6 @@ type Raised = { def: MobDef | BossDef; damage: number; heroId: string; tag: Tag 
 export type RunCarry = {
   /** Heroes whose once-per-run special is spent. */
   specialsSpent: string[];
-  /** Extra special uses left (Rally 3, an Arcane helmet), by hero. */
-  bonusUses: Record<string, number>;
   /** Heroes whose Unyielding save already fired. */
   lastStands: string[];
   /** The family effects' once-a-run flags already used. */
@@ -648,8 +646,16 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     focused: () => EnemyState | null;
     round: () => number;
     playable: (hero: HeroState) => boolean;
-    /** The special's uses left this fight (Infinity for one that never runs out). */
+    /** The special's uses left (only a once-per-run special runs out now). */
     usesLeft: (hero: HeroState) => number;
+    /** Seconds until a cooldown special is playable again (0 when ready). */
+    cooldownLeft: (hero: HeroState) => number;
+    /** The cooldown's full length in seconds (the ready wait before the first use). */
+    cooldownTotal: (hero: HeroState) => number;
+    /** The hero's timed special buffs standing now: key and seconds left (1 round = 4 s). */
+    statusOf: (hero: HeroState) => { key: string; seconds: number }[];
+    /** The enemy's timed special debuffs standing now: key and seconds left. */
+    enemyStatusOf: (enemy: EnemyState) => { key: string; seconds: number }[];
   } | null = null;
   const heroIndex = (hero: HeroState) => heroes.indexOf(hero);
   /** The hero who stands in front: the front row's highest threat, or anyone's when the front row is empty. */
@@ -769,16 +775,16 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     },
   });
 
-  /** Uses each hero's special has left in the run once its own are spent: a family's (Rally 3), then an Arcane helmet's. */
-  const bonusUses = new Map<string, number>(Object.entries(carry?.bonusUses ?? {}));
-  if (!carry) {
-    const start = { specialUses: 0 };
+  /** The party's cooldown cut from Rally 3 (a share off every cooldown, run-wide). */
+  // Worked out for every fight, not only the run's first: the live game builds each fight's world with the run's carry.
+  let rallyCooldownCut = 0;
+  {
+    const start = { cooldownCut: 0 };
     for (const hook of hooks.runStart) hook(start);
-    for (const hero of heroes) {
-      const uses = start.specialUses + affixTotal(hero.member, 'specialUses');
-      if (uses > 0) bonusUses.set(hero.member.heroId, uses);
-    }
+    rallyCooldownCut = start.cooldownCut;
   }
+  /** Loot a Steal robbed during the run: gold and consumables, joining the run's loot like a drop. */
+  const stolen = { gold: 0, consumables: [] as string[] };
 
   /** Heals the hero; the HP healed. */
   const heal = (hero: HeroState, share: number, result: EncounterResult) => {
@@ -932,6 +938,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
       }
       if (dealt && heroId !== null) add(result.dealt, heroId, amount);
+      // Blessed strikes: a share of the hero's direct hits (not damage over time) heals the weakest conscious ally.
+      if (!src.indirect && dealt && heroId !== null && amount > 0 && ctx.lifesteal?.heroId === heroId) {
+        const weakest = alive().reduce((low, h) => (h.hp / h.member.maxHp < low.hp / low.member.maxHp ? h : low));
+        const healed = heal(weakest, ctx.lifesteal.share * (amount / weakest.member.maxHp), result);
+        if (tally) tally.healBy(heroId, healed);
+      }
       if (tally) tallyHit(enemy, heroId, amount, standing, shares, killShare);
     };
     /** Enemies a family effect staggered, to credit the turn they lose. */
@@ -974,23 +986,37 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     };
     /** The tags of every enemy of this fight, for the keywords that hold against any of them. */
     const anyTags = [...new Set(enemies.flatMap((e) => enemyTags(e.def)))];
-    /** This fight's special-ability state: uses spent, and the effects that last. */
+    /** This fight's special-ability state: cooldowns, and the effects that last. */
     const ctx: {
-      spent: Set<string>;
+      /** The fight-clock second each hero's cooldown special can be played again at. */
+      readyAt: Map<string, number>;
+      /** Heroes whose cooldown special has fired this fight. */
+      fired: Set<string>;
       /** The Riposte counters left, by hero. */
       counters: Map<string, { hits: number; share: number }>;
-      /** Rounds of Vanish left, by hero. */
-      dodges: Map<string, number>;
+      /** Vanish left, by hero. */
+      dodges: Map<string, { rounds: number; share: number; physicalOnly?: boolean }>;
       /** The hits left that a Mana shield or Ward absorbs, by hero. */
       absorbs: Map<string, number>;
       taunt: { heroId: string; rounds: number; damageTaken: number } | null;
       shield: { rounds: number } | null;
       hot: { pct: number; rounds: number; heroId: string } | null;
       party: { multiplier: number; rounds: number } | null;
+      /** Bulwark: the party's damage taken cut, for `rounds` rounds. */
+      bulwark: { amount: number; rounds: number } | null;
+      /** Evasion: the party's dodge chance, for `rounds` rounds. */
+      evasion: { chance: number; rounds: number } | null;
+      /** Blessed strikes: a share of the hero's direct hits heals the weakest ally, for `rounds` rounds. */
+      lifesteal: { heroId: string; share: number; rounds: number } | null;
+      /** Hex: damage cuts on one enemy each, for `rounds` rounds. */
+      hexes: Map<EnemyState, { amount: number; rounds: number }>;
+      /** Enemies already robbed by a Steal. */
+      robbed: Set<EnemyState>;
       dots: { heroId: string; enemy: EnemyState; damage: number; rounds: number; source?: 'venomous'; shares?: Share[] }[];
       summons: { heroId: string; damage: number; rounds: number | null; shares?: Share[] }[];
     } = {
-      spent: new Set(),
+      readyAt: new Map(),
+      fired: new Set(),
       counters: new Map(),
       dodges: new Map(),
       absorbs: new Map(),
@@ -998,9 +1024,15 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       shield: null,
       hot: null,
       party: null,
+      bulwark: null,
+      evasion: null,
+      lifesteal: null,
+      hexes: new Map(),
+      robbed: new Set(),
       dots: [],
       summons: [],
     };
+
     // A Bulwark affix shields its wearer for this fight, and only for this fight.
     fightShields = new Map(
       alive()
@@ -1112,11 +1144,32 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     const strongest = (foes: EnemyState[]) => foes.reduce((best, e) => (e.def.damage > best.def.damage ? e : best));
     /** Each conscious hero's speed this round, after the family effects. */
     let roundSpeed = new Map<HeroState, number>();
-    /** Whether the hero's special still has its use, this fight or this run. */
-    const ownUseLeft = (hero: HeroState, def: SpecialDef) =>
-      def.uses === 'betweenFights' ||
-      (def.uses === 'perFight' ? !ctx.spent.has(hero.member.heroId) : !specialRunSpent.has(hero.member.heroId));
-    const hasUseLeft = (hero: HeroState, def: SpecialDef) => ownUseLeft(hero, def) || (bonusUses.get(hero.member.heroId) ?? 0) > 0;
+    /** The fight clock in seconds: clock mode ticks, round mode counts 4 s rounds. */
+    const timeNow = () => (clockMode ? (currentTick * fightRules.tickMs) / 1000 : currentRound * 4);
+    /** A cooldown special's length in seconds for this hero: scaled, cut (Rally 3, an Arcane helmet), whole rounds in round mode. */
+    const cooldownSecondsOf = (def: SpecialDef, hero: HeroState): number => {
+      if (typeof def.uses !== 'object') return 0;
+      const scaled =
+        def.uses.cooldown * specialRules.cooldownScale * (1 - rallyCooldownCut) * (1 - affixTotal(hero.member, 'specialCooldown') / 100);
+      return clockMode ? scaled : Math.ceil(scaled / 4) * 4;
+    };
+    /** The ready wait before a cooldown special's first use: scaled, never cut. */
+    const readySecondsOf = (def: SpecialDef): number => {
+      if (typeof def.uses !== 'object') return 0;
+      const scaled = (def.uses.ready ?? 0) * specialRules.cooldownScale;
+      return clockMode ? scaled : Math.ceil(scaled / 4) * 4;
+    };
+    /** Whether the hero's special can be played now: conscious, and its use or cooldown is up. */
+    const hasUseLeft = (hero: HeroState, def: SpecialDef) => {
+      if (def.uses === 'afterFight') return false;
+      if (def.uses === 'perExpedition') return !specialRunSpent.has(hero.member.heroId);
+      return timeNow() >= (ctx.readyAt.get(hero.member.heroId) ?? 0);
+    };
+    // Each hero's cooldown special opens on its ready wait (0 s for most).
+    for (const hero of heroes) {
+      const def = specialOf(hero);
+      if (def && typeof def.uses === 'object') ctx.readyAt.set(hero.member.heroId, readySecondsOf(def));
+    }
     /**
      * A normal hit of `hero` on `target`: the hero's own attack maths (fortune,
      * buffs, wheel, armour, weakened, crits), with the overrides a
@@ -1443,9 +1496,68 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           break;
         }
         case 'dodge':
-          ctx.dodges.set(id, def.effect.rounds);
+          ctx.dodges.set(id, { rounds: def.effect.rounds, share: def.effect.share, physicalOnly: def.effect.physicalOnly });
           log();
           break;
+        case 'chainHits': {
+          let foe = opts.target ?? firstFoe();
+          if (!foe) return false;
+          let landed = 0;
+          for (let i = 0; i < def.effect.hits && foe; i++) {
+            // Each hit rolls its chance; the first miss ends the chain.
+            if (!specialRng.chance(sure(def.effect.chance))) break;
+            const hit = normalHit(hero, foe, { multiplier: def.effect.share * lens });
+            hitEnemy(foe, id, hit.damage, withLens(hit.shares));
+            landed++;
+            if (foe.hp <= 0) foe = living()[0];
+          }
+          log({ count: landed });
+          break;
+        }
+        case 'lifesteal':
+          ctx.lifesteal = { heroId: id, share: def.effect.share, rounds: def.effect.rounds };
+          log();
+          break;
+        case 'partyDamageTaken':
+          // Doesn't stack with itself: a recast refreshes it.
+          ctx.bulwark = { amount: def.effect.amount, rounds: def.effect.rounds };
+          log();
+          break;
+        case 'partyDodge':
+          ctx.evasion = { chance: def.effect.chance, rounds: def.effect.rounds };
+          log();
+          break;
+        case 'weaken': {
+          const foe = opts.target ?? firstFoe();
+          if (!foe) return false;
+          ctx.hexes.set(foe, { amount: def.effect.amount, rounds: def.effect.rounds });
+          log();
+          break;
+        }
+        case 'slow': {
+          const foe = opts.target ?? firstFoe();
+          if (!foe) return false;
+          // Clock mode only, like the other gauge effects; in round mode it does nothing.
+          if (clockMode) foe.fx = withSlow(foe.fx, 1 - def.effect.amount, currentTick + ticksOf(def.effect.rounds * 4));
+          log();
+          break;
+        }
+        case 'steal': {
+          const foe = opts.target ?? firstFoe();
+          if (!foe) return false;
+          const hit = normalHit(hero, foe, { multiplier: def.effect.share * lens });
+          hitEnemy(foe, id, hit.damage, withLens(hit.shares));
+          // Each enemy can be robbed once; a later Steal still hits.
+          if (!ctx.robbed.has(foe)) {
+            ctx.robbed.add(foe);
+            const roll = specialRng.next();
+            if (roll < stealRules.goldChance) stolen.gold += stealRules.gold;
+            else if (roll < stealRules.goldChance + stealRules.consumableChance) stolen.consumables.push(stealRules.consumables[specialRng.int(0, stealRules.consumables.length - 1)]);
+            else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+          } else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+          log();
+          break;
+        }
         case 'counter':
           ctx.counters.set(id, { hits: def.effect.hits, share: def.effect.share });
           log();
@@ -1463,21 +1575,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           ctx.hot = { pct: def.effect.pct * lens, rounds: def.effect.rounds, heroId: id };
           log();
           break;
-        case 'revive': {
-          const victim = opts.victim;
-          if (!victim) return false;
-          // The prayer may go unanswered: the use is spent either way.
-          if (!specialRng.chance(sure(def.effect.chance))) {
-            events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
-            break;
-          }
-          victim.hp = Math.max(1, Math.round(def.effect.pct * victim.member.maxHp));
-          victim.out = false;
-          events.push({ kind: 'revive', hero: heroIndex(victim) });
-          tally?.healBy(id, victim.hp);
-          log({ allyId: victim.member.heroId });
-          break;
-        }
         case 'partyDamage':
           ctx.party = { multiplier: def.effect.multiplier, rounds: def.effect.rounds };
           // On the clock a rally also rouses: every ally's gauge leaps.
@@ -1509,10 +1606,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           log();
           break;
         }
-        case 'extraLoot':
-          extraLootRolls += def.effect.rolls;
-          log();
-          break;
         // Clock-mode gauge effects (doc section 2). In round mode they have no clock to act on.
         case 'actNow':
           if (clockMode) hero.gauge = Math.max(hero.gauge, 1);
@@ -1546,12 +1639,12 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           break;
         }
       }
-      if (!ownUseLeft(hero, def)) {
-        const left = bonusUses.get(id)! - 1;
-        bonusUses.set(id, left);
-        if (left >= affixTotal(hero.member, 'specialUses')) family.log('rally3', id);
+      // A special that fires goes on cooldown, even when its chance failed; per-run and after-fight specials keep their own bookkeeping.
+      if (typeof def.uses === 'object') {
+        ctx.readyAt.set(id, timeNow() + cooldownSecondsOf(def, hero));
+        ctx.fired.add(id);
+        if (rallyCooldownCut > 0) family.log('rally3', id);
       }
-      if (def.uses === 'perFight') ctx.spent.add(id);
       if (def.uses === 'perExpedition') specialRunSpent.add(id);
       return true;
     };
@@ -1830,8 +1923,11 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         const enraged = boss?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2;
         const attackerTags = enemyTags(enemy.def);
         const beast = attackerTags.includes('beast');
+        // A Hexed enemy deals less damage.
+        const hex = ctx.hexes.get(enemy);
         const base =
           enemy.def.damage *
+          (hex ? 1 - hex.amount : 1) *
           (enraged ? rules.enrageMultiplier : 1) *
           (beast ? beastDamage : 1);
         const sweeping = boss?.effect === 'sweep';
@@ -1840,8 +1936,17 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         const targets = blast ? alive() : committed ?? rollTargets(enemy);
         for (const hero of targets) {
           events.push({ kind: 'attack', enemy: enemies.indexOf(enemy), hero: heroIndex(hero) });
-          // A Vanished hero slips out of the way of every attack.
-          if ((ctx.dodges.get(hero.member.heroId) ?? 0) > 0) continue;
+          // A Vanished hero dodges a share of power attacks (magic lands as usual).
+          const vanish = ctx.dodges.get(hero.member.heroId);
+          if (vanish && (!vanish.physicalOnly || enemy.def.damageType === 'power') && rng.chance(vanish.share)) {
+            events.push({ kind: 'dodge', enemy: enemies.indexOf(enemy), hero: heroIndex(hero) });
+            continue;
+          }
+          // The party's Evasion dodges a share of every attack, rolled per attack.
+          if (ctx.evasion && rng.chance(ctx.evasion.chance)) {
+            events.push({ kind: 'dodge', enemy: enemies.indexOf(enemy), hero: heroIndex(hero) });
+            continue;
+          }
           // Quick heroes slip out of the way.
           let evasion = hero.member.evasion;
           let evasionBy: FamilyEffectId | null = null;
@@ -1919,6 +2024,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           }
           // A taunting hero braces for the hits they draw.
           if (ctx.taunt?.heroId === hero.member.heroId) taken *= ctx.taunt.damageTaken;
+          // A Bulwark cuts the damage the whole party takes; it stacks with the taunt's own cut.
+          if (ctx.bulwark) taken *= 1 - ctx.bulwark.amount;
           // A water hit may chill the hero: their gauge fills slower for a while.
           if (clockMode && element === 'water' && rng.chance(fightRules.clock.chillChance))
             hero.fx = withSlow(hero.fx, fightRules.clock.slow.mult, currentTick + ticksOf(fightRules.clock.slow.seconds));
@@ -2019,7 +2126,13 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       // The attack phase counts a taunt's, a distraction's and a Vanish's rounds down.
       if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
       if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
-      ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left > 1).map(([id, left]) => [id, left - 1]));
+      if (ctx.bulwark && --ctx.bulwark.rounds <= 0) ctx.bulwark = null;
+      if (ctx.evasion && --ctx.evasion.rounds <= 0) ctx.evasion = null;
+      if (ctx.lifesteal && --ctx.lifesteal.rounds <= 0) ctx.lifesteal = null;
+      for (const [foe, hex] of ctx.hexes) {
+        if (--hex.rounds <= 0 || foe.hp <= 0) ctx.hexes.delete(foe);
+      }
+      ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left.rounds > 1).map(([id, left]) => [id, { ...left, rounds: left.rounds - 1 }]));
     };
 
     const maxRounds = rules.maxRounds;
@@ -2107,7 +2220,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       result.effects.push({ heroId: id, key: 'consumable', itemId: item.id });
       events.push({ kind: 'consumable', hero: heroIndex(hero), itemId: item.id });
     };
-    /** Whether the hero's special can be played now: conscious, with a use left. */
+    /** Whether the hero's special can be played now: conscious, with its use or cooldown up. */
     const playable = (hero: HeroState) => {
       const def = specialOf(hero);
       return !!def && !hero.out && hasUseLeft(hero, def);
@@ -2158,13 +2271,49 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
         }
       }
     };
+    /** Uses left: only a once-per-run special can run out; cooldown specials always show ready when they are. */
     const usesLeft = (hero: HeroState) => {
       const def = specialOf(hero);
       if (!def) return 0;
-      if (def.uses === 'betweenFights') return Infinity;
-      return (ownUseLeft(hero, def) ? 1 : 0) + (bonusUses.get(hero.member.heroId) ?? 0);
+      if (def.uses === 'perExpedition') return specialRunSpent.has(hero.member.heroId) ? 0 : 1;
+      return def.uses === 'afterFight' ? 0 : 1;
     };
-    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft };
+    const cooldownLeft = (hero: HeroState) => {
+      const def = specialOf(hero);
+      if (!def || typeof def.uses !== 'object') return 0;
+      return Math.max(0, (ctx.readyAt.get(hero.member.heroId) ?? 0) - timeNow());
+    };
+    const cooldownTotal = (hero: HeroState) => {
+      const def = specialOf(hero);
+      if (!def || typeof def.uses !== 'object') return 0;
+      // Before a heal's first use the total shown is its ready wait; otherwise the full cooldown.
+      return ctx.fired.has(hero.member.heroId) || !def.uses.ready ? cooldownSecondsOf(def, hero) : readySecondsOf(def);
+    };
+    /** The hero's timed special buffs standing now, with seconds left (round-counted effects run 4 s per round). */
+    const statusOf = (hero: HeroState): { key: string; seconds: number }[] => {
+      const id = hero.member.heroId;
+      const out: { key: string; seconds: number }[] = [];
+      if (ctx.taunt?.heroId === id) out.push({ key: 'taunt', seconds: ctx.taunt.rounds * 4 });
+      const vanish = ctx.dodges.get(id);
+      if (vanish) out.push({ key: 'vanish', seconds: vanish.rounds * 4 });
+      if ((ctx.absorbs.get(id) ?? 0) > 0) out.push({ key: 'absorb', seconds: 0 });
+      if (ctx.counters.has(id)) out.push({ key: 'riposte', seconds: 0 });
+      if (ctx.lifesteal?.heroId === id) out.push({ key: 'lifesteal', seconds: ctx.lifesteal.rounds * 4 });
+      if (ctx.bulwark) out.push({ key: 'bulwark', seconds: ctx.bulwark.rounds * 4 });
+      if (ctx.evasion) out.push({ key: 'evasion', seconds: ctx.evasion.rounds * 4 });
+      if (ctx.shield) out.push({ key: 'shield', seconds: ctx.shield.rounds * 4 });
+      return out;
+    };
+    /** The enemy's timed special debuffs standing now: Hex's cut, and Cripple's slow on the clock. */
+    const enemyStatusOf = (enemy: EnemyState): { key: string; seconds: number }[] => {
+      const out: { key: string; seconds: number }[] = [];
+      const hex = ctx.hexes.get(enemy);
+      if (hex) out.push({ key: 'hex', seconds: hex.rounds * 4 });
+      const slow = slowAt(enemy.fx, currentTick);
+      if (slow !== null) out.push({ key: 'slow', seconds: Math.max(0, (enemy.fx.slow!.until - currentTick) * fightRules.tickMs) / 1000 });
+      return out;
+    };
+    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft, cooldownLeft, cooldownTotal, statusOf, enemyStatusOf };
     // Raised enemies join with the family effects that scale summons; their damage multiplies their own.
     const raisedAllies = allies.map((ally) => {
       const hero = heroes.find((h) => h.member.heroId === ally.heroId)!;
@@ -2225,10 +2374,16 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
               if (ctx.hot.rounds <= 0) ctx.hot = null;
             }
             if (ctx.party && --ctx.party.rounds < 0) ctx.party = null;
-            // Taunt, distraction, Vanish and summons count down in seconds like the rest (1 round = 4 s).
+            // Taunt, distraction, Vanish, the new buffs and summons count down in seconds like the rest (1 round = 4 s).
             if (ctx.taunt && --ctx.taunt.rounds <= 0) ctx.taunt = null;
             if (ctx.shield && --ctx.shield.rounds <= 0) ctx.shield = null;
-            ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left > 1).map(([id, left]) => [id, left - 1]));
+            if (ctx.bulwark && --ctx.bulwark.rounds <= 0) ctx.bulwark = null;
+            if (ctx.evasion && --ctx.evasion.rounds <= 0) ctx.evasion = null;
+            if (ctx.lifesteal && --ctx.lifesteal.rounds <= 0) ctx.lifesteal = null;
+            for (const [foe, hex] of ctx.hexes) {
+              if (--hex.rounds <= 0 || foe.hp <= 0) ctx.hexes.delete(foe);
+            }
+            ctx.dodges = new Map([...ctx.dodges].filter(([, left]) => left.rounds > 1).map(([id, left]) => [id, { ...left, rounds: left.rounds - 1 }]));
             ctx.summons = ctx.summons
               .map((summon) => (summon.rounds === null ? summon : { ...summon, rounds: summon.rounds - 1 }))
               .filter((summon) => summon.rounds === null || summon.rounds > 0);
@@ -2646,10 +2801,21 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
 
   /** Between encounters: the family effects after a fight, then the healer. */
   const afterEncounter = (result: EncounterResult) => {
-    // The family effects between fights, before the healer.
-    if (fought(result) && hooks.betweenFights.length > 0 && alive().length > 0) {
-      const between = { ...familyBase(result), heroes: alive() };
-      runHooks('betweenFights', between);
+    if (fought(result)) {
+      // An after-fight special (Patch up) fires once for each conscious holder, before the family effects.
+      for (const hero of alive()) {
+        const def = specialOf(hero);
+        if (def?.uses !== 'afterFight') continue;
+        const effect = def.effect;
+        if (effect.kind === 'heal') alive().forEach((h) => heal(h, effect.pct, result));
+        result.effects.push({ heroId: hero.member.heroId, key: 'special', specialId: def.id });
+        events.push({ kind: 'special', hero: heroIndex(hero), specialId: def.id });
+      }
+      // The family effects between fights, before the healer.
+      if (hooks.betweenFights.length > 0 && alive().length > 0) {
+        const between = { ...familyBase(result), heroes: alive() };
+        runHooks('betweenFights', between);
+      }
     }
     // A healer tends the party between encounters.
     const healer = withAbility('partyHeal');
@@ -2682,7 +2848,6 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
 
   const carried = (): RunCarry => ({
     specialsSpent: [...specialRunSpent],
-    bonusUses: Object.fromEntries(bonusUses),
     lastStands: [...lastStands],
     runOnce: [...runOnce],
     raised,
@@ -2789,7 +2954,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     };
   };
 
-  return { playRun, startRoom, heroes, events, live: () => live, carried, extraLootRolls: () => extraLootRolls, familyMaterials, tally: () => tally };
+  return { playRun, startRoom, heroes, events, live: () => live, carried, extraLootRolls: () => extraLootRolls, stolenLoot: () => ({ gold: stolen.gold, consumables: [...stolen.consumables] }), familyMaterials, tally: () => tally };
 }
 
 export type World = ReturnType<typeof createWorld>;

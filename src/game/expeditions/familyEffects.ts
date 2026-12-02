@@ -40,8 +40,8 @@ export type FamilyBase = {
 
 /** Once, as the run starts. */
 export type RunStart = {
-  /** Extra uses each hero's special gets in the run once its own are spent. */
-  specialUses: number;
+  /** The share cut from every hero's special cooldowns (Rally 3). */
+  cooldownCut: number;
 };
 
 /** Once the run's steps before the boss are drawn. */
@@ -623,7 +623,7 @@ export const familyEffects: FamilyEffect[] = [
     level: 3,
     hooks: {
       runStart: (r) => {
-        r.specialUses += R.rally.extraSpecialUses;
+        r.cooldownCut += R.rally.cooldownCut;
       },
       beforeAttack: (a) => {
         a.multiplier *= R.rally.lateDamage;
