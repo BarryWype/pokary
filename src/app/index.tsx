@@ -26,7 +26,7 @@ import { dishesText } from '@/content/dishes';
 import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, type StoryCardDef } from '@/content/story';
+import { afterPickCards, bridgeOpen, introColdOpen, newGameText, portraits, storyCards, storySequences, type StoryCardDef } from '@/content/story';
 import { buildings, buildTutorial, hallOverview, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { markCardSeen } from '@/game/story';
@@ -123,12 +123,13 @@ function Hall() {
   const [tut, setTut] = useState<0 | 1 | 2 | null>(null);
   const [glide, setGlide] = useState<VillageBuilding | null>(null);
   const [tag, setTag] = useState<VillageBuilding | null>(null);
-  // The cellar-cleared story card, shown once when the hall regains focus after the cellar's first win.
+  // A hall story beat, shown once when the hall regains focus: the cellar-cleared cards, then Odda's terms after the rescue.
   const [beatCard, setBeatCard] = useState<StoryCardDef[] | null>(null);
   useFocusEffect(
     useCallback(() => {
       const p = useGameStore.getState().profile;
-      if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard([storyCards['cellar-1']]);
+      if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard(storySequences.cellar.map((id) => storyCards[id]));
+      else if (p && p.story.flags.oddaRescued && !p.story.seenCards.includes('odda-2')) setBeatCard(storySequences.oddaHall.map((id) => storyCards[id]));
     }, []),
   );
   // A one-off glint on the inn the first time each wanderer appears at the door.

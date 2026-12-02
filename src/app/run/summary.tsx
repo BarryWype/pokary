@@ -51,7 +51,7 @@ export default function RunSummary() {
   const showOdda = oddaPending && !oddaDone;
   const showRecruit = recruitPending && !recruitDone;
   const showTamsin = tamsinPending && !tamsinDone;
-  const cards = showOdda ? storySequences.odda.map((id) => storyCards[id]) : showRecruit ? [storyCards['first-recruit']] : showTamsin ? storySequences.tamsin.map((id) => storyCards[id]) : null;
+  const cards = showOdda ? storySequences.oddaRescue.map((id) => storyCards[id]) : showRecruit ? [storyCards['first-recruit']] : showTamsin ? storySequences.tamsin.map((id) => storyCards[id]) : null;
   const onCardsDone = () => {
     if (showOdda) setOddaDone(true);
     if (showRecruit) setRecruitDone(true);

@@ -1,4 +1,4 @@
-import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, oddaTeaseLines, portraits, storyCards } from '@/content/story';
+import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, larderTeaseLine, oddaTeaseLines, portraits, storyCards, storySequences, teaseCard } from '@/content/story';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
@@ -128,7 +128,25 @@ describe('the voiced intro narration', () => {
     expect(introColdOpen).toEqual(introCards.slice(0, 2));
     // The escape cards no longer tell the gate or the tavern: the narration does.
     expect(escapeCards(offer, picked).map((c) => c.id)).toEqual(['escape-2', 'escape-3']);
-    expect(afterPickCards(offer, picked).map((c) => c.id)).toEqual(['escape-2', 'escape-3', 'intro-3', 'intro-4', 'intro-5', 'intro-6']);
+    expect(afterPickCards(offer, picked).map((c) => c.id)).toEqual(['escape-2', 'escape-3', 'intro-3']);
+    // The rest of the narration waits for the cellar, around the captain's cellar-1 line.
+    expect(storySequences.cellar).toEqual(['intro-4', 'cellar-1', 'intro-5', 'intro-6']);
+    expect(storyCards['cellar-1'].portrait).toBe(portraits.captain);
+    expect(storyCards['cellar-1'].voice).toBeDefined();
+    // The trail won: the captain tells the rescue around Odda's first line; her terms wait for the hall.
+    expect(storySequences.oddaRescue).toEqual(['odda-rescue-1', 'odda-1', 'odda-rescue-2']);
+    expect(storySequences.oddaHall).toEqual(['odda-2', 'odda-3', 'odda-4']);
+    for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall]) expect(storyCards[id]).toBeDefined();
+    // Every card has a voice slot: the speaker's, or the captain's for the narration (first-recruit aside).
+    for (const card of Object.values(storyCards).filter((c) => c.id !== 'first-recruit')) {
+      expect(card.voiceName).toBe(card.speaker === null ? 'captain' : card.speaker.toLowerCase());
+    }
+    // Odda's cards are recorded, and saved by id, so no clip id is ever persisted.
+    for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall, 'kitchen-1', 'kitchen-2']) {
+      expect(storyCards[id].voice).toBeDefined();
+      expect(seenEntry(storyCards[id])).toBe(id);
+    }
+    for (const line of [...oddaTeaseLines, larderTeaseLine]) expect(teaseCard(line).voice).toBeDefined();
   });
 });
 

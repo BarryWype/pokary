@@ -51,7 +51,17 @@ export const narrationRules = {
 } as const;
 
 /** A story card: who speaks (accented name), their portrait, 1 to 3 lines, and an optional voice line that plays as the card appears. */
-export type StoryCardDef = { id: string; speaker: string | null; portrait: ImageSourcePropType | null; lines: string[]; voice?: AudioSource };
+/** Whose voice reads a card (doc/act-one/voice-lines/): a card with a voiceName but no `voice` clip yet shows text only. */
+export type VoiceName = 'captain' | 'hero_female' | 'hero_male' | 'odda' | 'tamsin' | 'marrow';
+
+export type StoryCardDef = {
+  id: string;
+  speaker: string | null;
+  portrait: ImageSourcePropType | null;
+  lines: string[];
+  voiceName?: VoiceName;
+  voice?: AudioSource;
+};
 
 /** The story portraits, copied from ../pocket-quartermaster/assets/characters/ (warrior/296.png, cook/181.png, monk/457.png). */
 export const portraits = {
@@ -75,14 +85,16 @@ export const newGameText = {
  * The voiced intro narration (doc/design/intro-narration-prompt.md): six
  * paragraphs in the captain's voice (their portrait, no speaker name), one audio file each, in order.
  * They replace escape cards 1 and 4 and wrap around the pick: intro-1 and
- * intro-2 play as a cold open before the pick screen, intro-3 to intro-6
- * after it. A voiced card can be longer than 3 lines, so card 3 shows whole.
+ * intro-2 play as a cold open before the pick screen, intro-3 after it, and
+ * intro-4 to intro-6 once the cellar is cleared (storySequences.cellar), where
+ * they tell the player what to do next. A voiced card can be longer than 3 lines, so card 3 shows whole.
  */
 export const introCards: StoryCardDef[] = [
   {
     id: 'intro-1',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_1.m4a') as AudioSource,
     lines: ["They paid us to hold the pass. Then the lord's banners turned, and the warband came over the ridge like a black tide."],
   },
@@ -90,6 +102,7 @@ export const introCards: StoryCardDef[] = [
     id: 'intro-2',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_2.m4a') as AudioSource,
     lines: ['We were twenty swords that morning. By nightfall, we were four. The rest stayed behind, so the rest of us could run.'],
   },
@@ -97,6 +110,7 @@ export const introCards: StoryCardDef[] = [
     id: 'intro-3',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_3.m4a') as AudioSource,
     lines: ['We ran through the night. The road gave out at a tavern on the edge of nowhere. The door hung open. The tables were broken. There was blood on the floor, and small, clawed tracks leading into the woods.'],
   },
@@ -104,6 +118,7 @@ export const introCards: StoryCardDef[] = [
     id: 'intro-4',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_4.m4a') as AudioSource,
     lines: ['Goblins. Scouts, for the warband that broke us.'],
   },
@@ -111,6 +126,7 @@ export const introCards: StoryCardDef[] = [
     id: 'intro-5',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_5.m4a') as AudioSource,
     lines: ['No coin. No banner. No company. Just three tired blades, a cold hearth, and a trail to follow.'],
   },
@@ -118,6 +134,7 @@ export const introCards: StoryCardDef[] = [
     id: 'intro-6',
     speaker: null,
     portrait: portraits.captain,
+    voiceName: 'captain',
     voice: require('../../assets/audio/narration/intro_6.m4a') as AudioSource,
     lines: ['So we follow it.'],
   },
@@ -126,9 +143,9 @@ export const introCards: StoryCardDef[] = [
 /** The cold open: the two intro paragraphs that play before the new-game pick. */
 export const introColdOpen: StoryCardDef[] = introCards.slice(0, 2);
 
-/** The cards that play after the pick, before the hall: the escape cards, then the rest of the narration. */
+/** The cards that play after the pick, before the hall: the escape cards, then intro-3. */
 export function afterPickCards(offer: Recruit[], picked: string[]): StoryCardDef[] {
-  return [...escapeCards(offer, picked), ...introCards.slice(2)];
+  return [...escapeCards(offer, picked), introCards[2]];
 }
 
 /** The escape cards' voice files: escape-2 is spoken by the leader, in a female or male voice. */
@@ -160,8 +177,15 @@ export function escapeCards(offer: Recruit[], picked: string[]): StoryCardDef[] 
       speaker: leader?.hero.name ?? null,
       portrait: leader ? heroClasses[leader.hero.classId].icon : null,
       lines: ["You're the company now, Captain. Get out, keep the name alive, and make him pay."],
+      voiceName: leader && femaleNames.has(leader.hero.name) ? 'hero_female' : 'hero_male',
     },
-    { id: 'escape-3', speaker: null, portrait: portraits.captain, lines: [`${namesJoined(leftBehind)} turn back toward the gap. We don't look back.`] },
+    {
+      id: 'escape-3',
+      speaker: null,
+      portrait: portraits.captain,
+      lines: [`${namesJoined(leftBehind)} turn back toward the gap. We don't look back.`],
+      voiceName: 'captain',
+    },
   ];
   return cards.map((card) => ({ ...card, voice: escapeVoice(card) }));
 }
@@ -169,36 +193,85 @@ export function escapeCards(offer: Recruit[], picked: string[]): StoryCardDef[] 
 /** The static cards, by id (the voiced intro cards included, so the replay finds them). */
 export const storyCards: Record<string, StoryCardDef> = {
   ...Object.fromEntries(introCards.map((card) => [card.id, card])),
-  'cellar-1': { id: 'cellar-1', speaker: null, portrait: null, lines: ['Goblins. They took someone, and the tracks lead into the trees.'] },
-  'odda-1': { id: 'odda-1', speaker: 'Odda', portrait: portraits.odda, lines: ['Took you long enough. They were going to eat me, I think.'] },
+  'cellar-1': {
+    id: 'cellar-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/cellar_1.m4a') as AudioSource,
+    lines: ['They took someone. The tracks lead into the trees.'],
+  },
+  // The trail won: the captain tells the rescue on the run's summary.
+  'odda-rescue-1': {
+    id: 'odda-rescue-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/odda_rescue_1.m4a') as AudioSource,
+    lines: ['The tracks ended at a goblin camp. We cut through the scouts and found a woman trussed to a spit, cursing them in three languages.'],
+  },
+  'odda-1': { id: 'odda-1', speaker: 'Odda', portrait: portraits.odda, voiceName: 'odda', voice: require('../../assets/audio/narration/odda_1.m4a') as AudioSource, lines: ['Took you long enough. They were going to eat me, I think.'] },
+  'odda-rescue-2': {
+    id: 'odda-rescue-2',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/odda_rescue_2.m4a') as AudioSource,
+    lines: ['Her name was Odda. The tavern was hers. We walked her home.'],
+  },
+  // Back in the hall: Odda's terms (healing at half price), the larder, and the travellers who might join.
   'odda-2': {
     id: 'odda-2',
     speaker: 'Odda',
     portrait: portraits.odda,
-    lines: ["The inn's yours, as long as you keep the goblins off it. I'll patch your lot up for half what I'd charge anyone else. Not for free, mind: I can't afford free."],
+    voiceName: 'odda',
+    voice: require('../../assets/audio/narration/odda_2.m4a') as AudioSource,
+    lines: ["You lot can stay at my tavern as long as you please, and I'll patch you up for a little coin. Not full price, mind. You did save my neck."],
   },
-  'odda-3': { id: 'odda-3', speaker: 'Odda', portrait: portraits.odda, lines: ["And bring me food. They took every scrap. I can't cook with nothing."] },
+  'odda-3': {
+    id: 'odda-3',
+    speaker: 'Odda',
+    portrait: portraits.odda,
+    voiceName: 'odda',
+    voice: require('../../assets/audio/narration/odda_3.m4a') as AudioSource,
+    lines: ["But a tavern with no meat is just a cold room. Bring me game from the woods and I'll cook for the travellers on the road. Their coin covers your discount."],
+  },
+  'odda-4': {
+    id: 'odda-4',
+    speaker: 'Odda',
+    portrait: portraits.odda,
+    voiceName: 'odda',
+    voice: require('../../assets/audio/narration/odda_4.m4a') as AudioSource,
+    lines: ['And hungry travellers talk. Some are lost souls with a blade and nowhere to go. Feed them well, and they might join your company.'],
+  },
   'first-recruit': { id: 'first-recruit', speaker: null, portrait: null, lines: ['Someone followed you back from the woods: a sellsword who saw you fight and wants in.'] },
-  'kitchen-1': { id: 'kitchen-1', speaker: 'Odda', portrait: portraits.odda, lines: ["Now that's a larder. Smell that? The road will, too."] },
+  'kitchen-1': { id: 'kitchen-1', speaker: 'Odda', portrait: portraits.odda, voiceName: 'odda', voice: require('../../assets/audio/narration/kitchen_1.m4a') as AudioSource, lines: ["Now that's a larder. Smell that? The road will, too."] },
   'kitchen-2': {
     id: 'kitchen-2',
     speaker: 'Odda',
     portrait: portraits.odda,
+    voiceName: 'odda',
+    voice: require('../../assets/audio/narration/kitchen_2.m4a') as AudioSource,
     lines: ["Travellers stop where there's hot food, and some of them carry swords. Go and have a look."],
   },
-  'tamsin-1': { id: 'tamsin-1', speaker: 'Tamsin', portrait: portraits.tamsin, lines: ["Three hours up that tree. Three! I'm a carpenter, not a squirrel."] },
+  'tamsin-1': { id: 'tamsin-1', speaker: 'Tamsin', portrait: portraits.tamsin, voiceName: 'tamsin', lines: ["Three hours up that tree. Three! I'm a carpenter, not a squirrel."] },
   'tamsin-2': {
     id: 'tamsin-2',
     speaker: 'Tamsin',
     portrait: portraits.tamsin,
+    voiceName: 'tamsin',
     lines: ["I owe you. That rubble west of the inn: bring me timber and a bit of coin, and I'll make you a workshop."],
   },
 };
 
 /** The sequence each beat plays. */
 export const storySequences = {
-  cellar: ['cellar-1'],
-  odda: ['odda-1', 'odda-2', 'odda-3'],
+  /** Keyed on 'cellar-1' (the hall plays it until that card is seen), so older saves behave. */
+  cellar: ['intro-4', 'cellar-1', 'intro-5', 'intro-6'],
+  /** On the trail's won summary, keyed on 'odda-1'. */
+  oddaRescue: ['odda-rescue-1', 'odda-1', 'odda-rescue-2'],
+  /** On the first hall view after the rescue, keyed on 'odda-2' (older saves saw it with the rescue). */
+  oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
   tamsin: ['tamsin-1', 'tamsin-2'],
 } as const;
@@ -217,8 +290,17 @@ export const oddaTeaseLines = [
 /** The teasing line for when it's the provisions that could pay for a hot meal. */
 export const larderTeaseLine = "There's a larder full of food out back, and you want to scrub plates? Eat, Captain.";
 
-/** Odda's card stopping the player at the kitchen, one seeded line. */
-export const teaseCard = (line: string): StoryCardDef => ({ id: 'tease', speaker: 'Odda', portrait: portraits.odda, lines: [line] });
+/** Odda's recorded teases, by line (the tease card is built from its line, so its clip is found the same way). */
+const teaseVoices: Record<string, AudioSource> = {
+  [oddaTeaseLines[0]]: require('../../assets/audio/narration/tease_1.m4a') as AudioSource,
+  [oddaTeaseLines[1]]: require('../../assets/audio/narration/tease_2.m4a') as AudioSource,
+  [oddaTeaseLines[2]]: require('../../assets/audio/narration/tease_3.m4a') as AudioSource,
+  [oddaTeaseLines[3]]: require('../../assets/audio/narration/tease_4.m4a') as AudioSource,
+  [larderTeaseLine]: require('../../assets/audio/narration/tease_larder.m4a') as AudioSource,
+};
+
+/** Odda's card stopping the player at the kitchen, one seeded line. It is never saved to seenCards. */
+export const teaseCard = (line: string): StoryCardDef => ({ id: 'tease', speaker: 'Odda', portrait: portraits.odda, voiceName: 'odda', voice: teaseVoices[line], lines: [line] });
 
 /** The tavern panel while the inn is boarded up: the escape card's line again. */
 export const tavernBoarded = { title: 'Boarded up', line: 'At dawn, a tavern on the old road. The door is smashed, the tables overturned. Muddy little footprints everywhere.' } as const;
