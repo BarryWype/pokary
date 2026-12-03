@@ -1,0 +1,46 @@
+id,name,tier,parent,family,source,off,def,sup,pow,mag,fin,arm,res,eva,heal,buff,hinder,reviewed,notes
+thief,Thief,base,,cunning,current,8,2,0,3,0,7,0,0,10,0,2,8,,Clovis's placement
+ranger,Ranger,base,,volley,current,7,1,2,6,0,4,2,0,8,0,2,8,,Venom instead of Volley is still open
+mage,Mage,base,,spellweave,new,8,1,1,0,9,1,0,8,2,0,3,7,,Neutral; picks fire or frost at evolution 1
+barbarian,Barbarian,base,,bloodrage,current,8,2,0,9,0,1,10,0,0,0,5,5,,Clovis's placement
+warrior,Warrior,base,,bulwark,current,2,7,1,9,0,1,8,1,1,0,3,7,,
+druid,Druid,base,,wild,current,2,5,3,0,9,1,2,3,5,4,1,5,,Bark-skin warden
+cleric,Cleric,base,,faith,current,1,2,7,2,8,0,3,7,0,8,2,0,,
+troubadour,Troubadour,base,,rally,current,2,0,8,2,6,2,0,3,7,1,8,1,,Clovis's placement (physical 2 / magic 8)
+scholar,Scholar,base,,watch,current,3,1,6,0,8,2,0,10,0,1,4,5,,
+duelist,Duelist,evo1,thief,shadow,current,9,1,0,4,0,6,0,0,10,0,3,7,,Pure path
+engineer,Engineer,evo1,thief,pack,current,6,2,2,10,0,0,7,0,3,2,3,5,,Clovis's placement
+sharpshooter,Sharpshooter,evo1,ranger,volley,new,9,0,1,7,0,3,0,0,10,0,0,10,,Pure path
+scout,Scout,evo1,ranger,watch,current,5,1,4,4,0,6,0,0,10,0,4,6,,Hybrid toward support
+fireMage,Fire mage,evo1,mage,spellweave,current,9,0,1,0,9,1,0,10,0,0,0,10,,Pure path
+frostMage,Frost mage,evo1,mage,warding,current,5,4,1,0,10,0,0,9,1,0,2,8,,Hybrid toward defence
+berserker,Berserker,evo1,barbarian,bloodrage,new,10,0,0,9,0,1,10,0,0,0,0,10,,Pure path
+warlord,Warlord,evo1,barbarian,rally,new,6,2,2,9,0,1,10,0,0,0,8,2,,Hybrid toward support
+knight,Knight,evo1,warrior,bulwark,new,1,9,0,9,0,1,8,2,0,0,2,8,,Pure path
+paladin,Paladin,evo1,warrior,bulwark,current,2,5,3,4,6,0,6,4,0,6,4,0,,Clovis's placement
+shapeshifter,Shapeshifter,evo1,druid,wild,new,5,5,0,7,3,0,4,0,6,2,0,8,,Hybrid toward offence
+beastmaster,Beastmaster,evo1,druid,pack,current,4,3,3,8,2,0,3,0,7,0,4,6,,Rare today
+monk,Monk,evo1,cleric,breaker,current,4,3,3,7,0,3,0,4,6,5,3,2,,Hybrid toward offence
+necromancer,Necromancer,evo1,cleric,pack,current,4,1,5,0,10,0,0,8,2,2,3,5,,Rare today; the dark path
+diplomat,Diplomat,evo1,troubadour,rally,current,0,2,8,0,8,2,0,6,4,0,4,6,,Pure path
+gambler,Gambler,evo1,troubadour,plunder,current,6,0,4,6,0,4,0,0,10,0,6,4,,Hybrid toward offence
+sorcerer,Sorcerer,evo1,scholar,spellweave,current,6,1,3,0,10,0,0,10,0,0,4,6,,Hybrid toward offence
+alchemist,Alchemist,evo1,scholar,venom,current,3,0,7,10,0,0,0,4,6,6,0,4,,Clovis's placement (physical)
+assassin,Assassin,evo2,duelist,shadow,new,10,0,0,4,0,6,0,0,10,0,0,10,,
+artificer,Artificer,evo2,engineer,pack,new,6,2,2,9,1,0,7,1,2,2,4,4,,
+deadeye,Deadeye,evo2,sharpshooter,volley,new,10,0,0,8,0,2,0,0,10,0,0,10,,
+pathfinder,Pathfinder,evo2,scout,watch,new,4,1,5,4,0,6,0,0,10,1,4,5,,
+pyromancer,Pyromancer,evo2,fireMage,spellweave,new,10,0,0,0,10,0,0,10,0,0,0,10,,
+curseBreaker,Curse-breaker,evo2,frostMage,warding,current,3,5,2,0,10,0,0,10,0,2,3,5,,Rare today
+ravager,Ravager,evo2,berserker,bloodrage,new,10,0,0,10,0,0,10,0,0,0,0,10,,
+warchief,Warchief,evo2,warlord,rally,new,5,2,3,9,0,1,10,0,0,0,9,1,,
+vanguard,Vanguard,evo2,knight,bulwark,new,1,9,0,10,0,0,7,3,0,0,2,8,,
+templar,Templar,evo2,paladin,faith,new,2,5,3,3,7,0,5,5,0,7,3,0,,
+archdruid,Archdruid,evo2,shapeshifter,wild,new,5,5,0,6,4,0,3,2,5,3,0,7,,
+packlord,Packlord,evo2,beastmaster,pack,new,4,3,3,8,2,0,3,0,7,0,5,5,,
+grandmaster,Grandmaster,evo2,monk,breaker,new,5,3,2,7,0,3,0,4,6,4,3,3,,
+lich,Lich,evo2,necromancer,pack,new,4,2,4,0,10,0,0,9,1,0,3,7,,
+spymaster,Spymaster,evo2,diplomat,shadow,new,2,1,7,2,6,2,0,3,7,0,3,7,,
+cardsharp,Cardsharp,evo2,gambler,plunder,new,7,0,3,5,0,5,0,0,10,0,5,5,,
+archmage,Archmage,evo2,sorcerer,spellweave,new,7,1,2,0,10,0,0,10,0,0,4,6,,
+plagueDoctor,Plague doctor,evo2,alchemist,venom,new,3,0,7,8,2,0,0,5,5,5,0,5,,

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class prism</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a designer's workbench, precise and quiet, a little game-flavoured.
+   IDEA: a guild's class ledger: every hero class pinned on four triangles.
+   PICTURE: the big role triangle with every class as a pin and evolution threads.
+   COLOUR and TYPE: off-white or night ink; red offence, steel defence, gold support; Pixelify Sans titles, Instrument Sans text.
+   LAYOUT: map left, editor right, ledger table and CSV below; stacks under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#141318);--panel:light-dark(#fff,#1d1c23);--ink:light-dark(#1b1a20,#ecebf0);--mute:light-dark(#6b6974,#9d9aa8);--line:light-dark(#dcdad3,#33313c);--off:#d2452f;--def:#2f6fd2;--sup:#c99a06;--br:#9a6a32;--hi:light-dark(#1b1a20,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Pixelify Sans",system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:22px;margin-bottom:12px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:auto}
+.top p{color:var(--mute);margin:6px 0 0;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+svg{display:block;width:100%;height:auto;touch-action:none;user-select:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--br);outline-offset:2px}
+select,input[type=text],input[type=number]{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;width:100%}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.sig{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--bg);border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.subs h3{font-family:"Pixelify Sans",system-ui,sans-serif;font-size:20px;margin:0;font-weight:700}
+.subs .v{font-family:ui-monospace,Menlo,monospace;font-size:15px;color:var(--mute);margin:2px 0 6px}
+@media(max-width:760px){.subs{grid-template-columns:minmax(0,1fr)}.subs>div{max-width:440px;margin:auto;width:100%}}
+.gl{display:grid;gap:8px;margin-top:8px}.gl div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.gl b{font-family:ui-monospace,Menlo,monospace}.chips .sep{width:1px;background:var(--line);margin:0 4px}
+.stats{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px}
+.bar{position:relative;height:12px;background:var(--bg);border-radius:6px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--hi)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.num s{color:var(--mute);text-decoration:none}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+tr.sel td{background:color-mix(in srgb,var(--br) 18%,transparent)}
+tbody tr{cursor:pointer}td.mono{font-family:ui-monospace,Menlo,monospace}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.k{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;margin-bottom:10px}.rev{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:14px}.rev label{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink);min-height:44px}.rev input{width:22px;height:22px}
+.note{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+@media (prefers-reduced-motion:no-preference){.pin{transition:transform .15s}}
+</style></head><body>
+<header class="band top"><div class="wrap"><h1>Class prism</h1>
+<p>Each class is a pin on four triangles: its role (offence, defence, support), then how it attacks, defends and supports. Every triangle adds up to 10. Drag a pin to edit it. The CSV at the bottom is the source of truth. Pins are a first guess, apart from those marked as Clovis's.</p></div></header>
+<main class="band" style="padding-top:0"><div class="wrap grid">
+<section class="card"><div class="chips" id="modes"></div><div class="chips" id="tiers"></div>
+<svg id="map" viewBox="-16 -12 132 112" aria-label="Role triangle"></svg>
+<p class="note" id="mapnote"></p><div id="gaps"></div></section>
+<section class="card" id="ed"></section>
+</div></main>
+<section class="band" style="padding-top:0"><div class="wrap card"><h2>How it does its job</h2><p class="note" id="subnote"></p><div class="subs" id="subs">
+<div><h3>Offence</h3><p class="v" id="v0"></p><svg id="s0" viewBox="-14 -12 128 112" aria-label="Offence triangle"></svg></div>
+<div><h3>Defence</h3><p class="v" id="v1"></p><svg id="s1" viewBox="-14 -12 128 112" aria-label="Defence triangle"></svg></div>
+<div><h3>Support</h3><p class="v" id="v2"></p><svg id="s2" viewBox="-14 -12 128 112" aria-label="Support triangle"></svg></div>
+</div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap card"><h2>Ledger</h2><div class="scroll"><table id="tbl"></table></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap card"><h2>CSV</h2>
+<p class="note">Copy it into <code>classes.csv</code>, or paste or load a CSV here and apply it. Your edits are also kept in this browser.</p>
+<textarea id="csv" spellcheck="false" aria-label="CSV"></textarea>
+<div class="acts"><button id="copy">Copy CSV</button><button id="apply">Apply pasted CSV</button><label style="display:inline-grid"><input type="file" id="file" accept=".csv,text/csv"></label><button id="reset">Reset to shipped</button><span class="note" id="msg" role="status"></span></div>
+<details><summary>Stat formula (level 1, draft)</summary>
+<p class="note">o, d, s are the role shares (0 to 1); p, m, f the offence shares; a, r, e the defence shares; h, b, x the support shares. Damage stat = Power × (p ÷ (p + m)) etc. The thin line on each bar is today's value from heroes.ts, where the class exists.</p>
+<div class="k" id="kk"></div></details></div></section>
+<script>
+{
+const SHIP=`id,name,tier,parent,family,source,off,def,sup,pow,mag,fin,arm,res,eva,heal,buff,hinder,reviewed,notes
+thief,Thief,base,,cunning,current,8,2,0,3,0,7,0,0,10,0,2,8,,Clovis's placement
+ranger,Ranger,base,,volley,current,7,1,2,6,0,4,2,0,8,0,2,8,,Venom instead of Volley is still open
+mage,Mage,base,,spellweave,new,8,1,1,0,9,1,0,8,2,0,3,7,,Neutral; picks fire or frost at evolution 1
+barbarian,Barbarian,base,,bloodrage,current,8,2,0,9,0,1,10,0,0,0,5,5,,Clovis's placement
+warrior,Warrior,base,,bulwark,current,2,7,1,9,0,1,8,1,1,0,3,7,,
+druid,Druid,base,,wild,current,2,5,3,0,9,1,2,3,5,4,1,5,,Bark-skin warden
+cleric,Cleric,base,,faith,current,1,2,7,2,8,0,3,7,0,8,2,0,,
+troubadour,Troubadour,base,,rally,current,2,0,8,2,6,2,0,3,7,1,8,1,,Clovis's placement (physical 2 / magic 8)
+scholar,Scholar,base,,watch,current,3,1,6,0,8,2,0,10,0,1,4,5,,
+duelist,Duelist,evo1,thief,shadow,current,9,1,0,4,0,6,0,0,10,0,3,7,,Pure path
+engineer,Engineer,evo1,thief,pack,current,6,2,2,10,0,0,7,0,3,2,3,5,,Clovis's placement
+sharpshooter,Sharpshooter,evo1,ranger,volley,new,9,0,1,7,0,3,0,0,10,0,0,10,,Pure path
+scout,Scout,evo1,ranger,watch,current,5,1,4,4,0,6,0,0,10,0,4,6,,Hybrid toward support
+fireMage,Fire mage,evo1,mage,spellweave,current,9,0,1,0,9,1,0,10,0,0,0,10,,Pure path
+frostMage,Frost mage,evo1,mage,warding,current,5,4,1,0,10,0,0,9,1,0,2,8,,Hybrid toward defence
+berserker,Berserker,evo1,barbarian,bloodrage,new,10,0,0,9,0,1,10,0,0,0,0,10,,Pure path
+warlord,Warlord,evo1,barbarian,rally,new,6,2,2,9,0,1,10,0,0,0,8,2,,Hybrid toward support
+knight,Knight,evo1,warrior,bulwark,new,1,9,0,9,0,1,8,2,0,0,2,8,,Pure path
+paladin,Paladin,evo1,warrior,bulwark,current,2,5,3,4,6,0,6,4,0,6,4,0,,Clovis's placement
+shapeshifter,Shapeshifter,evo1,druid,wild,new,5,5,0,7,3,0,4,0,6,2,0,8,,Hybrid toward offence
+beastmaster,Beastmaster,evo1,druid,pack,current,4,3,3,8,2,0,3,0,7,0,4,6,,Rare today
+monk,Monk,evo1,cleric,breaker,current,4,3,3,7,0,3,0,4,6,5,3,2,,Hybrid toward offence
+necromancer,Necromancer,evo1,cleric,pack,current,4,1,5,0,10,0,0,8,2,2,3,5,,Rare today; the dark path
+diplomat,Diplomat,evo1,troubadour,rally,current,0,2,8,0,8,2,0,6,4,0,4,6,,Pure path
+gambler,Gambler,evo1,troubadour,plunder,current,6,0,4,6,0,4,0,0,10,0,6,4,,Hybrid toward offence
+sorcerer,Sorcerer,evo1,scholar,spellweave,current,6,1,3,0,10,0,0,10,0,0,4,6,,Hybrid toward offence
+alchemist,Alchemist,evo1,scholar,venom,current,3,0,7,10,0,0,0,4,6,6,0,4,,Clovis's placement (physical)
+assassin,Assassin,evo2,duelist,shadow,new,10,0,0,4,0,6,0,0,10,0,0,10,,
+artificer,Artificer,evo2,engineer,pack,new,6,2,2,9,1,0,7,1,2,2,4,4,,
+deadeye,Deadeye,evo2,sharpshooter,volley,new,10,0,0,8,0,2,0,0,10,0,0,10,,
+pathfinder,Pathfinder,evo2,scout,watch,new,4,1,5,4,0,6,0,0,10,1,4,5,,
+pyromancer,Pyromancer,evo2,fireMage,spellweave,new,10,0,0,0,10,0,0,10,0,0,0,10,,
+curseBreaker,Curse-breaker,evo2,frostMage,warding,current,3,5,2,0,10,0,0,10,0,2,3,5,,Rare today
+ravager,Ravager,evo2,berserker,bloodrage,new,10,0,0,10,0,0,10,0,0,0,0,10,,
+warchief,Warchief,evo2,warlord,rally,new,5,2,3,9,0,1,10,0,0,0,9,1,,
+vanguard,Vanguard,evo2,knight,bulwark,new,1,9,0,10,0,0,7,3,0,0,2,8,,
+templar,Templar,evo2,paladin,faith,new,2,5,3,3,7,0,5,5,0,7,3,0,,
+archdruid,Archdruid,evo2,shapeshifter,wild,new,5,5,0,6,4,0,3,2,5,3,0,7,,
+packlord,Packlord,evo2,beastmaster,pack,new,4,3,3,8,2,0,3,0,7,0,5,5,,
+grandmaster,Grandmaster,evo2,monk,breaker,new,5,3,2,7,0,3,0,4,6,4,3,3,,
+lich,Lich,evo2,necromancer,pack,new,4,2,4,0,10,0,0,9,1,0,3,7,,
+spymaster,Spymaster,evo2,diplomat,shadow,new,2,1,7,2,6,2,0,3,7,0,3,7,,
+cardsharp,Cardsharp,evo2,gambler,plunder,new,7,0,3,5,0,5,0,0,10,0,5,5,,
+archmage,Archmage,evo2,sorcerer,spellweave,new,7,1,2,0,10,0,0,10,0,0,4,6,,
+plagueDoctor,Plague doctor,evo2,alchemist,venom,new,3,0,7,8,2,0,0,5,5,5,0,5,,
+`;
+const CUR={"warrior":{"hp":30,"power":4,"magic":0,"armour":3,"resistance":1,"evasion":0,"speed":5,"crit":5},"ranger":{"hp":24,"power":7,"magic":0,"armour":1,"resistance":1,"evasion":5,"speed":7,"crit":5},"fireMage":{"hp":22,"power":0,"magic":6,"armour":0,"resistance":1,"evasion":0,"speed":7,"crit":10},"frostMage":{"hp":22,"power":0,"magic":6,"armour":0,"resistance":3,"evasion":0,"speed":5,"crit":5},"thief":{"hp":26,"power":6,"magic":0,"armour":1,"resistance":1,"evasion":5,"speed":5,"crit":10},"barbarian":{"hp":32,"power":6,"magic":0,"armour":0,"resistance":1,"evasion":0,"speed":5,"crit":10},"cleric":{"hp":26,"power":2,"magic":3,"armour":2,"resistance":3,"evasion":0,"speed":5,"crit":5},"paladin":{"hp":32,"power":3,"magic":0,"armour":4,"resistance":3,"evasion":0,"speed":5,"crit":5},"druid":{"hp":24,"power":0,"magic":5,"armour":1,"resistance":1,"evasion":5,"speed":5,"crit":5},"troubadour":{"hp":22,"power":2,"magic":2,"armour":1,"resistance":1,"evasion":5,"speed":7,"crit":5},"sorcerer":{"hp":24,"power":0,"magic":6,"armour":0,"resistance":3,"evasion":0,"speed":5,"crit":10},"scholar":{"hp":22,"power":0,"magic":6,"armour":0,"resistance":3,"evasion":0,"speed":7,"crit":5},"duelist":{"hp":24,"power":6,"magic":0,"armour":1,"resistance":1,"evasion":0,"speed":7,"crit":10},"diplomat":{"hp":26,"power":0,"magic":3,"armour":1,"resistance":3,"evasion":5,"speed":5,"crit":5},"necromancer":{"hp":26,"power":0,"magic":7,"armour":0,"resistance":1,"evasion":0,"speed":7,"crit":10},"beastmaster":{"hp":28,"power":5,"magic":0,"armour":1,"resistance":1,"evasion":5,"speed":5,"crit":5},"engineer":{"hp":26,"power":5,"magic":0,"armour":3,"resistance":1,"evasion":0,"speed":5,"crit":10},"alchemist":{"hp":26,"power":0,"magic":5,"armour":0,"resistance":1,"evasion":0,"speed":7,"crit":5},"scout":{"hp":26,"power":5,"magic":0,"armour":1,"resistance":1,"evasion":5,"speed":7,"crit":5},"curseBreaker":{"hp":26,"power":0,"magic":5,"armour":0,"resistance":3,"evasion":5,"speed":7,"crit":5},"monk":{"hp":24,"power":5,"magic":0,"armour":1,"resistance":3,"evasion":5,"speed":5,"crit":5},"gambler":{"hp":22,"power":5,"magic":5,"armour":0,"resistance":1,"evasion":0,"speed":7,"crit":15}};
+const COLS=['id','name','tier','parent','family','source','off','def','sup','pow','mag','fin','arm','res','eva','heal','buff','hinder','reviewed','notes'];
+const FAM=['bulwark','bloodrage','shadow','volley','spellweave','pack','rally','plunder','faith','wild','watch','cunning','venom','warding','breaker'];
+const TIERS={base:'Base',evo1:'Evolution 1',evo2:'Evolution 2'};
+const GROUPS=[{k:['off','def','sup'],n:['Offence','Defence','Support'],c:['var(--off)','var(--def)','var(--sup)']},
+ {t:'Offence',k:['pow','mag','fin'],n:['Power','Magic','Finesse'],c:['var(--off)','#8a4fd0','#d27a2f']},
+ {t:'Defence',k:['arm','res','eva'],n:['Armour','Resist','Evasion'],c:['var(--def)','#8a4fd0','#2fa7a0']},
+ {t:'Support',k:['heal','buff','hinder'],n:['Heal','Buff','Hinder'],c:['#3c9a4a','var(--sup)','#8a4fd0']}];
+const K={hpBase:20,hpDef:15,dmgBase:2,dmgOff:6,dmgSup:3,spdBase:4,spdFin:5,critBase:5,critFin:8,armDef:6,resBase:1,resDef:5,evaDef:10,evaFin:3,threatBase:0.8,threatDef:3};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function parse(t){const rows=[];let r=[],f='',q=false;t=t.replace(/\r/g,'');for(let i=0;i<t.length;i++){const c=t[i];
+ if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+ else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'){r.push(f);rows.push(r);r=[];f=''}else f+=c}
+ if(f||r.length){r.push(f);rows.push(r)}
+ const h=rows.shift().map(s=>s.trim());return rows.filter(x=>x.join('').trim()).map(x=>{const o={};h.forEach((k,i)=>o[k]=(x[i]??'').trim());for(const g of GROUPS)for(const k of g.k)o[k]=+o[k]||0;return o})}
+const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
+const ser=()=>[COLS.join(','),...C.map(o=>COLS.map(k=>q(o[k]??'')).join(','))].join('\n')+'\n';
+let C;try{C=parse(localStorage.getItem('classPrism.csv')||SHIP)}catch(e){C=parse(SHIP)}
+let mode='sel',pick=null,sel=C[0].id,show=new Set(['base','evo1','evo2']);
+const byId=id=>C.find(o=>o.id==id);
+// Triangle geometry: top, bottom-left, bottom-right
+const V=[[50,4],[4,84],[96,84]];
+const pt=(a,b,c)=>[(a*V[0][0]+b*V[1][0]+c*V[2][0])/10,(a*V[0][1]+b*V[1][1]+c*V[2][1])/10];
+function bary(x,y){const[[x1,y1],[x2,y2],[x3,y3]]=V,d=(y2-y3)*(x1-x3)+(x3-x2)*(y1-y3);
+ let l1=((y2-y3)*(x-x3)+(x3-x2)*(y-y3))/d,l2=((y3-y1)*(x-x3)+(x1-x3)*(y-y3))/d,l3=1-l1-l2;
+ let L=[l1,l2,l3].map(v=>Math.max(0,v));const s=L.reduce((a,b)=>a+b)||1;L=L.map(v=>v/s*10);
+ const fl=L.map(Math.floor);let rest=10-fl.reduce((a,b)=>a+b);L.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,rest).forEach(([,i])=>fl[i]++);return fl}
+function frame(g,big){let s=`<polygon points="${V.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--line)" stroke-width="${big?.8:1.2}"/>`;
+ for(let a=0;a<=10;a++)for(let b=0;a+b<=10;b++){const[x,y]=pt(a,b,10-a-b);s+=`<circle cx="${x}" cy="${y}" r="${big?.45:.9}" fill="var(--line)"/>`}
+ const off=[[0,-7],[-3,10],[3,10]],an=['middle','start','end'];
+ g.n.forEach((n,i)=>{s+=`<text x="${V[i][0]+off[i][0]}" y="${V[i][1]+off[i][1]}" text-anchor="${an[i]}" font-size="${big?5:9}" font-weight="600" fill="${g.c[i]}">${esc(n)}</text>`});return s}
+function drag(svg,down,move){const at=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return bary(q.x,q.y)};
+ svg.onpointerdown=e=>{if(!down(e,at(e)))return;svg.setPointerCapture(e.pointerId);move(at(e));svg.onpointermove=ev=>move(at(ev))};
+ svg.onpointerup=svg.onpointercancel=()=>{if(svg.onpointermove){svg.onpointermove=null;save()}}}
+const ROLE=['off','def','sup'];
+function lineOf(id){let r=byId(id);while(r&&r.parent&&byId(r.parent))r=byId(r.parent);const out=[],walk=o=>{out.push(o);C.filter(x=>x.parent==o.id).forEach(walk)};if(r)walk(r);return out}
+const visible=()=>mode=='all'?C.filter(o=>show.has(o.tier)):mode=='line'?lineOf(sel):[byId(sel)].filter(Boolean);
+function cover(list,keys){const out=[];for(let a=0;a<=10;a++)for(let b=0;a+b<=10;b++){const c=10-a-b;let d=99;
+ for(const o of list){const[x1,y1]=pt(a,b,c),[x2,y2]=pt(...keys.map(k=>o[k]));d=Math.min(d,Math.hypot(x1-x2,y1-y2)/9.2)}out.push({v:[a,b,c],d})}return out}
+function gapsOf(cov){const g=[];for(const p of [...cov].sort((x,y)=>y.d-x.d)){if(p.d<1.5||g.length>=3)break;if(g.every(q=>Math.hypot(...[0,1].map(i=>pt(...q.v)[i]-pt(...p.v)[i]))/9.2>=2.5))g.push(p)}return g}
+function fog(cov){return cov.filter(p=>p.d>=1).map(p=>{const[x,y]=pt(...p.v);return`<circle cx="${x}" cy="${y}" r="${Math.min(p.d,3.5)*1.5}" fill="var(--br)" opacity="${Math.min(.45,.08+p.d*.09)}" pointer-events="none"/>`}).join('')}
+function region(v){const n=['Offence','Defence','Support'],m=Math.max(...v);if(m>=7)return'Mostly '+n[v.indexOf(m)];if(Math.min(...v)>=2&&m<=5)return'Balanced';return v.map((x,i)=>[x,n[i]]).sort((a,b)=>b[0]-a[0]).slice(0,2).map(x=>x[1]).join(' + ')}
+const TC={base:'var(--ink)',evo1:'color-mix(in srgb,var(--ink) 60%,var(--bg))',evo2:'color-mix(in srgb,var(--ink) 32%,var(--bg))'};
+function map(){const svg=document.getElementById('map');let s=frame(GROUPS[0],true);const seen={},vis=visible(),P={};
+ let gaps=[];if(mode=='all'){const cov=cover(vis,ROLE);s+=fog(cov);gaps=gapsOf(cov);
+  gaps.forEach((g,i)=>{const[x,y]=pt(...g.v);s+=`<circle cx="${x}" cy="${y}" r="3.4" fill="none" stroke="var(--br)" stroke-width=".6" stroke-dasharray="1.2 1" pointer-events="none"/><text x="${x}" y="${y+1.6}" font-size="4.4" text-anchor="middle" font-weight="700" fill="var(--br)" pointer-events="none">${i+1}</text>`})}
+ if(pick){const[x,y]=pt(...pick);s+=`<circle cx="${x}" cy="${y}" r="2.4" fill="none" stroke="var(--off)" stroke-width=".8" pointer-events="none"/>`}
+ for(const o of vis){const k=o.off+'-'+o.def,n=seen[k]=(seen[k]||0)+1,[x,y]=pt(o.off,o.def,o.sup),ang=n*2.4,rad=n>1?Math.sqrt(n-1)*2.2:0;P[o.id]=[x+Math.cos(ang)*rad,y+Math.sin(ang)*rad]}
+ for(const o of vis){const p=P[o.parent];if(p)s+=`<line x1="${p[0]}" y1="${p[1]}" x2="${P[o.id][0]}" y2="${P[o.id][1]}" stroke="var(--br)" stroke-width="${mode=='line'?.7:.4}" opacity="${mode=='line'||o.id==sel||o.parent==sel?1:.35}" pointer-events="none"/>`}
+ for(const o of vis){const[x,y]=P[o.id],me=o.id==sel,big=mode=='sel';s+=`<circle class="pin" data-id="${esc(o.id)}" cx="${x}" cy="${y}" r="${big?4:me?2.8:2}" fill="${TC[o.tier]||'var(--mute)'}" stroke="${me&&!big?'var(--br)':'var(--panel)'}" stroke-width="${me&&!big?1.2:.5}" style="cursor:pointer"><title>${esc(o.name)} ${o.off}·${o.def}·${o.sup}</title></circle>`;
+  if(me||mode=='line')s+=`<text x="${x+(big?6:3.8)}" y="${y+1.6}" font-size="${big?6:4.4}" font-weight="${me?700:500}" fill="var(--ink)" pointer-events="none">${esc(o.name)}${big?` ${o.off}·${o.def}·${o.sup}`:''}</text>`}
+ svg.innerHTML=s;
+ drag(svg,(e,v)=>{const id=e.target.dataset&&e.target.dataset.id;
+  if(id&&id!=sel){sel=id;pick=null;all();return false}
+  if(mode=='all'&&id!=sel){pick=v;all();return false}
+  return true},v=>{const o=byId(sel);if(!o)return;[o.off,o.def,o.sup]=v;all()});
+ document.getElementById('mapnote').textContent=mode=='sel'?'Drag anywhere on the triangle to move this class.':mode=='line'?'This class with its whole evolution line. Drag anywhere to move the selected class; tap another pin to select it.':'Shaded areas have no class nearby: the darker, the emptier. Tap an empty spot to pick it, or a pin to select that class.';
+ const gl=document.getElementById('gaps');
+ if(mode!='all'){gl.innerHTML='';return}
+ const rows=gaps.map((g,i)=>[`${i+1}. <b>${g.v.join('·')}</b> ${region(g.v)}`,g.v]);if(pick)rows.unshift([`Picked: <b>${pick.join('·')}</b> ${region(pick)}`,pick]);
+ gl.innerHTML=`<div class="gl">${rows.length?rows.map(([t],i)=>`<div><span>${t}</span><button data-g="${i}">Create a class here</button></div>`).join(''):'<p class="note">No big gap among the classes shown.</p>'}</div>`;
+ gl.querySelectorAll('button').forEach(b=>b.onclick=()=>{const v=rows[+b.dataset.g][1];pick=null;add({id:uid('newClass'),name:'New class',tier:'base',parent:'',family:'bulwark',source:'new',off:v[0],def:v[1],sup:v[2],pow:4,mag:3,fin:3,arm:4,res:3,eva:3,heal:4,buff:3,hinder:3,reviewed:'',notes:'Made from a gap'});say('New class added: rename it and place its other pins.')})}
+function subs(){const o=byId(sel);if(!o)return;const vis=visible();
+ document.getElementById('subnote').textContent=mode=='all'?'Grey pins are the other classes shown with 3 or more in that role; shading marks styles nobody covers. Drag anywhere to move this class.':mode=='line'?'Grey pins are the rest of this evolution line. Drag anywhere to move this class.':'Drag anywhere on a triangle to move this class.';
+ GROUPS.slice(1).forEach((g,i)=>{const svg=document.getElementById('s'+i),rk=ROLE[i],others=mode=='sel'?[]:vis.filter(x=>x.id!=o.id&&(mode=='line'||x[rk]>=3));let s=frame(g,false);
+  if(mode=='all')s+=fog(cover(others.concat(o[rk]>=3?[o]:[]),g.k)).replace(/r="([\d.]+)"/g,(m,v)=>`r="${v*1.3}"`);
+  for(const x of others){const[px,py]=pt(...g.k.map(k=>x[k]));s+=`<circle cx="${px}" cy="${py}" r="2.6" fill="var(--mute)" opacity=".55"><title>${esc(x.name)}</title></circle>`}
+  const vals=g.k.map(k=>o[k]),[x,y]=pt(...vals);s+=`<circle cx="${x}" cy="${y}" r="6" fill="${g.c[vals.indexOf(Math.max(...vals))]}" stroke="var(--panel)" stroke-width="2"/>`;
+  svg.innerHTML=s;document.getElementById('v'+i).textContent=g.n.map((n,j)=>n+' '+vals[j]).join(' · ')+(o[rk]<3?`  (role share only ${o[rk]})`:'');
+  drag(svg,()=>true,v=>{g.k.forEach((k,j)=>o[k]=v[j]);all()})})}
+function stats(o){const t=v=>v/10,[od,dd,sd]=[t(o.off),t(o.def),t(o.sup)],[p,m,f]=[t(o.pow),t(o.mag),t(o.fin)],[a,r,e]=[t(o.arm),t(o.res),t(o.eva)],pm=p+m||1;
+ const dmg=w=>K.dmgBase*w/pm+K.dmgOff*od*w+K.dmgSup*sd*w/pm;
+ return{hp:K.hpBase+K.hpDef*dd,power:dmg(p),magic:dmg(m),speed:K.spdBase+K.spdFin*od*f,crit:K.critBase+K.critFin*od*f,armour:K.armDef*dd*a,resistance:K.resBase+K.resDef*dd*r,evasion:K.evaDef*dd*e+K.evaFin*od*f,threat:K.threatBase+K.threatDef*dd*(a+r),heal:10*sd*t(o.heal),buff:10*sd*t(o.buff),hinder:10*sd*t(o.hinder)}}
+const SR=[['hp','HP',40,'var(--def)'],['power','Power',10,'var(--off)'],['magic','Magic',10,'#8a4fd0'],['speed','Speed',10,'#d27a2f'],['crit','Crit',15,'#d27a2f'],['armour','Armour',8,'var(--def)'],['resistance','Resistance',8,'#8a4fd0'],['evasion','Evasion',12,'#2fa7a0'],['threat','Threat',4,'var(--br)'],['heal','Heal',10,'#3c9a4a'],['buff','Buff',10,'var(--sup)'],['hinder','Hinder',10,'#8a4fd0']];
+const sig=o=>`${o.off}·${o.def}·${o.sup} · P${o.pow} M${o.mag} F${o.fin} · A${o.arm} R${o.res} E${o.eva} · H${o.heal} B${o.buff} X${o.hinder}`;
+function ed(){const o=byId(sel),el=document.getElementById('ed');if(!o){el.innerHTML='<p>No class selected.</p>';return}
+ const cur=CUR[o.id],st=stats(o),opt=(v,l,s)=>`<option value="${esc(v)}"${v==s?' selected':''}>${esc(l)}</option>`;
+ const ord=order().map(x=>x[0]),ix=ord.indexOf(o),done=C.filter(x=>x.reviewed=='yes').length;
+ el.innerHTML=`<div class="nav"><button id="prev" aria-label="Previous class">← Prev</button><select id="pick" aria-label="Pick a class">${Object.entries(TIERS).map(([t,l])=>`<optgroup label="${l}">${ord.filter(x=>x.tier==t).map(x=>opt(x.id,(x.reviewed=='yes'?'✓ ':'')+x.name+(x.parent?' ← '+(byId(x.parent)||{}).name:''),o.id)).join('')}</optgroup>`).join('')}</select><button id="next" aria-label="Next class">Next →</button></div>
+ <div class="rev"><label><input type="checkbox" id="f-rev"${o.reviewed=='yes'?' checked':''}> Reviewed</label><span class="note">${ix+1} of ${ord.length} · ${done} reviewed</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="nxu">Next unreviewed</button><button id="nw2">+ New class</button></span></div>
+ <h2>${esc(o.name)}</h2>
+ <div class="form"><label>Name<input type="text" id="f-name" value="${esc(o.name)}"></label><label>Id<input type="text" id="f-id" value="${esc(o.id)}"></label>
+ <label>Tier<select id="f-tier">${Object.entries(TIERS).map(([k,l])=>opt(k,l,o.tier)).join('')}</select></label>
+ <label>Evolves from<select id="f-parent">${opt('','None',o.parent)}${C.filter(x=>x.id!=o.id).map(x=>opt(x.id,x.name,o.parent)).join('')}</select></label>
+ <label>Family tag<select id="f-family">${FAM.map(f=>opt(f,f,o.family)).join('')}</select></label><label>Notes<input type="text" id="f-notes" value="${esc(o.notes)}"></label></div>
+ <div class="sig"><span id="sigt">${esc(sig(o))}</span><button id="csig">Copy</button></div>
+ <div class="stats">${SR.map(([k,l,mx,c])=>{const v=st[k],w=Math.min(100,v/mx*100),cv=cur&&cur[k]!=null?cur[k]:null;
+  return`<div class="row"><span>${l}</span><div class="bar"><i style="width:${w}%;background:${c}"></i>${cv!=null?`<b style="left:${Math.min(100,cv/mx*100)}%"></b>`:''}</div><span class="num">${v.toFixed(1)}${cv!=null?` <s>${cv}</s>`:''}</span></div>`}).join('')}</div>
+ <p class="note">${cur?'Grey numbers are today\'s level 1 stats.':'Not in the game yet, so nothing to compare with.'} Source: ${esc(o.source||'new')}.</p>
+ <div class="acts"><button id="nw">New class</button><button id="dup">Duplicate</button><button id="del">Delete</button></div>`;
+ const bind=(id,k,fn)=>document.getElementById(id).onchange=e=>{const v=e.target.value.trim();if(k=='id'){if(!v||byId(v)){say('That id is empty or taken.');return}C.forEach(x=>{if(x.parent==o.id)x.parent=v});sel=v}o[k]=v;save();all()};
+ bind('f-name','name');bind('f-id','id');bind('f-tier','tier');bind('f-parent','parent');bind('f-family','family');bind('f-notes','notes');
+ const go=x=>{if(x){sel=x.id;all()}};
+ document.getElementById('prev').onclick=()=>go(ord[(ix-1+ord.length)%ord.length]);
+ document.getElementById('next').onclick=()=>go(ord[(ix+1)%ord.length]);
+ document.getElementById('pick').onchange=e=>go(byId(e.target.value));
+ document.getElementById('f-rev').onchange=e=>{o.reviewed=e.target.checked?'yes':'';save();all()};
+ document.getElementById('nxu').onclick=()=>{const n=[...ord.slice(ix+1),...ord.slice(0,ix)].find(x=>x.reviewed!='yes');n?go(n):say('Every class is reviewed.')};
+ document.getElementById('csig').onclick=()=>copy(sig(o),'Signature copied.');
+ document.getElementById('nw').onclick=()=>add({id:uid('newClass'),name:'New class',tier:'base',parent:'',family:'bulwark',source:'new',off:4,def:3,sup:3,pow:4,mag:3,fin:3,arm:4,res:3,eva:3,heal:4,buff:3,hinder:3,notes:''});
+ document.getElementById('nw2').onclick=()=>document.getElementById('nw').click();
+ document.getElementById('dup').onclick=()=>add({...o,id:uid(o.id+'Copy'),name:o.name+' copy',source:'new'});
+ document.getElementById('del').onclick=()=>{const i=C.indexOf(o);C.splice(i,1);C.forEach(x=>{if(x.parent==o.id)x.parent=''});sel=(C[i]||C[0]||{}).id;save();all();say(`Deleted ${o.name}.`)}}
+const uid=b=>{let i=1,id=b;while(byId(id))id=b+(++i);return id};
+function add(o){C.push(o);sel=o.id;save();all()}
+function order(){const out=[],walk=(p,d)=>C.filter(o=>(o.parent||'')==p&&!out.includes(o)).forEach(o=>{out.push([o,d]);walk(o.id,d+1)});walk('',0);C.forEach(o=>{if(!out.find(x=>x[0]==o))out.push([o,0])});return out}
+function tbl(){const t=document.getElementById('tbl');
+ t.innerHTML=`<thead><tr><th>Class</th><th>Tier</th><th>Tag</th><th>Role O·D·S</th><th>Offence P M F</th><th>Defence A R E</th><th>Support H B X</th></tr></thead><tbody>${order().map(([o,d])=>`<tr data-id="${esc(o.id)}" class="${o.id==sel?'sel':''}"><td style="padding-left:${8+d*18}px">${d?'└ ':''}${esc(o.name)}</td><td><span class="tag">${esc(TIERS[o.tier]||o.tier)}</span></td><td>${esc(o.family)}</td><td class="mono">${o.off}·${o.def}·${o.sup}</td><td class="mono">${o.pow} ${o.mag} ${o.fin}</td><td class="mono">${o.arm} ${o.res} ${o.eva}</td><td class="mono">${o.heal} ${o.buff} ${o.hinder}</td></tr>`).join('')}</tbody>`;
+ t.querySelectorAll('tbody tr').forEach(r=>r.onclick=()=>{sel=r.dataset.id;all();document.getElementById('ed').scrollIntoView({block:'nearest'})})}
+function modes(){const el=document.getElementById('modes');const M=[['sel','This class'],['line','Its line'],['all','All classes and gaps']];
+ el.innerHTML=M.map(([k,l])=>`<button data-m="${k}" class="${mode==k?'on':''}" aria-pressed="${mode==k}">${l}</button>`).join('');
+ el.querySelectorAll('button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;pick=null;all()});document.getElementById('tiers').style.display=mode=='all'?'':'none'}
+function tiers(){const el=document.getElementById('tiers');el.innerHTML=Object.entries(TIERS).map(([k,l])=>`<button data-t="${k}" class="${show.has(k)?'on':''}" aria-pressed="${show.has(k)}">${l} (${C.filter(o=>o.tier==k).length})</button>`).join('');
+ el.querySelectorAll('button').forEach(b=>b.onclick=()=>{const t=b.dataset.t;show.has(t)?show.delete(t):show.add(t);all()})}
+function kk(){const el=document.getElementById('kk');el.innerHTML=Object.keys(K).map(k=>`<label>${k}<input type="number" step="0.1" data-k="${k}" value="${K[k]}"></label>`).join('');
+ el.querySelectorAll('input').forEach(i=>i.oninput=()=>{K[i.dataset.k]=+i.value||0;ed()})}
+const ta=document.getElementById('csv');let editing=false;ta.onfocus=()=>editing=true;ta.onblur=()=>editing=false;
+function save(){try{localStorage.setItem('classPrism.csv',ser())}catch(e){}}
+function all(){try{if(location.hash.slice(1)!=sel)history.replaceState(null,'','#'+sel)}catch(e){}modes();tiers();map();subs();ed();tbl();if(!editing)ta.value=ser()}
+function say(t){document.getElementById('msg').textContent=t}
+function copy(t,m){navigator.clipboard.writeText(t).then(()=>say(m),()=>say('Copy was refused: select the text and copy it by hand.'))}
+function load(t){try{const n=parse(t);if(!n.length||!n[0].id)throw 0;C=n;sel=C[0].id;save();editing=false;all();say(`Loaded ${C.length} classes.`)}catch(e){say('That does not look like a classes CSV.')}}
+document.getElementById('copy').onclick=()=>copy(ser(),'CSV copied.');
+document.getElementById('apply').onclick=()=>load(ta.value);
+document.getElementById('reset').onclick=()=>load(SHIP);
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(load)};
+const fromHash=()=>{const h=decodeURIComponent(location.hash.slice(1));if(h&&byId(h)&&h!=sel){sel=h;all()}};
+window.addEventListener('hashchange',fromHash);
+document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key=='ArrowLeft')document.getElementById('prev')?.click();if(e.key=='ArrowRight')document.getElementById('next')?.click()});
+{const h=decodeURIComponent(location.hash.slice(1));if(h&&byId(h))sel=h}
+kk();all();
+}
+</script></body></html>
