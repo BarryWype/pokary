@@ -95,10 +95,11 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
       {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {
         const family = familyById[familyOfThreat(id)];
         return (
-          <View key={id} style={styles.row}>
+          // Short enough for a phone's width ("answered by" pushed the squad count off the card); wraps if it must.
+          <View key={id} style={[styles.row, styles.threatRow]} accessibilityLabel={`${threatById[id].name}, answered by ${family.name}`}>
             <GameIcon emoji={threatById[id].emoji} icon={threatById[id].icon} size={22} />
             <Text style={styles.threat}>{threatById[id].name}</Text>
-            <Text style={styles.muted}>answered by</Text>
+            <Text style={styles.muted}>→</Text>
             <GameIcon emoji={family.emoji} icon={family.icon} size={20} />
             <Text style={styles.muted}>{family.name}</Text>
             {/* The current squad's tags of that family against its first level, so the card teaches what to bring. */}
@@ -141,6 +142,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 26 },
   heading: { fontSize: 18, marginTop: 4 },
+  threatRow: { flexWrap: 'wrap', rowGap: 2 },
   threat: { fontSize: 17, minWidth: 80 },
   muted: { color: ui.textMuted },
   advice: { color: ui.text, fontSize: 15 },
