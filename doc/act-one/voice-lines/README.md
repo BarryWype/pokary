@@ -69,7 +69,7 @@ when his room comes into view, `tamsin-1`/`2` on the rescue's summary, and the h
 
 | Voice | Cards | Files |
 |---|---|---|
-| captain | `intro-1` to `intro-6`, `escape-3`, `cellar-1`, `odda-rescue-1`, `odda-rescue-2`, `tamsin-found-1` | `intro_1..6.m4a`, `escape_3.m4a`, `cellar_1.m4a`, `odda_rescue_1.m4a`, `odda_rescue_2.m4a`, `tamsin_found_1.m4a` |
+| captain | `intro-1` to `intro-6`, `escape-3`, `cellar-1`, `odda-rescue-1`, `odda-rescue-2`, `tamsin-found-1`, `woods-families-1`, `woods-families-2`, `woods-wild-1` | `intro_1..6.m4a`, `escape_3.m4a`, `cellar_1.m4a`, `odda_rescue_1.m4a`, `odda_rescue_2.m4a`, `tamsin_found_1.m4a`, `woods_families_1/2.m4a`, `woods_wild_1.m4a` |
 | odda | `odda-1` to `odda-4`, `kitchen-1`, `kitchen-2`, the teases, `ravine-lockpick-1` | `odda_1..4.m4a`, `kitchen_1/2.m4a`, `tease_1..4.m4a`, `tease_larder.m4a`, `ravine_lockpick_1.m4a` |
 | tamsin | `tamsin-cry`, `tamsin-found-2`, `tamsin-1`, `tamsin-2`, `tamsin-hall-1` to `tamsin-hall-3` | `tamsin_cry.m4a`, `tamsin_found_2.m4a`, `tamsin_1/2.m4a`, `tamsin_hall_1..3.m4a` |
 | marrow | `marrow-1`, `marrow-2` | `marrow_1.m4a`, `marrow_2.m4a` |

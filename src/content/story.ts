@@ -285,12 +285,13 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/odda_4.m4a') as AudioSource,
     lines: ['And hungry travellers talk. Some are lost souls with a blade and nowhere to go. Feed them well, and they might join your company.'],
   },
-  // The first woods run (endless woods): the captain on the woods' two threats and the families that answer them. No voice clip yet.
+  // The first woods run (endless woods): the captain on the woods' two threats and the families that answer them.
   'woods-families-1': {
     id: 'woods-families-1',
     speaker: null,
     portrait: portraits.captain,
     voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_families_1.m4a') as AudioSource,
     lines: ['Beasts hunt these woods. Wild answers them: a druid, leather, spears, a bow. Two Wild tags in the squad and they bite softer.'],
   },
   'woods-families-2': {
@@ -298,6 +299,7 @@ export const storyCards: Record<string, StoryCardDef> = {
     speaker: null,
     portrait: portraits.captain,
     voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_families_2.m4a') as AudioSource,
     lines: ['And once the torches are gone, it is Watch that answers the dark: a scholar, a tome, a sallet, a runestone.'],
   },
   // The first woods run with two Wild tags in the squad: Wild's first level, and the second one to aim for.
@@ -306,6 +308,7 @@ export const storyCards: Record<string, StoryCardDef> = {
     speaker: null,
     portrait: portraits.captain,
     voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_wild_1.m4a') as AudioSource,
     lines: ['Two Wild tags: the beasts bite softer now. Get to four, and after every beast fight we win we patch ourselves up. Deeper in, that is what keeps us standing.'],
   },
   'first-recruit': { id: 'first-recruit', speaker: null, portrait: null, lines: ['Someone followed you back from the woods: a sellsword who saw you fight and wants in.'] },
