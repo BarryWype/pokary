@@ -18,7 +18,8 @@ import { bossById, mobById } from '@/content/enemies';
 import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { portraits, ravineText, storyCards, storyRules, storySequences, type StoryCardDef } from '@/content/story';
+import { familyRules } from '@/content/families';
+import { portraits, ravineText, storyCards, storyRules, storySequences, woodsText, type StoryCardDef } from '@/content/story';
 import { markCardSeen } from '@/game/story';
 import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { StoryCard } from '@/components/StoryCard';
@@ -306,6 +307,14 @@ export default function RunMap() {
   if (focused && !tamsinCards && (tamsinCryDue || tamsinFoundDue)) {
     setTamsinCards([...(tamsinCryDue ? storySequences.tamsinCry : []), ...(tamsinFoundDue ? storySequences.tamsinFound : [])].map((id) => storyCards[id]));
   }
+  // The endless woods' family tips (doc/design/endless-woods.md), once each: the woods' threats and their families on the
+  // first woods run, then Wild's first level the first time the squad brings enough Wild tags for it.
+  const endlessRun = !!run && !!locationById[run.map.locationId].endless;
+  const woodsFamiliesDue = endlessRun && !seenCards.includes('woods-families-1');
+  const woodsWildDue = endlessRun && !!profile && !woodsFamiliesDue && !seenCards.includes('woods-wild-1') && rules.squadFamilyCount(run, profile.roster, 'wild') >= familyRules.levels[0];
+  if (focused && !tamsinCards && !(tamsinCryDue || tamsinFoundDue) && (woodsFamiliesDue || woodsWildDue)) {
+    setTamsinCards((woodsFamiliesDue ? storySequences.woodsFamilies : storySequences.woodsWild).map((id) => storyCards[id]));
+  }
   const ambienceId = run?.map.locationId;
   useEffect(() => {
     if (!focused || (ambienceId !== 'mine' && ambienceId !== 'ravine')) return;
@@ -377,6 +386,8 @@ export default function RunMap() {
   const here = run.map.rooms[run.at];
   // Marrow's room, when the party stands in it and he's still pinned (act-one-part-3 §4).
   const marrow = here.marrow ? here : null;
+  // The endless woods' campfire at the way deeper: its cost, its heal, and whether it can be lit now.
+  const fire = rules.campfireState(run);
 
   return (
     <View style={styles.screen}>
@@ -386,7 +397,7 @@ export default function RunMap() {
             <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {location.name}
             </Text>
-            <Text style={styles.subtitle}>{`Tier ${location.tier} dungeon`}</Text>
+            <Text style={styles.subtitle}>{location.endless ? woodsText.stretch(run.stretch ?? 1, rules.deepest(run)) : `Tier ${location.tier} dungeon`}</Text>
           </View>
           <BronzeFrame size="small" frameKey="map|help">
             <Pressable accessibilityRole="button" accessibilityLabel="Map legend" onPress={() => setLegend(true)} style={styles.helpBtn}>
@@ -524,6 +535,10 @@ export default function RunMap() {
                           </View>
                         ) : null}
                         {room.ally ? <Text style={styles.allyCaption}>Up a broken tree</Text> : null}
+                        {/* The endless woods' roaming elite leaves its tracks at the door: the player picks the fight. */}
+                        {room.elite ? <Text style={styles.allyCaption}>{woodsText.eliteCaption}</Text> : null}
+                        {/* The way deeper shows as such before the party gets there: the stretch's goal. */}
+                        {room.type === 'deeper' ? <Text style={styles.allyCaption}>{woodsText.deeperCaption}</Text> : null}
                         {door ? (
                           <View style={styles.lockBadge}>
                             <Image source={door.lock === 'rubble' ? mapArt.rubble : mapArt.padlock} style={{ width: tile * 0.3, height: tile * 0.3 }} />
@@ -613,6 +628,26 @@ export default function RunMap() {
                 {fx.fxAt('marrow-freed', { style: styles.fxFoot })}
                 {fx.fxAt('marrow-hint', { style: styles.fxFoot })}
               </View>
+            </View>
+          </BronzeFrame>
+        ) : null}
+
+        {/* The endless woods' way deeper: the campfire, then the next stretch. */}
+        {rules.atWayDeeper(run) ? (
+          <BronzeFrame size="small" frameKey="map|deeper">
+            <View style={styles.card}>
+              <Text style={styles.sheetTitle}>{woodsText.deeper.title}</Text>
+              <Text style={styles.muted}>{woodsText.deeper.line}</Text>
+              <View style={styles.row}>
+                <Button
+                  small
+                  title={run.campfire ? woodsText.campfireLit : woodsText.campfire(fire.cost, fire.heal)}
+                  disabled={!fire.can}
+                  onPress={() => updateRun((r, p) => rules.lightCampfire(r, p.roster))}
+                />
+                <Button small title={woodsText.goDeeper} color={ui.blood} onPress={() => updateRun(rules.goDeeper)} />
+              </View>
+              {!run.campfire && !fire.can ? <Text style={styles.muted}>{woodsText.campfireShort(fire.cost)}</Text> : null}
             </View>
           </BronzeFrame>
         ) : null}

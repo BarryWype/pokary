@@ -476,6 +476,31 @@ describe('the screens', () => {
     expect(playing()).toContain('key-glint');
   });
 
+  it('in the endless woods, shows the stretch, the captain’s family tips once, and the campfire and the way deeper', () => {
+    const woods = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods');
+    act(() => {
+      useGameStore.setState({ profile, run: woods });
+    });
+    const tree = render(<RunMap />);
+    expect(textOf(tree)).toContain('Stretch 1');
+    // The captain's tips on the woods' threats play first (Wild for beasts, Watch for the dark), and are kept as seen.
+    expect(textOf(tree)).toContain('Wild answers them');
+    expect(useGameStore.getState().profile!.story.seenCards).toContain('woods-families-1');
+    // At the way deeper: the campfire (paid in meat) and the way on.
+    const deeper = Object.values(woods.map.rooms).find((r) => r.type === 'deeper')!;
+    const there = { ...woods, visited: Object.keys(woods.map.rooms), at: deeper.id, loot: { ...woods.loot, materials: { provisions: 4 } }, heroes: woods.heroes.map((h) => ({ ...h, hp: 5 })) };
+    act(() => {
+      useGameStore.setState({ profile: { ...useGameStore.getState().profile!, story: { ...profile.story, seenCards: ['woods-families-1', 'woods-families-2', 'woods-wild-1'] } }, run: there });
+    });
+    const at = render(<RunMap />);
+    expect(textOf(at)).toContain('The trail goes deeper');
+    act(() => at.root.findAllByProps({ accessibilityLabel: 'Campfire · 3 meat, +30% HP' })[0].props.onPress());
+    expect(useGameStore.getState().run!.loot.materials.provisions).toBe(1);
+    expect(useGameStore.getState().run!.campfire).toBe(true);
+    act(() => at.root.findAllByProps({ accessibilityLabel: 'Go deeper' })[0].props.onPress());
+    expect(useGameStore.getState().run!.stretch).toBe(2);
+  });
+
   it('draws the map, and sends a fight in progress to the fight screen', () => {
     act(() => {
       useGameStore.setState({ profile, run: fresh() });

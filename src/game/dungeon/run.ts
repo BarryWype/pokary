@@ -1,7 +1,7 @@
 import { bossById, mobById } from '@/content/enemies';
 import { fightRules } from '@/content/fight';
 import { locationById, runRules } from '@/content/locations';
-import { familyOfThreat } from '@/content/families';
+import { familyOfThreat, type FamilyId } from '@/content/families';
 
 import { storyRules, ravineText } from '@/content/story';
 
@@ -14,7 +14,7 @@ import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { StoryState } from '../story';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
-import { doorId, generateMap, neighbours, placeAllyRoom, placeMarrowRoom } from './generate';
+import { doorId, generateMap, neighbours, placeAllyRoom, placeGiftRoom, placeMarrowRoom } from './generate';
 import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, rockfallLoot, sideRoomLoot, takeFinds } from './loot';
 import type { Door, Reward, Room, RunHero, RunState } from './types';
 
@@ -52,6 +52,8 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
   if (locationId === 'ravine' && story?.flags.ravineHeard && !story.flags.marrowRescued) {
     map = placeMarrowRoom(map, createRng(`${seed}|marrow`));
   }
+  // The first woods run (none banked yet): a sure piece of the gift's family near the way in.
+  if (location.endless && story && !story.recruits.firstOffered) map = placeGiftRoom(map);
   return {
     version: 1,
     seed,
@@ -77,7 +79,62 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
     loot: { gold: 0, xp: 0, gear: [], consumables: {}, materials: {} },
     pending: null,
     status: 'exploring',
+    ...(location.endless ? { stretch: 1, depthBase: 0 } : {}),
   };
+}
+
+/** Whether the party stands at an endless location's way deeper, free to go on. */
+export const atWayDeeper = (run: RunState) => run.status === 'exploring' && !run.pending && run.map.rooms[run.at]?.type === 'deeper';
+
+/**
+ * Goes deeper (doc/design/endless-woods.md): the next stretch's map, its way in
+ * as deep as the way deeper the party stood in. The squad, its HP, the torches,
+ * the dark and the loot carry on; the campfire can be lit again at the next way
+ * deeper. Refuses unless the party stands at the way deeper.
+ */
+export function goDeeper(run: RunState): RunState {
+  if (!atWayDeeper(run)) return run;
+  const location = locationById[run.map.locationId];
+  const depthBase = run.map.rooms[run.at].depth ?? 0;
+  const stretch = (run.stretch ?? 1) + 1;
+  const map = generateMap(location, `${run.seed}|stretch${stretch}`, depthBase);
+  return { ...run, map, visited: [map.start], at: map.start, opened: [], keys: [], stretch, depthBase, campfire: false };
+}
+
+/** What the campfire would cost and whether it can be lit now: once per way deeper, with the provisions in the run's loot. */
+export function campfireState(run: RunState) {
+  const rules = locationById[run.map.locationId].endless;
+  if (!rules) return { cost: 0, heal: 0, can: false };
+  const meat = run.loot.materials.provisions ?? 0;
+  return { cost: rules.campfire.provisions, heal: rules.campfire.heal, can: atWayDeeper(run) && !run.campfire && meat >= rules.campfire.provisions };
+}
+
+/**
+ * Lights the campfire at the way deeper: the run's provisions pay for it, and
+ * every standing hero gets the campfire's share of their max HP back. A hero who
+ * is down stays down. Refuses when it can't be lit (see campfireState).
+ */
+export function lightCampfire(run: RunState, roster: Roster): RunState {
+  const { cost, heal, can } = campfireState(run);
+  if (!can) return run;
+  const members = runParty(run, roster);
+  const heroes = run.heroes.map((h, i) => (h.out ? h : { ...h, hp: Math.min(members[i].maxHp, Math.round(h.hp + heal * members[i].maxHp)) }));
+  const materials = { ...run.loot.materials, provisions: (run.loot.materials.provisions ?? 0) - cost };
+  return { ...run, heroes, campfire: true, loot: { ...run.loot, materials } };
+}
+
+/** How many tags of a family the squad's standing heroes bring (class, gear and bonuses), as a threat of level 1 counts them. */
+export function squadFamilyCount(run: RunState, roster: Roster, family: FamilyId): number {
+  const answers = runParty(run, roster)
+    .filter((_, i) => !run.heroes[i].out)
+    .map((m) => heroAnswers(answersMemberOf(m)));
+  return familyCount(answers, family, 1);
+}
+
+/** How deep the party has been on an endless run: the deepest room it walked into. */
+export function deepest(run: RunState): number {
+  const here = Math.max(0, ...run.visited.map((id) => run.map.rooms[id]?.depth ?? 0));
+  return Math.max(here, run.depthBase ?? 0);
 }
 
 /** The squad as fighters: their carried HP. */

@@ -223,7 +223,9 @@ export const mobs: MobDef[] = [
   mob('forestThornPiglet', 'thorn piglet', S.forestEdge, 8, 3, ['beast'], 'grass'),
   mob('forestWildBoar', 'wild boar', S.forestEdge, 14, 4, ['beast'], 'grass', 'slow'),
   mob('forestGiantRat', 'giant rat', S.forestEdge, 8, 3, ['beast'], undefined, 'fast'),
-  // Old one-eye, the woods' X room: about 40 HP and 6 damage before the room's scale. PLACEHOLDER, tune.
+  // The deep woods' own (endless woods): a boar that doesn't stop.
+  mob('forestBerserkBoar', 'berserk boar', S.forestEdge, 20, 6, ['beast'], 'grass'),
+  // Old one-eye, the deep woods' roaming elite (endless woods): about 40 HP and 6 damage. PLACEHOLDER, tune.
   mob('oldOneEye', 'old one-eye', S.forestEdge, 40, 6, ['beast'], undefined, 'fast'),
   // The Ravine's tier 1 copies (act-one-part-3 §3): the spider burrow's and the smugglers' cove's mobs, same names and art, a pool id of their own, at the ravine's strength. PLACEHOLDER, re-tune after cooldowns.
   mob('ravineWebling', 'webling', S.ravineDepths, 8, 3, ['vermin', 'beast'], undefined, 'fast'),

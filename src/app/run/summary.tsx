@@ -13,7 +13,9 @@ import { dishesText } from '@/content/dishes';
 import { summaryFx } from '@/content/fx';
 import { gearName, itemById } from '@/content/lookup';
 import { materialById } from '@/content/materials';
-import { storyCards, storySequences } from '@/content/story';
+import { locationById } from '@/content/locations';
+import { storyCards, storySequences, woodsText } from '@/content/story';
+import { deepest } from '@/game/dungeon/run';
 import { markCardSeen } from '@/game/story';
 import { useRunRoute } from '@/hooks/useRunRoute';
 import { useGameStore } from '@/store/gameStore';
@@ -77,7 +79,12 @@ export default function RunSummary() {
         <IconLabel emoji={headline.emoji} label={headline.text} size={30} labelStyle={styles.title} />
       </View>
       <Panel>
-        <Text>{`Rooms cleared: ${cleared} of ${Object.keys(run.map.rooms).length - 1}. Keys: ${run.keys.length}. Torches left: ${run.torches}.`}</Text>
+        {/* An endless run counts its depth, not its rooms of one stretch. */}
+        <Text>
+          {locationById[run.map.locationId].endless
+            ? `${woodsText.summary(deepest(run), run.stretch ?? 1)} Torches left: ${run.torches}.`
+            : `Rooms cleared: ${cleared} of ${Object.keys(run.map.rooms).length - 1}. Keys: ${run.keys.length}. Torches left: ${run.torches}.`}
+        </Text>
         <IconLabel emoji="🪙" label={`${run.loot.gold} gold`} labelStyle={!kept && styles.lost} />
         <IconLabel emoji="⭐" label={`${run.loot.xp} XP for each hero`} labelStyle={!kept && styles.lost} />
         {run.loot.gear.map((piece) => (

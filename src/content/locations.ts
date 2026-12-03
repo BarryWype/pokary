@@ -11,7 +11,40 @@ import { mineTemplates } from './templates/mine';
 import { cellarTemplates, trailTemplates } from './templates/trail';
 import { woodsTemplates } from './templates/woods';
 import { ravineTemplates } from './templates/ravine';
+import type { FamilyId } from './families';
 import type { MaterialId } from './materials';
+
+/** A fight's mobs, by id and count. */
+export type MobBand = { mobId: string; count: number }[];
+
+/**
+ * An endless location (the Hunting Woods, doc/design/endless-woods.md): stretch
+ * after stretch of small maps and no boss. A stretch's far room (X on the
+ * template) is the way deeper. Difficulty comes from how far a room lies from
+ * the run's way in, counted through every stretch: every `bandRooms` rooms the
+ * packs grow (more grown wolves than pups, boars and berserk boars instead of
+ * piglets), never a flat multiplier.
+ */
+export type EndlessRules = {
+  /** Rooms of distance per band: a room's band is floor(depth / bandRooms). */
+  bandRooms: number;
+  /** Each band's fights, by weight. Past the last band, its fights take `beyond` on top, once per band past it. */
+  bands: { weight: number; mobs: MobBand }[][];
+  beyond: MobBand;
+  /** From this band on, a fight room is the elite instead with this chance: its enemies, its meat and a sure gear piece of its rarity. */
+  elite: { fromBand: number; chance: number; enemies: string[]; provisions: [number, number]; rarity: 'uncommon' };
+  /** Provisions a won fight and a loot room pay, by band (the last repeats). */
+  provisions: { fight: [number, number]; loot: [number, number] }[];
+  /** Gear rarity weights: a won fight's, and a loot room's by band (the last repeats). Never above uncommon. */
+  gearRarity: { fight: Record<'common' | 'uncommon', number>; loot: Record<'common' | 'uncommon', number>[] };
+  /** This share of the gear is of a type carrying one of these families (first or second tag). */
+  families: FamilyId[];
+  familyShare: number;
+  /** The campfire at each way deeper: the provisions it costs, and the share of max HP it gives back to every standing hero. */
+  campfire: { provisions: number; heal: number };
+  /** The first woods run (before the first woods run is banked): one room nearest the way in holds a sure piece of this family and rarity. */
+  firstRunGift: { family: FamilyId; rarity: 'uncommon' };
+};
 
 /** The room types a dungeon's free cells are drawn from (felledTree is the woods' own, rockfall the ravine's). */
 type FillableRoomType = Exclude<RoomType, 'start' | 'boss' | 'felledTree' | 'rockfall'>;
@@ -52,6 +85,8 @@ export type LocationDef = {
   enemyScale?: number;
   /** The X room's enemies and scale, by mob or boss id, instead of the pools' boss; `also` rides along with a chance. */
   endRoom?: { enemies: string[]; scale?: number; also?: { mob: string; chance: number } };
+  /** Endless: stretch after stretch, no boss (the Hunting Woods). */
+  endless?: EndlessRules;
   /** A small map's free rooms drawn by weight instead of fixed types (the woods' own). */
   roomWeights?: Partial<Record<RoomType, number>>;
   /** A fixed hoard for the X room, instead of the usual boss loot. */
@@ -150,19 +185,87 @@ export const locations: LocationDef[] = [
     templates: woodsTemplates,
     pools: ['forestEdge'],
     threatWeights: { beasts: 5, darkness: 2 },
-    advice: 'Torches, and watch for what hunts back.',
+    advice: 'No end to the trees: go deeper for more meat, and get out before the dark gets you.',
     unlock: { flag: 'oddaRescued' },
-    // Not daylight: six torches, then the dark. PLACEHOLDER, tune.
+    // Not daylight: six torches for the whole run, every stretch, then the dark.
     torches: 6,
     // The woods' own room weights for a small map. PLACEHOLDER, tune.
     roomWeights: { fight: 4, loot: 2, felledTree: 1, nothing: 1 },
-    // Old one-eye at the far end, alone or with a wolf pup: the map's hardest fight. PLACEHOLDER, tune.
-    endRoom: { enemies: ['oldOneEye'], scale: 1.0, also: { mob: 'forestWolfPup', chance: 0.5 } },
-    // Lower than the caves: a full clear pays about 25 to 35 gold. PLACEHOLDER, tune.
-    rewards: { gold: { fight: [2, 5], loot: [5, 12], boss: [12, 18] } },
-    // A full clear gives about 11 to 13 provisions and 3 to 6 timber. PLACEHOLDER, tune.
+    // Endless (doc/design/endless-woods.md): no boss; the packs grow every 3 rooms from the way in.
+    // Tuned with scripts/pace/act-one.ts (level 1, every base-class trio pushing on until it falls).
+    endless: {
+      bandRooms: 3,
+      bands: [
+        // 0: pups, rats and piglets.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 2 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 2 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGiantRat', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+        ],
+        // 1: bigger litters, the first grown wolf and boar.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWolfPup', count: 2 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+        ],
+        // 2: grown wolves and boars lead.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWolfPup', count: 3 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+        ],
+        // 3: pairs of grown wolves.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 2 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 2 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 2 }] },
+        ],
+        // 4: packs, and the first berserk boar.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 2 }, { mobId: 'forestWolfPup', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWildBoar', count: 2 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 2 }] },
+        ],
+        // 5: the deep woods.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestWildBoar', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 2 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 2 }] },
+        ],
+      ],
+      // Past band 4, one more grown wolf joins every fight per band.
+      beyond: [{ mobId: 'forestGreyWolf', count: 1 }],
+      // Old one-eye roams the deep woods: rare, hard, and worth it.
+      elite: { fromBand: 3, chance: 0.12, enemies: ['oldOneEye', 'forestWolfPup'], provisions: [4, 5], rarity: 'uncommon' },
+      // About 6 to 8 provisions a stretch at first, more deeper in.
+      provisions: [
+        { fight: [1, 1], loot: [2, 3] },
+        { fight: [1, 2], loot: [2, 3] },
+        { fight: [1, 2], loot: [2, 3] },
+        { fight: [2, 2], loot: [3, 3] },
+      ],
+      gearRarity: {
+        fight: { common: 7, uncommon: 3 },
+        loot: [{ common: 3, uncommon: 1 }, { common: 3, uncommon: 1 }, { common: 2, uncommon: 1 }, { common: 1, uncommon: 1 }],
+      },
+      families: ['wild', 'watch'],
+      familyShare: 0.6,
+      campfire: { provisions: 3, heal: 0.3 },
+      firstRunGift: { family: 'wild', rarity: 'uncommon' },
+    },
+    // Lower than the caves. PLACEHOLDER, tune.
+    rewards: { gold: { fight: [2, 5], loot: [5, 12] } },
+    // Provisions come from endless.provisions by depth; timber from loot rooms and felled trees.
     materials: {
-      provisions: { fight: [1, 2], loot: [2, 3], boss: [4, 4] },
       timber: { loot: [1, 2], felledTree: [3, 3] },
     },
     art: {

@@ -23,7 +23,8 @@ export type MapTemplate = {
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
 export type Wing = 'A' | 'B' | 'C';
 
-export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss' | 'felledTree' | 'rockfall';
+/** `deeper`: an endless location's way on to its next stretch, where the X room would be. */
+export type RoomType = 'start' | 'fight' | 'loot' | 'trap' | 'nothing' | 'boss' | 'felledTree' | 'rockfall' | 'deeper';
 
 export type Room = {
   /** "x,y". */
@@ -47,6 +48,12 @@ export type Room = {
   sideRoom?: true;
   /** Marrow pinned under his cart (act-one-part-3 §4): no fight, just the torch to free him. */
   marrow?: true;
+  /** An endless location's room: its distance from the run's way in, counted through every stretch. */
+  depth?: number;
+  /** An endless location's roaming elite (old one-eye): more meat and a sure gear piece. */
+  elite?: true;
+  /** The first woods run's gift room: a sure gear piece of the location's firstRunGift family. */
+  gift?: true;
 };
 
 /** A door between two rooms; a locked one opens with Cunning or a lockpick (side) or with the keys (boss). */
@@ -107,4 +114,9 @@ export type RunState = {
   lastCaveIn?: string;
   /** A story ally rescued in this run's fight (e.g. 'tamsin'), set when the fight is won; the store reads it at finishFight. */
   rescued?: string;
+  /** An endless location: the stretch the party is in (1 for the first) and its way in's depth. */
+  stretch?: number;
+  depthBase?: number;
+  /** An endless location: the campfire was lit at this stretch's way deeper. */
+  campfire?: boolean;
 };

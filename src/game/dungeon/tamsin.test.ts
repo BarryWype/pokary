@@ -32,7 +32,7 @@ const distFromStart = (map: RunState['map']) => {
 };
 
 describe('Tamsin’s room on the woods map', () => {
-  it('the furthest room from the way in that isn’t the X room becomes his fight', () => {
+  it('the furthest room from the way in that isn’t the way deeper becomes his fight', () => {
     for (const seed of ['w1', 'w2', 'w3', 'w4', 'w5']) {
       const map = generateMap(locationById.huntingWoods, seed);
       const withAlly = placeAllyRoom(map, [...storyRules.tamsinEnemies], { id: 'tamsin', hp: storyRules.tamsinHp });
@@ -42,9 +42,9 @@ describe('Tamsin’s room on the woods map', () => {
       expect(room.type).toBe('fight');
       expect(room.enemies).toEqual([...storyRules.tamsinEnemies]);
       expect(room.ally).toEqual({ id: 'tamsin', hp: storyRules.tamsinHp });
-      // It is the furthest non-boss room from the way in.
+      // It is the furthest room from the way in, short of the way deeper.
       const dist = distFromStart(withAlly);
-      const furthest = Math.max(...[...dist.entries()].filter(([id, r]) => withAlly.rooms[id].type !== 'boss').map(([, d]) => d));
+      const furthest = Math.max(...[...dist.entries()].filter(([id]) => withAlly.rooms[id].type !== 'boss' && withAlly.rooms[id].type !== 'deeper').map(([, d]) => d));
       expect(dist.get(room.id)).toBe(furthest);
       expect(room.id).not.toBe(withAlly.start);
     }

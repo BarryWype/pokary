@@ -14,6 +14,7 @@ export const roomLooks: Record<RoomType, { emoji: string; name: string }> = {
   boss: { emoji: '👑', name: 'Boss' },
   felledTree: { emoji: '🪓', name: 'A felled tree' },
   rockfall: { emoji: '🪨', name: 'A rockfall' },
+  deeper: { emoji: '🌲', name: 'Deeper in' },
 };
 
 /** The map's icon for a cleared room, by its mark (game/dungeon/marks.ts); an unexplored room shows a question mark. */
@@ -26,6 +27,7 @@ export const roomMarks: Record<RoomMark, { icon: ImageSourcePropType; name: stri
   boss: { icon: require('../../assets/icons/relics/banner-black-crown.png'), name: 'Boss' },
   felledTree: { icon: require('../../assets/images/map/felled_tree.png'), name: 'A felled tree' },
   rockfall: { icon: require('../../assets/images/map/rockfall.png'), name: 'A rockfall' },
+  deeper: { icon: require('../../assets/icons/abilities-scaled/green-vines.png'), name: 'Deeper in' },
   gate: { icon: require('../../assets/icons/abilities-scaled/stone-tower.png'), name: 'The gatekeeper' },
   keyRoom: { icon: require('../../assets/images/map/key.png'), name: 'A key holder' },
 };
@@ -40,6 +42,7 @@ export const roomMarkHints: Record<RoomMark, string> = {
   boss: 'The boss room: its door needs every key.',
   felledTree: 'A felled tree: its timber is banked when the run ends.',
   rockfall: 'A rockfall: loose ledges — answer the Traps threat or take the hit, and its stone is banked when the run ends.',
+  deeper: 'The way deeper: light a campfire with your meat, then go on to the next stretch, where the packs are bigger.',
   gate: 'The gatekeeper: a fight guarding a wing of the dungeon.',
   keyRoom: 'A key holder guards a key; the boss door needs them all.',
 };

@@ -1,12 +1,12 @@
 // Prints how the Hunting Woods' fights play for a level 1 squad, for tuning
 // the forestEdge pool's strength factor (content/enemies.ts): base-class
-// trios at level 1 in common tier 1 gear, every room of the pool plus old
-// one-eye's den at the woods' endRoom scale, every hero on Auto.
+// trios at level 1 in common tier 1 gear, every fight of every depth band of
+// the endless woods plus old one-eye the elite, from full HP, every hero on Auto.
+// Whole runs, stretch after stretch: npm run pace:act-one -- --locations=huntingWoods.
 // Usage: npm run pace:woods -- [factor ...]
 import { baseClasses } from '@/content/roster';
 import { classSpecials } from '@/content/classSpecials';
-import { dungeonById } from '@/content/dungeons';
-import { bossById, mobById } from '@/content/enemies';
+import { mobById } from '@/content/enemies';
 import { classAffinities } from '@/content/equipment';
 import { locationById } from '@/content/locations';
 import { storyRules } from '@/content/story';
@@ -34,16 +34,14 @@ const trios: number[][] = [];
 for (let a = 0; a < classes.length; a++) for (let b = a + 1; b < classes.length; b++) for (let c = b + 1; c < classes.length; c++) trios.push([a, b, c]);
 
 const woods = locationById.huntingWoods;
-const pool = dungeonById.forestEdge;
+const endless = woods.endless!;
 const rooms: { kind: string; enemies: (MobDef | BossDef)[]; isBoss: boolean }[] = [];
-for (const e of pool.encounters) if (e.type === 'fight') rooms.push({ kind: 'fight', enemies: e.mobs.flatMap((g) => Array(g.count).fill(mobById[g.mobId])), isBoss: false });
-// The X room: old one-eye at the woods' endRoom scale, alone or with a pup.
-const den = mobById.oldOneEye;
-// DEN_SCALE overrides the woods' endRoom scale, for tuning the den.
-const denScale = Number(process.env.DEN_SCALE ?? woods.endRoom!.scale ?? 1);
-const scaled = { ...den, hp: Math.round(den.hp * denScale), damage: Math.round(den.damage * denScale) };
-rooms.push({ kind: 'den', enemies: [scaled], isBoss: false });
-rooms.push({ kind: 'den+pup', enemies: [scaled, mobById.forestWolfPup], isBoss: false });
+// Each band's fights from full HP (the endless woods, doc/design/endless-woods.md; whole runs: npm run pace:act-one).
+endless.bands.forEach((band, i) => {
+  for (const e of band) rooms.push({ kind: `band ${i}`, enemies: e.mobs.flatMap((g) => Array(g.count).fill(mobById[g.mobId])), isBoss: false });
+});
+// The roaming elite: old one-eye and a pup.
+rooms.push({ kind: 'elite', enemies: endless.elite.enemies.map((id) => mobById[id]), isBoss: false });
 
 const factors = process.argv.slice(2).map(Number);
 const BASE = 4.5; // the factor the pool's mobs are baked at (content/enemies.ts)
@@ -51,7 +49,7 @@ for (const factor of factors.length > 0 ? factors : [BASE]) {
   // Re-scale the pool's mobs at this factor (tier 1: TIER_SCALE[0] = 1).
 const at = (def: MobDef | BossDef): MobDef | BossDef => ({ ...def, hp: Math.round((def.hp / BASE) * factor), damage: Math.round((def.damage / BASE) * factor) });
   const r = roster(1);
-  console.log(`--- forestEdge factor ${factor} (old one-eye at the den's scale: ${scaled.hp} HP / ${scaled.damage}) ---`);
+  console.log(`--- forestEdge factor ${factor}: each band's fights and the elite from full HP ---`);
   for (const room of rooms) {
     let wins = 0; let n = 0; let hpLost = 0;
     for (const trio of trios) for (let s = 0; s < 20; s++) {

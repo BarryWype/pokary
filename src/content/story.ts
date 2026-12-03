@@ -71,6 +71,19 @@ export const ravineText = {
   marrowTooDark: 'Too dark to shift the cart. Come back with light.',
 } as const;
 
+/** The endless woods' lines (doc/design/endless-woods.md): the way deeper and its campfire, the elite's tracks, the depth. */
+export const woodsText = {
+  stretch: (stretch: number, deep: number) => `Stretch ${stretch} · ${deep} room${deep === 1 ? '' : 's'} deep`,
+  deeper: { title: 'The trail goes deeper', line: 'The packs run bigger the further in you go. Rest first, if the meat allows.' },
+  campfire: (cost: number, heal: number) => `Campfire · ${cost} meat, +${Math.round(heal * 100)}% HP`,
+  campfireLit: 'The fire is lit',
+  campfireShort: (cost: number) => `A campfire needs ${cost} meat`,
+  goDeeper: 'Go deeper',
+  eliteCaption: 'Huge tracks, one eye',
+  deeperCaption: 'The trail goes on',
+  summary: (deep: number, stretch: number) => `Deepest: ${deep} room${deep === 1 ? '' : 's'} in, stretch ${stretch}.`,
+} as const;
+
 /** Voiced narration playback (doc/design/intro-narration-prompt.md §4). */
 export const narrationRules = {
   /** Pause after a voiced card's audio finishes before the card advances on its own. */
@@ -272,6 +285,29 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/odda_4.m4a') as AudioSource,
     lines: ['And hungry travellers talk. Some are lost souls with a blade and nowhere to go. Feed them well, and they might join your company.'],
   },
+  // The first woods run (endless woods): the captain on the woods' two threats and the families that answer them. No voice clip yet.
+  'woods-families-1': {
+    id: 'woods-families-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    lines: ['Beasts hunt these woods. Wild answers them: a druid, leather, spears, a bow. Two Wild tags in the squad and they bite softer.'],
+  },
+  'woods-families-2': {
+    id: 'woods-families-2',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    lines: ['And once the torches are gone, it is Watch that answers the dark: a scholar, a tome, a sallet, a runestone.'],
+  },
+  // The first woods run with two Wild tags in the squad: Wild's first level, and the second one to aim for.
+  'woods-wild-1': {
+    id: 'woods-wild-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    lines: ['Two Wild tags: the beasts bite softer now. Get to four, and after every beast fight we win we patch ourselves up. Deeper in, that is what keeps us standing.'],
+  },
   'first-recruit': { id: 'first-recruit', speaker: null, portrait: null, lines: ['Someone followed you back from the woods: a sellsword who saw you fight and wants in.'] },
   'kitchen-1': { id: 'kitchen-1', speaker: 'Odda', portrait: portraits.odda, voiceName: 'odda', voice: require('../../assets/audio/narration/kitchen_1.m4a') as AudioSource, lines: ["Now that's a larder. Smell that? The road will, too."] },
   'kitchen-2': {
@@ -364,6 +400,10 @@ export const storySequences = {
   /** On the first hall view after the rescue, keyed on 'odda-2' (older saves saw it with the rescue). */
   oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
+  /** On the map, the first woods run (endless woods); keyed on 'woods-families-1'. */
+  woodsFamilies: ['woods-families-1', 'woods-families-2'],
+  /** On the map, the first woods run with Wild's first level in the squad; keyed on 'woods-wild-1'. */
+  woodsWild: ['woods-wild-1'],
   /** On the map, after the first room explored on a run with Tamsin's room; keyed on 'tamsin-cry'. */
   tamsinCry: ['tamsin-cry'],
   /** On the map, the first time Tamsin's room comes into view; keyed on 'tamsin-found-1'. */

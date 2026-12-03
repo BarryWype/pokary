@@ -7,7 +7,7 @@ import type { Recruit } from './roster/recruit';
 import type { GearInstance, HeroState, InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null; pendingSeen: string[] };
 
@@ -201,8 +201,25 @@ export function migrateV11toV12(save: SaveV11): Save {
   return { offer, profile, run, pendingSeen: save.pendingSeen ?? [] };
 }
 
+/**
+ * v12 → v13: the Hunting Woods became endless (doc/design/endless-woods.md):
+ * no boss, a way deeper where old one-eye's den was. A woods run in progress
+ * keeps everything it carries: its den becomes the way deeper (a fight waiting
+ * there is called off, the party stays where it stood), and it is in its first
+ * stretch. Every other save is unchanged.
+ */
+export function migrateV12toV13(save: Save): Save {
+  const run = save.run;
+  if (!run || run.map?.locationId !== 'huntingWoods') return save;
+  const rooms = Object.fromEntries(
+    Object.entries(run.map.rooms).map(([id, room]) => [id, room.type === 'boss' ? { ...room, type: 'deeper' as const, enemies: [], threats: [] } : room]),
+  );
+  const pending = run.pending?.kind === 'fight' && run.map.rooms[run.pending.roomId]?.type === 'boss' ? null : run.pending;
+  return { ...save, run: { ...run, map: { ...run.map, rooms }, pending, stretch: run.stretch ?? 1, depthBase: run.depthBase ?? 0 } };
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12, migrateV12toV13];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

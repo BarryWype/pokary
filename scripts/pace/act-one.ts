@@ -23,7 +23,8 @@ import { items } from '@/content/items';
 import { locationById, mapRules } from '@/content/locations';
 import { createFight, outcome, step, type FightState } from '@/game/fight/fight';
 import { makeGearPiece } from '@/game/gear/make';
-import { closeRoom, isFightRoom, resolveFight, roomFight, startRun } from '@/game/dungeon/run';
+import { depthBand } from '@/game/dungeon/generate';
+import { atWayDeeper, campfireState, canEnter, closeRoom, enterRoom, goDeeper, isFightRoom, lightCampfire, resolveFight, roomFight, startRun } from '@/game/dungeon/run';
 import type { RunState } from '@/game/dungeon/types';
 import type { GearDef, HeroClassId, Roster } from '@/game/types';
 
@@ -81,8 +82,8 @@ function specialActions(state: FightState): { kind: 'special'; heroId: string }[
     .map((h) => ({ kind: 'special' as const, heroId: h.member.heroId }));
 }
 
-/** Rooms by distance from the way in, the X room last. */
-function order(run: RunState): string[] {
+/** Rooms by distance from the way in, the X room last; with `all`, every room (loot too), not only the fights. */
+function order(run: RunState, all = false): string[] {
   const { rooms, doors, start } = run.map;
   const dist = new Map([[start, 0]]);
   const queue = [start];
@@ -94,8 +95,8 @@ function order(run: RunState): string[] {
     }
   }
   return Object.values(rooms)
-    .filter((r) => isFightRoom(r) && !r.ally && !r.marrow)
-    .sort((a, b) => (a.type === 'boss' ? 1 : 0) - (b.type === 'boss' ? 1 : 0) || dist.get(a.id)! - dist.get(b.id)!)
+    .filter((r) => (all ? r.type !== 'start' : isFightRoom(r)) && !r.ally && !r.marrow)
+    .sort((a, b) => (a.type === 'boss' || a.type === 'deeper' ? 1 : 0) - (b.type === 'boss' || b.type === 'deeper' ? 1 : 0) || dist.get(a.id)! - dist.get(b.id)!)
     .map((r) => r.id);
 }
 const kindOf = (run: RunState, id: string) => {
@@ -107,10 +108,76 @@ type Tally = { n: number; won: number; lost: number; timeout: number; cost: numb
 const tally = (): Tally => ({ n: 0, won: 0, lost: 0, timeout: 0, cost: 0, secs: 0 });
 const pc = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '-').padStart(5);
 
+/** Plays a room's fight to its end with the special policy; returns the outcome, what each hero dealt and healed, and the HP it cost. */
+function playFight(run: RunState, r: Roster, id: string) {
+  const { party, room, seed, carry } = roomFight(run, r, id);
+  const hpIn = party.map((p) => p.member.hp);
+  const state = createFight(party, room, seed, carry);
+  const dealt = [0, 0, 0]; const healed = [0, 0, 0];
+  while (!state.done) {
+    const { events } = step(state, auto ? [] : specialActions(state));
+    for (const e of events) {
+      if (e.kind === 'hit' && e.hero !== null && e.hero < 3) dealt[e.hero] += e.amount;
+      if (e.kind === 'heal' && e.hero < 3) healed[e.hero] += e.amount;
+    }
+  }
+  const o = outcome(state)!;
+  const cost = party.reduce((sum, p, i) => sum + Math.max(0, hpIn[i] - o.heroes[i].hp) / p.member.maxHp, 0) / 3;
+  return { o, dealt, healed, cost };
+}
+
+/**
+ * An endless location (the woods): the squad clears every room of a stretch,
+ * nearest first, and goes deeper, lighting the campfire when the party is
+ * below 70% on average and the meat pays for it, until it falls (or 8 stretches).
+ */
+function endlessRuns(locId: string, level: number) {
+  const rosters = [0, 1, 2].map((nth) => roster(level, nth));
+  const MAX = 8;
+  const reached = Array(MAX + 1).fill(0); const meatAt = Array(MAX + 1).fill(0);
+  const bands: Record<number, Tally> = {};
+  let runs = 0; let campfires = 0; let elites = 0; let eliteWins = 0;
+  for (const trio of trios) for (let s = 0; s < seeds; s++) {
+    const r = rosters[s % 3];
+    const squad = trio.map((i, k) => ({ heroId: `h${i}`, row: (k < 2 ? 'front' : 'back') as 'front' | 'back' }));
+    let run = startRun(r, squad, locId, `act1|${locId}|${s}|${trio.join('')}`);
+    runs++;
+    let alive = true;
+    for (let stretch = 1; stretch <= MAX && alive; stretch++) {
+      for (const id of order(run, true)) {
+        if (!canEnter(run, id)) continue;
+        run = enterRoom(run, r, id);
+        if (run.pending?.kind === 'fight') {
+          const room = run.map.rooms[id];
+          const { o, cost } = playFight(run, r, id);
+          const t = (bands[depthBand(locationById[locId].endless!, room.depth ?? 0)] ??= tally());
+          t.n++; t[o.result === 'won' ? 'won' : o.result === 'lost' ? 'lost' : 'timeout']++; t.cost += cost; t.secs += (o.ticks * fightRules.tickMs) / 1000;
+          if (room.elite) { elites++; if (o.result === 'won') eliteWins++; }
+          run = resolveFight(run, o);
+          if (o.result !== 'won') { alive = false; break; }
+        }
+        run = closeRoom(run);
+      }
+      if (!alive || !atWayDeeper(run)) { alive = false; break; }
+      reached[stretch]++; meatAt[stretch] += run.loot.materials.provisions ?? 0;
+      const up = run.heroes.filter((h) => !h.out);
+      const avg = up.reduce((sum, h) => sum + h.hp, 0) / Math.max(1, up.length);
+      const max = roomFight({ ...run, pending: null }, r, run.at).party.reduce((sum, p) => sum + p.member.maxHp, 0) / 3;
+      if (avg / max < 0.7 && campfireState(run).can) { run = lightCampfire(run, r); campfires++; }
+      run = goDeeper(run);
+    }
+  }
+  console.log(`\n=== ${locId} endless (level ${level}, ${trios.length} trios x ${seeds} seeds${auto ? ', specials unused' : ''}) ===`);
+  for (let k = 1; k <= MAX; k++) if (reached[k] > 0 || k <= 4) console.log(`  end of stretch ${k}: reached ${pc(reached[k], runs)}  meat carried ${(reached[k] ? meatAt[k] / reached[k] : 0).toFixed(1)}`);
+  for (const [b, t] of Object.entries(bands)) console.log(`  band ${b} (rooms ${Number(b) * 3}-${Number(b) * 3 + 2} deep) n=${String(t.n).padStart(4)}  win ${pc(t.won, t.n)}  hp cost ${pc(t.cost, t.n)}  avg ${(t.secs / t.n).toFixed(0)}s`);
+  console.log(`  campfires lit per run ${(campfires / runs).toFixed(2)}  elites met ${elites} (won ${pc(eliteWins, elites)})`);
+}
+
 const allDps: Record<string, { dmg: number; secs: number; heal: number }> = {};
 const allWins: Record<string, { runs: number; clears: number }> = {};
 for (const locId of locs) {
   const level = levelOverride ?? LEVELS[locId];
+  if (locationById[locId].endless) { endlessRuns(locId, level); continue; }
   const rosters = [0, 1, 2].map((nth) => roster(level, nth));
   const rooms: Record<string, Tally> = {};
   let runs = 0; let clears = 0; let wipes = 0; let stalls = 0;

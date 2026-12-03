@@ -103,7 +103,7 @@ describe('v6 → v7', () => {
     expect(migrateV6toV7({ offer: null, profile: null, run: null } as never).profile).toBeNull();
     // migrateSave lifts a v6 save through v7, and the later steps reset it (pre-first-build).
     const { migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     expect(run(v6 as never, 6)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 });
@@ -111,7 +111,7 @@ describe('v6 → v7', () => {
 describe('v7 → v8', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV7toV8, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     const v7 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [] }, run: null };
     expect(migrateV7toV8(v7 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v7 save lifted to the current version resets by the end.
@@ -124,7 +124,7 @@ describe('v7 → v8', () => {
 describe('v8 → v9', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV8toV9, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     const v8 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [], story: {} }, run: null };
     expect(migrateV8toV9(v8 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // migrateSave lifts a v8 save to v9 by resetting it.
@@ -140,7 +140,7 @@ describe('v8 → v9', () => {
 describe('v9 → v10', () => {
   it('defaults pendingSeen to empty and keeps what a v10-shaped save already has', async () => {
     const { migrateV9toV10, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     const v9 = { offer: null, profile: null, run: null };
     expect(migrateV9toV10(v9 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // migrateSave lifts a v9 save to v10 untouched, then the v10 → v11 step resets it (act-one-part-3's save bump).
@@ -156,7 +156,7 @@ describe('v9 → v10', () => {
 describe('v10 → v11', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV10toV11, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     const v10 = { offer: null, profile: { ...profileV1, story: {} }, run: null, pendingSeen: [] };
     expect(migrateV10toV11(v10 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v10 save lifted to the current version resets by the end, run in progress or not.
@@ -171,7 +171,7 @@ describe('v10 → v11', () => {
 describe('v11 → v12', () => {
   it('maps Resurrection to Sanctuary in the roster and the offer, and drops the carry\'s bonusUses', async () => {
     const { migrateV11toV12, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(13);
     const hero = { id: 'h1', special: 'resurrection' };
     const v11 = {
       offer: [{ hero, gear: [] }],
