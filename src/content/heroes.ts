@@ -32,7 +32,8 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     family: 'answerer',
     familyTag: 'volley',
     poolTier: 1,
-    baseStats: { hp: 24, power: 5, magic: 0, armour: 1, resistance: 1, evasion: 5, speed: 7, crit: 5 },
+    // Power 5 → 7 (difficulty pass, scripts/pace/act-one.ts): its damage sat 27% under the damage classes' average.
+    baseStats: { hp: 24, power: 7, magic: 0, armour: 1, resistance: 1, evasion: 5, speed: 7, crit: 5 },
     primary: ['power', 'evasion', 'speed'],
     damageStat: 'power',
     keywords: [],
@@ -87,7 +88,8 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     family: 'answerer',
     familyTag: 'cunning',
     poolTier: 1,
-    baseStats: { hp: 26, power: 5, magic: 0, armour: 1, resistance: 1, evasion: 5, speed: 5, crit: 10 },
+    // Power 5 → 6 (difficulty pass): 18% under the damage classes' average.
+    baseStats: { hp: 26, power: 6, magic: 0, armour: 1, resistance: 1, evasion: 5, speed: 5, crit: 10 },
     primary: ['hp', 'power', 'crit'],
     damageStat: 'power',
     keywords: [],
@@ -114,8 +116,9 @@ export const heroClasses: Record<HeroClassId, HeroClassDef> = {
     damageStat: 'power',
     keywords: ['cleave'],
     threat: 2,
-    passive: "Cleaves through enemies; +40% damage below 50% HP.",
-    abilities: [{ kind: 'rage', belowPct: 0.5, multiplier: 1.4 }],
+    passive: "Cleaves through enemies; +25% damage below 50% HP.",
+    // Rage 1.4 → 1.25 (difficulty pass): stacked with Bloodrage's ×1.2 it made one-shots.
+    abilities: [{ kind: 'rage', belowPct: 0.5, multiplier: 1.25 }],
   },
   cleric: {
     name: 'Cleric',

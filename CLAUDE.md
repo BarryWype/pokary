@@ -35,7 +35,7 @@ src/components/     Shared UI (HeroCard, HeroDetails, FightInspect, StoryCard, B
                     InventoryGrid, IconLabel...), fx/, village/ (TavernPanel, VillageFrieze...)
 src/__tests__/      Screen/integration tests (app project)
 assets/             audio/narration (voice clips .m4a), fonts, fx, icons, images, textures
-scripts/pace/       Fight pacing sims: npm run pace | pace:woods | pace:ravine
+scripts/pace/       Fight pacing sims: npm run pace | pace:woods | pace:ravine | pace:act-one (whole runs, every location, all base-class trios)
 scripts/fx/         pixelfx bake
 doc/                Design docs and art sources (below)
 ```

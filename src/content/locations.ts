@@ -88,7 +88,8 @@ export const mapRules = {
   /** A trap room's Traps level. */
   trapLevels: { 1: 2, 2: 1 },
   /** Enemy HP and damage multipliers, on top of the fight rules (bosses get the boss scales there). */
-  scales: { miniBoss: 0.75, gatekeeper: 0.85 },
+  // Wing ends 0.75 → 0.65 (difficulty pass, scripts/pace/act-one.ts): the caves' and the mine's lost 1 fight in 3 to 2.
+  scales: { miniBoss: 0.65, gatekeeper: 0.85 },
 };
 
 export const locations: LocationDef[] = [
@@ -104,7 +105,7 @@ export const locations: LocationDef[] = [
     advice: 'A short fight under the inn: the first fight plays its help.',
     unlock: { flag: 'escaped' },
     daylight: true,
-    // The first fight: two runts at the trail's reduced strength. PLACEHOLDER, tune.
+    // The first fight: two runts, won every time (difficulty pass: Act I's story maps are never lost).
     enemyScale: 0.6,
     endRoom: { enemies: ['goblinRunt', 'goblinRunt'] },
     // PLACEHOLDER, tune.
@@ -127,10 +128,11 @@ export const locations: LocationDef[] = [
     advice: 'Daylight, no keys: pick your fights.',
     unlock: { flag: 'cellarCleared' },
     daylight: true,
-    // PLACEHOLDER, tune.
-    enemyScale: 0.6,
-    // The camp fights at the trail's own strength (enemyScale): the raid leader is tougher on his own stats, not a scaled-down boss.
-    endRoom: { enemies: ['goblinRaidLeader', 'goblinRunt', 'goblinRunt'] },
+    // Odda's rescue is never lost (difficulty pass, scripts/pace/act-one.ts): every trio of the base classes wins
+    // every room, the camp included, about a tenth of the squad's HP a fight. The ramp starts in the woods.
+    enemyScale: 0.55,
+    // The camp at 0.6 of the trail's strength: the raid leader is tougher on his own stats, not a scaled-down boss.
+    endRoom: { enemies: ['goblinRaidLeader', 'goblinRunt', 'goblinRunt'], scale: 0.6 },
     // PLACEHOLDER, tune.
     endLoot: { gold: 25, items: ['healingPotion'], gear: { slot: 'weapon', rarity: 'common' } },
     art: {
@@ -184,8 +186,10 @@ export const locations: LocationDef[] = [
     torches: 6,
     // The ravine's own room weights for a small map (act-one-part-3 §3). PLACEHOLDER, tune.
     roomWeights: { fight: 4, loot: 2, rockfall: 2, nothing: 1 },
-    // The brood mother at the bottom, alone or with a burrow spider: base × ravineDepths × this scale, nothing else. PLACEHOLDER, re-tune after cooldowns (scripts/pace/ravine.ts).
-    endRoom: { enemies: ['ravineBroodMother'], scale: 1.0, also: { mob: 'ravineBurrowSpider', chance: 0.5 } },
+    // The brood mother at the bottom, alone or with a burrow spider: base × ravineDepths × this scale, nothing else.
+    // 1.0 → 0.7 with the pool's factor 5.0 → 7.5 (difficulty pass, scripts/pace/act-one.ts, level 2): she's won about
+    // 3 times in 4 after the rooms, a full clear about 2 in 3.
+    endRoom: { enemies: ['ravineBroodMother'], scale: 0.7, also: { mob: 'ravineBurrowSpider', chance: 0.5 } },
     // A bit above the woods: a full clear pays about 30 to 40 gold, the side room its own purse. PLACEHOLDER, tune.
     rewards: { gold: { fight: [3, 6], loot: [6, 14], boss: [14, 20], sideRoom: [8, 15] } },
     // Stone: every won fight 0–1 (the wreckers carry it, the spiders don't — the range keeps the average), more from the rest. A full clear with the side room gives about 8 to 11. PLACEHOLDER, tune.

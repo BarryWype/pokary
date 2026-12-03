@@ -76,7 +76,7 @@ describe('starting a run', () => {
     const run = startRun(roster, squad(), 'goblinTrail', 'trail-seed');
     const camp = Object.values(run.map.rooms).find((r) => r.type === 'boss')!;
     expect(camp.enemies).toEqual(['goblinRaidLeader', 'goblinRunt', 'goblinRunt']);
-    expect(camp.scale).toBeCloseTo(0.6);
+    expect(camp.scale).toBeCloseTo((locationById.goblinTrail.enemyScale ?? 1) * (locationById.goblinTrail.endRoom!.scale ?? 1));
     const fighting = { ...run, pending: { kind: 'fight' as const, roomId: camp.id, from: run.at, inputs: [], tick: 0 } };
     const resolved = resolveFight(fighting, won(fighting));
     expect(resolved.status).toBe('won');

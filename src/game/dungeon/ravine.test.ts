@@ -56,7 +56,7 @@ describe('the ravine’s maps', () => {
 
 describe('the brood mother', () => {
   it('ends up at exactly base × factor × endRoom.scale — nothing else multiplies her', () => {
-    const factor = 5.0;
+    const factor = 7.5;
     const base = mobById.ravineBroodMother;
     // Her mob entry is baked at the ravineDepths factor (tier 1: TIER_SCALE[0] = 1).
     expect(base.hp).toBe(Math.round(45 * factor));

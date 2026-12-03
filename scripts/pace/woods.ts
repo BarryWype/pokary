@@ -3,6 +3,7 @@
 // trios at level 1 in common tier 1 gear, every room of the pool plus old
 // one-eye's den at the woods' endRoom scale, every hero on Auto.
 // Usage: npm run pace:woods -- [factor ...]
+import { baseClasses } from '@/content/roster';
 import { classSpecials } from '@/content/classSpecials';
 import { dungeonById } from '@/content/dungeons';
 import { bossById, mobById } from '@/content/enemies';
@@ -18,7 +19,7 @@ import { makeGearPiece } from '@/game/gear/make';
 import { partyMember } from '@/game/team/team';
 import type { BossDef, GearDef, HeroClassId, MobDef, Roster } from '@/game/types';
 
-const classes: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cleric', 'thief', 'scholar'];
+const classes: HeroClassId[] = baseClasses;
 type Affinities = Record<string, string>;
 const weaponFor = (c: HeroClassId) => items.find((i): i is GearDef => i.slot === 'weapon' && i.tier === 1 && !!i.gearType && (classAffinities[c] as Affinities)[i.gearType] === 'favoured')!;
 const armourFor = (c: HeroClassId) => items.find((i): i is GearDef => i.slot === 'armor' && i.tier === 1 && !!i.gearType && (classAffinities[c] as Affinities)[i.gearType] !== 'unfit')!;
@@ -28,7 +29,9 @@ function roster(level: number): Roster {
     gear: classes.flatMap((c, i) => [makeGearPiece(`w${i}`, weaponFor(c).id, 'common', undefined, { roll: 10.5 }), makeGearPiece(`a${i}`, armourFor(c).id, 'common', undefined, { roll: 10.5 })]),
   };
 }
-const trios = [[0, 1, 2], [0, 3, 4], [1, 3, 5], [0, 2, 3], [2, 4, 5]];
+// Every trio of the classes (56 for the eight base classes).
+const trios: number[][] = [];
+for (let a = 0; a < classes.length; a++) for (let b = a + 1; b < classes.length; b++) for (let c = b + 1; c < classes.length; c++) trios.push([a, b, c]);
 
 const woods = locationById.huntingWoods;
 const pool = dungeonById.forestEdge;

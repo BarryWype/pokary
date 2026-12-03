@@ -141,10 +141,10 @@ describe('the small story maps', () => {
       // The fight by the way in.
       const start = rooms.find((r) => r.type === 'start')!;
       expect(neighbours(map.doors, start.id).map((id) => map.rooms[id].type)).toContain('fight');
-      // The camp’s guard: the raid leader with 2 runts, at the mini-boss scale times the location’s enemy scale.
+      // The camp’s guard: the raid leader with 2 runts, at its own scale times the location’s enemy scale.
       const camp = rooms.find((r) => r.type === 'boss')!;
       expect(camp.enemies).toEqual(['goblinRaidLeader', 'goblinRunt', 'goblinRunt']);
-      expect(camp.scale).toBeCloseTo(trail.enemyScale ?? 1);
+      expect(camp.scale).toBeCloseTo((trail.enemyScale ?? 1) * (trail.endRoom!.scale ?? 1));
       // The fork: two rooms side by side (same row), both leading on to the camp.
       const toCamp = map.doors.filter((d) => d.a === camp.id || d.b === camp.id).map((d) => (d.a === camp.id ? d.b : d.a));
       expect(toCamp).toHaveLength(2);
