@@ -1,7 +1,7 @@
 import { affixById, type AffixEffect } from '@/content/affixes';
 import { expeditionRules } from '@/content/dungeons';
 import { familyEffectRules, type FamilyEffectId, type FamilyId } from '@/content/families';
-import { bossById, bossClockRules, bossEventRules, clockSpeedOf, isBigHit, mobById, TIER_SCALE, windUpNameOf, type BossEventRule } from '@/content/enemies';
+import { bossById, bossClockRules, bossEventRules, clockSpeedOf, isBigHit, mobById, moveOf, TIER_SCALE, windUpNameOf, type BossEventRule, type EnemyMove } from '@/content/enemies';
 import { fightRules, formationRules } from '@/content/fight';
 import { clockFillPerTick, emptyFx, frozenAt, slowAt, withFreeze, withHaste, withSlow, type ClockFx } from '../fight/speed';
 import { eventById } from '@/content/events';
@@ -70,6 +70,8 @@ export type FightEvent =
   | { kind: 'special'; hero: number; specialId: SpecialId }
   /** A special left to chance that didn't happen; its use is spent all the same. */
   | { kind: 'specialFailed'; hero: number; specialId: SpecialId }
+  /** A Steal robbed an enemy: gold or a consumable, into the run's loot. */
+  | { kind: 'stole'; hero: number; enemy: number; gold: number; itemId?: string }
   | { kind: 'consumable'; hero: number; itemId: string }
   | { kind: 'row'; hero: number; row: Row }
   | { kind: 'focus'; enemy: number | null }
@@ -336,6 +338,9 @@ export type HeroState = {
 /** `armour` is the share of the enemy's armour still standing (a shred lowers it for the fight). */
 /** An enemy's committed target on the clock (clock mode): who it will strike, the row they were in and the taunt then — re-rolled when any of those change. */
 export type EnemyIntent = { heroId: string; row: Row; taunt: string | null } | 'all';
+
+/** What an enemy's committed move will do, for its intent badge: the move, its damage type, and an average hit per hero it aims at. */
+export type IntentPreview = { move: EnemyMove; damageType: DamageStat; hits: { hero: number; damage: number }[] };
 
 export type EnemyState = {
   def: MobDef | BossDef;
@@ -656,6 +661,8 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
     statusOf: (hero: HeroState) => { key: string; seconds: number }[];
     /** The enemy's timed special debuffs standing now: key and seconds left. */
     enemyStatusOf: (enemy: EnemyState) => { key: string; seconds: number }[];
+    /** What the enemy's committed move will do (the intent badge), or null with none committed. */
+    intentOf: (enemy: EnemyState) => IntentPreview | null;
   } | null = null;
   const heroIndex = (hero: HeroState) => heroes.indexOf(hero);
   /** The hero who stands in front: the front row's highest threat, or anyone's when the front row is empty. */
@@ -1551,9 +1558,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           if (!ctx.robbed.has(foe)) {
             ctx.robbed.add(foe);
             const roll = specialRng.next();
-            if (roll < stealRules.goldChance) stolen.gold += stealRules.gold;
-            else if (roll < stealRules.goldChance + stealRules.consumableChance) stolen.consumables.push(stealRules.consumables[specialRng.int(0, stealRules.consumables.length - 1)]);
-            else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            if (roll < stealRules.goldChance) {
+              stolen.gold += stealRules.gold;
+              events.push({ kind: 'stole', hero: heroIndex(hero), enemy: enemies.indexOf(foe), gold: stealRules.gold });
+            } else if (roll < stealRules.goldChance + stealRules.consumableChance) {
+              const itemId = stealRules.consumables[specialRng.int(0, stealRules.consumables.length - 1)];
+              stolen.consumables.push(itemId);
+              events.push({ kind: 'stole', hero: heroIndex(hero), enemy: enemies.indexOf(foe), gold: 0, itemId });
+            } else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
           } else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
           log();
           break;
@@ -1908,6 +1920,87 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       if (clockMode) enemy.intent = enemy.hp > 0 ? rollIntent(enemy) : null;
     };
 
+    /** An enemy's blow before the hero's defences: its damage, cut by a Hex, raised by an enrage and the beasts' threat. */
+    const blowOf = (enemy: EnemyState) => {
+      const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
+      const enraged = boss?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2;
+      const beast = enemyTags(enemy.def).includes('beast');
+      // A Hexed enemy deals less damage.
+      const hex = ctx.hexes.get(enemy);
+      return enemy.def.damage * (hex ? 1 - hex.amount : 1) * (enraged ? rules.enrageMultiplier : 1) * (beast ? beastDamage : 1);
+    };
+    /** The share of the blow each hero takes: a thrown charge's, a sweep's, or all of it. */
+    const blowShareOf = (enemy: EnemyState, base: number) => {
+      const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
+      const blast = enemy.def.blast;
+      return blast ? base * blast.share : boss?.effect === 'sweep' ? base * rules.sweepShare : base;
+    };
+    /**
+     * An enemy's hit on a hero once it lands, from the rolled blow (already through the hero's elemental resists):
+     * the Element threat, Armour or Resistance, Brace, the wearer's affixes, a taunt and a Bulwark.
+     * `spendBrace` false only reads what Brace would do (the intent's preview).
+     */
+    const defended = (enemy: EnemyState, hero: HeroState, incoming: number, attackerTags: Tag[], spendBrace: boolean) => {
+      const element = enemyElement(enemy.def);
+      // The Element threat bites heroes without Resist.
+      if (element !== undefined && element === elementThreat?.element && !hero.member.resists.includes(element)) {
+        incoming *= elementalDamage;
+      }
+      // Power hits are blunted by Armour, Magic by Resistance.
+      const { elementResist } = hero.member;
+      const amulet = elementResist && elementResist.element === element ? elementResist.amount : 0;
+      const defence = enemy.def.damageType === 'power' ? hero.member.armour : hero.member.resistance + amulet;
+      let taken = (incoming * 100) / (100 + rules.defenseFactor * defence) / fortune;
+      // Brace softens the first big hits of the fight (one, two when strong).
+      const bracedSoFar = braced.get(hero.member.heroId) ?? 0;
+      const braceHits = isStrong(hero, 'brace', attackerTags) ? gearKeywordRules.strong.brace.hits : 1;
+      if (
+        has(hero, 'brace', attackerTags) &&
+        bracedSoFar < braceHits &&
+        taken > gearKeywordRules.brace.above * hero.member.maxHp
+      ) {
+        if (spendBrace) braced.set(hero.member.heroId, bracedSoFar + 1);
+        taken *= gearKeywordRules.brace.multiplier;
+      }
+      // The wearer's affixes blunt the hit: by the attacker's tags, its magic and its element.
+      const from = affixTotal(hero.member, 'damageFrom', { tags: attackerTags });
+      if (from > 0) taken *= 1 - from / 100;
+      const spiritWard = enemy.def.damageType === 'magic' ? affixTotal(hero.member, 'magicDamageTaken') : 0;
+      if (spiritWard > 0) taken *= 1 - spiritWard / 100;
+      if (element !== undefined) {
+        const ward = (1 - affixTotal(hero.member, 'warding', { element }) / 100) * (1 - affixTotal(hero.member, 'elementResistAll') / 100);
+        if (ward < 1) taken *= ward;
+      }
+      // A taunting hero braces for the hits they draw.
+      if (ctx.taunt?.heroId === hero.member.heroId) taken *= ctx.taunt.damageTaken;
+      // A Bulwark cuts the damage the whole party takes; it stacks with the taunt's own cut.
+      if (ctx.bulwark) taken *= 1 - ctx.bulwark.amount;
+      return { taken, from, spiritWard };
+    };
+    /**
+     * What the enemy's committed move will do, for the intent badge: no dice (no variance, crit or dodge), so an
+     * average hit on each hero it aims at, after their defences, a ward that swallows it and the fight's shield.
+     */
+    const intentOf = (enemy: EnemyState): IntentPreview | null => {
+      if (enemy.hp <= 0 || !enemy.intent) return null;
+      if (enemy.bossEvent === 'toll') return { move: 'support', damageType: enemy.def.damageType, hits: [] };
+      const move = moveOf(enemy.def, isBoss);
+      const committed = resolveIntent(enemy);
+      // A thrown charge lands on everyone standing; a stale target shows as it was committed (it re-rolls when it acts).
+      const targets = enemy.def.blast
+        ? alive()
+        : (committed ?? (enemy.intent === 'all' ? targetPool(enemy).pool : alive().filter((h) => h.member.heroId === (enemy.intent as { heroId: string }).heroId)));
+      const attackerTags = enemyTags(enemy.def);
+      const share = blowShareOf(enemy, blowOf(enemy));
+      const hits = targets.map((hero) => {
+        if (enemy.staggered || (ctx.absorbs.get(hero.member.heroId) ?? 0) > 0) return { hero: heroIndex(hero), damage: 0 };
+        const { taken } = defended(enemy, hero, share * elementFactor(hero, enemyElement(enemy.def)), attackerTags, false);
+        const shield = fightShields?.get(hero.member.heroId) ?? 0;
+        return { hero: heroIndex(hero), damage: Math.max(0, taken - shield) * (own(hero, 'damageTaken')?.multiplier ?? 1) };
+      });
+      return { move, damageType: enemy.def.damageType, hits };
+    };
+
     const enemyAttack = (enemy: EnemyState, round: number, committed: HeroState[] | null = null) => {
         // A staggered enemy loses this attack.
         if (enemy.staggered) {
@@ -1920,16 +2013,9 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           return;
         }
         const boss: BossDef | null = isBoss || 'effect' in enemy.def ? (enemy.def as BossDef) : null;
-        const enraged = boss?.effect === 'enrage' && enemy.hp < enemy.maxHp / 2;
         const attackerTags = enemyTags(enemy.def);
         const beast = attackerTags.includes('beast');
-        // A Hexed enemy deals less damage.
-        const hex = ctx.hexes.get(enemy);
-        const base =
-          enemy.def.damage *
-          (hex ? 1 - hex.amount : 1) *
-          (enraged ? rules.enrageMultiplier : 1) *
-          (beast ? beastDamage : 1);
+        const base = blowOf(enemy);
         const sweeping = boss?.effect === 'sweep';
         // A blast charge is thrown: it hits every standing hero, committed intent or not.
         const blast = enemy.def.blast;
@@ -1992,40 +2078,10 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           const element = enemyElement(enemy.def);
           // A Steady head shrugs off some of the crushing blows.
           const steady = 1 - affixTotal(hero.member, 'critTaken') / 100;
-          let incoming = roll(blast ? base * blast.share : sweeping ? base * rules.sweepShare : base, rules.enemyCritChance * steady) * elementFactor(hero, element);
-          // The Element threat bites heroes without Resist.
-          if (element !== undefined && element === elementThreat?.element && !hero.member.resists.includes(element)) {
-            incoming *= elementalDamage;
-          }
-          // Power hits are blunted by Armour, Magic by Resistance.
-          const { elementResist } = hero.member;
-          const amulet = elementResist && elementResist.element === element ? elementResist.amount : 0;
-          const defence = enemy.def.damageType === 'power' ? hero.member.armour : hero.member.resistance + amulet;
-          let taken = (incoming * 100) / (100 + rules.defenseFactor * defence) / fortune;
-          // Brace softens the first big hits of the fight (one, two when strong).
-          const bracedSoFar = braced.get(hero.member.heroId) ?? 0;
-          const braceHits = isStrong(hero, 'brace', attackerTags) ? gearKeywordRules.strong.brace.hits : 1;
-          if (
-            has(hero, 'brace', attackerTags) &&
-            bracedSoFar < braceHits &&
-            taken > gearKeywordRules.brace.above * hero.member.maxHp
-          ) {
-            braced.set(hero.member.heroId, bracedSoFar + 1);
-            taken *= gearKeywordRules.brace.multiplier;
-          }
-          // The wearer's affixes blunt the hit: by the attacker's tags, its magic and its element.
-          const from = affixTotal(hero.member, 'damageFrom', { tags: attackerTags });
-          if (from > 0) taken *= 1 - from / 100;
-          const spiritWard = enemy.def.damageType === 'magic' ? affixTotal(hero.member, 'magicDamageTaken') : 0;
-          if (spiritWard > 0) taken *= 1 - spiritWard / 100;
-          if (element !== undefined) {
-            const ward = (1 - affixTotal(hero.member, 'warding', { element }) / 100) * (1 - affixTotal(hero.member, 'elementResistAll') / 100);
-            if (ward < 1) taken *= ward;
-          }
-          // A taunting hero braces for the hits they draw.
-          if (ctx.taunt?.heroId === hero.member.heroId) taken *= ctx.taunt.damageTaken;
-          // A Bulwark cuts the damage the whole party takes; it stacks with the taunt's own cut.
-          if (ctx.bulwark) taken *= 1 - ctx.bulwark.amount;
+          const incoming = roll(blowShareOf(enemy, base), rules.enemyCritChance * steady) * elementFactor(hero, element);
+          const landing = defended(enemy, hero, incoming, attackerTags, true);
+          let taken = landing.taken;
+          const { from, spiritWard } = landing;
           // A water hit may chill the hero: their gauge fills slower for a while.
           if (clockMode && element === 'water' && rng.chance(fightRules.clock.chillChance))
             hero.fx = withSlow(hero.fx, fightRules.clock.slow.mult, currentTick + ticksOf(fightRules.clock.slow.seconds));
@@ -2313,7 +2369,7 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
       if (slow !== null) out.push({ key: 'slow', seconds: Math.max(0, (enemy.fx.slow!.until - currentTick) * fightRules.tickMs) / 1000 });
       return out;
     };
-    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft, cooldownLeft, cooldownTotal, statusOf, enemyStatusOf };
+    live = { enemies, isBoss, focused: () => focused, round: () => currentRound, playable, usesLeft, cooldownLeft, cooldownTotal, statusOf, enemyStatusOf, intentOf };
     // Raised enemies join with the family effects that scale summons; their damage multiplies their own.
     const raisedAllies = allies.map((ally) => {
       const hero = heroes.find((h) => h.member.heroId === ally.heroId)!;

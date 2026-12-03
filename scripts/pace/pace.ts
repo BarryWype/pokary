@@ -3,6 +3,7 @@
 // common tier 1 gear with a healing potion each, every hero on Auto.
 // Clock mode: reports fight length in seconds and how unevenly actions are
 // shared between the classes (max share / fair share, 1.5 is the design limit).
+import { baseClasses } from '@/content/roster';
 import { classSpecials } from '@/content/classSpecials';
 import { dungeons } from '@/content/dungeons';
 import { mobById } from '@/content/enemies';
@@ -15,11 +16,11 @@ import { makeGearPiece } from '@/game/gear/make';
 import { partyMember } from '@/game/team/team';
 import type { BossDef, GearDef, HeroClassId, MobDef, Roster } from '@/game/types';
 
-// --classes warrior,ranger,fireMage: the run's three classes (default: the roster above's six, trios picked from them).
+// --classes=warrior,ranger,fireMage: the classes to draw trios from (default: the eight base classes, content/roster.ts).
 // --specials: each hero fires its special as soon as it is ready, except heals, which wait until their target
 // (the party average for party heals) is below 60%, and Bulwark, which fires on an enemy wind-up or below 70%.
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const classes: HeroClassId[] = (arg('classes') ?? 'warrior,ranger,fireMage,cleric,thief,scholar').split(',') as HeroClassId[];
+const classes: HeroClassId[] = (arg('classes')?.split(',') ?? baseClasses) as HeroClassId[];
 const playSpecials = process.argv.includes('--specials');
 const HEALS = new Set(['mend', 'regrowth', 'secondWind', 'sanctuary', 'patchUp', 'feast']);
 /** The special policy: fire when ready, with heals and Bulwark waiting for their moment. */
@@ -52,7 +53,9 @@ function roster(level: number): Roster {
     gear: classes.flatMap((c, i) => [makeGearPiece(`w${i}`, weaponFor(c).id, 'common', undefined, { roll: 10.5 }), makeGearPiece(`a${i}`, armourFor(c).id, 'common', undefined, { roll: 10.5 })]),
   };
 }
-const trios = [[0, 1, 2], [0, 3, 4], [1, 3, 5], [0, 2, 3], [2, 4, 5]];
+// Every trio of the classes (56 for the eight base classes).
+const trios: number[][] = [];
+for (let a = 0; a < classes.length; a++) for (let b = a + 1; b < classes.length; b++) for (let c = b + 1; c < classes.length; c++) trios.push([a, b, c]);
 // npm run pace -- [enemyHp enemyDamage bossHp bossDamage]: the scales to try (default: content/fight.ts).
 const [enemyHpScale, enemyDamageScale, bossHpScale, bossDamageScale] = [2, 3, 4, 5].map((i, k) => {
   const raw = process.argv[i] ?? String([fightRules.enemyHpScale, fightRules.enemyDamageScale, fightRules.bossHpScale, fightRules.bossDamageScale][k]);

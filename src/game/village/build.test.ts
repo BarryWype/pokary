@@ -7,7 +7,7 @@ import { buildProgress, hasWorkshop, settleBuildings, startBuilding } from './bu
 
 const offer = startingOffer('build');
 const base = newProfile(offer, [offer[0].hero.id], 'build');
-const withGold = (gold: number, timber = 0): Profile => ({ ...base, gold, materials: { ore: 0, provisions: 0, timber, stone: 0 } });
+const withGold = (gold: number, timber = 0): Profile => ({ ...base, gold, materials: { ore: 0, meat: 0, provisions: 0, timber, stone: 0 } });
 /** A guild that has rescued Tamsin (the build row's gate). */
 const tamsin = (p: Profile): Profile => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, tamsinRescued: true } } });
 
@@ -74,10 +74,14 @@ describe('the workshop', () => {
     expect(buildProgress(base, 'workshop')).toBeNull();
   });
 
-  it('starting the workshop makes the ravine call, even far below the provisions mark (act-one-part-3 §2)', () => {
-    const p = startBuilding(tamsin(withGold(1000, 100)), 'workshop');
+  it('starting the workshop no longer makes the ravine call — finishing it does (flow fixes §8)', () => {
+    const started = startBuilding(tamsin(withGold(1000, 100)), 'workshop');
+    expect(started.story.flags.ravineCalling).toBe(false);
+    // Twelve rooms later it stands, and the ravine calls.
+    const p = settleBuildings({ ...started, roomsExplored: buildings.workshop.buildRooms });
+    expect(p.buildings.workshop.state).toBe('built');
     expect(p.story.flags.ravineCalling).toBe(true);
-    // And only the workshop's start does it: a guild that never builds hears nothing from the site.
+    // A guild that never builds hears nothing, whatever the meat.
     expect(base.story.flags.ravineCalling).toBe(false);
   });
 });

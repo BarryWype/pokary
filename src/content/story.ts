@@ -7,47 +7,57 @@ import type { Recruit } from '@/game/roster/recruit';
 import { heroClasses } from './heroes';
 import { femaleNames } from './roster';
 
-// Act I part 1's story content (doc/design/act-one-part-1-prompt.md §1, §4):
-// the bridge that keeps the rest of the game open once Odda is rescued, the
-// story cards each beat plays, and the new-game screen's words. No numbers or
-// story text live anywhere else.
+// Act I's story content (doc/design/act-one-part-1-prompt.md §1, §4, and
+// doc/design/act-one-flow-fixes-prompt.md): the story cards each beat plays,
+// the new-game screen's words, and the objective line's wording. No numbers or
+// story text live anywhere else. The old "after Odda" bridge is retired: every
+// gate reads its story flag directly (the caves wait for `actTwo`).
 
-/**
- * The bridge: until the later parts exist, everything gated "after Odda" opens
- * once she is rescued, so the game stays playable. Part 2 turned two pieces off
- * — hiring (the tavern's regular offer waits for the kitchen) and the
- * workshop (the west site's build row waits for Tamsin) — by reading the story
- * flags directly instead of the bridge. Part 3 turns the shop off too (it waits
- * for Marrow). Only the caves' gate is left on the bridge, for part 4's reeve,
- * and the mine's workshop condition.
- */
-export const storyBridge = { afterOdda: true } as const;
-
-/** Whether the "after Odda" gates are open for this guild. */
-export const bridgeOpen = (profile: { story: StoryState }): boolean => storyBridge.afterOdda && profile.story.flags.oddaRescued;
-
-/** Act I's story tuning (part 2). All PLACEHOLDER, tune. */
+/** Act I's story tuning (part 2, flow fixes). All PLACEHOLDER, tune. */
 export const storyRules = {
-  /** Provisions Odda wants for her larder before the kitchen opens. PLACEHOLDER, tune. */
+  /** Meat Odda wants for her larder before the kitchen opens. PLACEHOLDER, tune. */
   larderGoal: 40,
-  /** Provisions brought home in total (delivered or banked) at which Tamsin is heard of — about 45% of the goal. PLACEHOLDER, tune. */
+  /** Meat brought home in total (delivered or banked) at which Tamsin is heard of — about 45% of the goal. PLACEHOLDER, tune. */
   tamsinAt: 18,
   /** Tamsin's HP for the protect-fight engine (fight/ally.ts, scripts/pace/woods.ts). He no longer joins his room's fight, so play doesn't use it. PLACEHOLDER, tune. */
   tamsinHp: 22,
   /** An enemy attack picks Tamsin with this weight against each hero's usual weight. PLACEHOLDER, tune. */
   tamsinTargetWeight: 5,
-  /** Explored rooms between wanderers at the inn's door, after the free recruit. PLACEHOLDER, tune. */
-  wandererRooms: 18,
   /** The fixed wolves cornering Tamsin in his room. PLACEHOLDER, tune. */
   tamsinEnemies: ['forestGreyWolf', 'forestGreyWolf', 'forestWolfPup'],
-  /** The timber Tamsin's rescue pays on top of the room's loot. PLACEHOLDER, tune. */
+  /** The timber Tamsin's rescue pays on top of the room's loot when the wolves are fought. PLACEHOLDER, tune. */
   tamsinTimber: 5,
-  /** Provisions brought home in total at which the ravine starts calling — about 75% of the larder's goal. PLACEHOLDER, tune. */
-  criesAt: 30,
+  /** The meat luring the wolves off Tamsin costs, spent from the run's loot. PLACEHOLDER, tune. */
+  tamsinLureMeat: 3,
   /** Rooms explored (the way in doesn't count) before the cries sound on a woods run. PLACEHOLDER, tune. */
   criesAfterRooms: 2,
   /** The torch freeing Marrow costs. PLACEHOLDER, tune. */
   marrowTorchCost: 1,
+} as const;
+
+/** Odda's kitchen (flow fixes §3): cooking meat into provisions. All PLACEHOLDER, tune. */
+export const kitchenRules = {
+  /** Meat cooked into one provision. PLACEHOLDER, tune. */
+  meatPerProvision: 1,
+} as const;
+
+/** The workshop's first use (flow fixes §8): torch bundles for the next run. All PLACEHOLDER, tune. */
+export const workshopRules = {
+  /** A bundle's price in timber, and the torches it adds to the next woods or ravine run. PLACEHOLDER, tune. */
+  torchBundle: { timber: 3, torches: 2 },
+} as const;
+
+/** The hall's objective line (flow fixes §10): the wording of each row of `currentObjective` (game/story.ts). All PLACEHOLDER, tune. */
+export const objectiveLines = {
+  cellar: 'Clear the goblins from the cellar.',
+  trail: 'Follow the tracks: rescue whoever they took.',
+  woods: 'Hunt the woods: Odda needs meat.',
+  tamsin: "Someone's trapped in the woods.",
+  workshopCost: (gold: number, timber: number) => `Bring Tamsin ${gold} gold and ${timber} timber.`,
+  building: (roomsLeft: number) => `Keep exploring: the workshop is going up (${roomsLeft} room${roomsLeft === 1 ? '' : 's'} left).`,
+  ravine: "Find who's crying out in the ravine.",
+  larder: (delivered: number, goal: number) => `Fill Odda's larder: ${delivered} / ${goal} meat.`,
+  kitchen: 'Hire a sellsword, and ready the company.',
 } as const;
 
 /**
@@ -69,6 +79,32 @@ export const ravineText = {
   marrowFree: (torches: number) => `Free him · ${torches} torch${torches === 1 ? '' : 'es'}`,
   marrowNeedsTorch: 'Needs a torch',
   marrowTooDark: 'Too dark to shift the cart. Come back with light.',
+} as const;
+
+/** The endless woods' lines (doc/design/endless-woods.md, flow fixes §6): the way deeper and its campfire, the first run's way out, the elite's tracks, the depth. */
+export const woodsText = {
+  stretch: (stretch: number, deep: number) => `Stretch ${stretch} · ${deep} room${deep === 1 ? '' : 's'} deep`,
+  deeper: { title: 'The trail goes deeper', line: 'The packs run bigger the further in you go. Rest first, if the meat allows.' },
+  /** The first woods run's far room: a way out, not a way deeper. */
+  firstWayOut: { title: 'The far end of the stretch', line: 'The trail goes on, but not today.' },
+  headHome: 'Head home',
+  campfire: (cost: number, heal: number) => (cost > 0 ? `Campfire · ${cost} meat, +${Math.round(heal * 100)}% HP` : `Campfire · +${Math.round(heal * 100)}% HP`),
+  campfireLit: 'The fire is lit',
+  campfireShort: (cost: number) => `A campfire needs ${cost} meat`,
+  goDeeper: 'Go deeper',
+  eliteCaption: 'Huge tracks, one eye',
+  deeperCaption: 'The trail goes on',
+  summary: (deep: number, stretch: number) => `Deepest: ${deep} room${deep === 1 ? '' : 's'} in, stretch ${stretch}.`,
+} as const;
+
+/** Tamsin's room (flow fixes §4): his door shows him from anywhere; the room offers a fight or a lure, in the style of Marrow's room. */
+export const tamsinText = {
+  room: { title: 'A man up a broken tree', line: 'Wolves circle the trunk below him. He waves a hand, not a sword.' },
+  fight: 'Fight the wolves',
+  lure: (meat: number) => `Lure them off · ${meat} meat`,
+  lureShort: (meat: number) => `Needs ${meat} meat`,
+  lured: 'The wolves go for the meat. He climbs down.',
+  treeCaption: 'Up a broken tree',
 } as const;
 
 /** Voiced narration playback (doc/design/intro-narration-prompt.md §4). */
@@ -272,6 +308,32 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/odda_4.m4a') as AudioSource,
     lines: ['And hungry travellers talk. Some are lost souls with a blade and nowhere to go. Feed them well, and they might join your company.'],
   },
+  // From the second woods run (endless woods, flow fixes §6): the captain on the woods' two threats and the families that answer them.
+  'woods-families-1': {
+    id: 'woods-families-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_families_1.m4a') as AudioSource,
+    lines: ['Beasts hunt these woods. Wild answers them: a druid, leather, spears, a bow. Two Wild tags in the squad and they bite softer.'],
+  },
+  'woods-families-2': {
+    id: 'woods-families-2',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_families_2.m4a') as AudioSource,
+    lines: ['And once the torches are gone, it is Watch that answers the dark: a scholar, a tome, a sallet, a runestone.'],
+  },
+  // The first woods run with two Wild tags in the squad: Wild's first level, and the second one to aim for.
+  'woods-wild-1': {
+    id: 'woods-wild-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    voice: require('../../assets/audio/narration/woods_wild_1.m4a') as AudioSource,
+    lines: ['Two Wild tags: the beasts bite softer now. Get to four, and after every beast fight we win we patch ourselves up. Deeper in, that is what keeps us standing.'],
+  },
   'first-recruit': { id: 'first-recruit', speaker: null, portrait: null, lines: ['Someone followed you back from the woods: a sellsword who saw you fight and wants in.'] },
   'kitchen-1': { id: 'kitchen-1', speaker: 'Odda', portrait: portraits.odda, voiceName: 'odda', voice: require('../../assets/audio/narration/kitchen_1.m4a') as AudioSource, lines: ["Now that's a larder. Smell that? The road will, too."] },
   'kitchen-2': {
@@ -282,16 +344,7 @@ export const storyCards: Record<string, StoryCardDef> = {
     voice: require('../../assets/audio/narration/kitchen_2.m4a') as AudioSource,
     lines: ["Travellers stop where there's hot food, and some of them carry swords. Go and have a look."],
   },
-  // A woods run with Tamsin's room: his cry carries through the trees after the first room explored.
-  'tamsin-cry': {
-    id: 'tamsin-cry',
-    voice: require('../../assets/audio/narration/tamsin_cry.m4a') as AudioSource,
-    speaker: 'A voice in the trees',
-    portrait: null,
-    voiceName: 'tamsin',
-    lines: ["Help! Somebody, anybody! They're going to eat me! I'm all gristle, I promise!"],
-  },
-  // Tamsin's room first comes into view on a woods run: the captain sees him up his tree, and he calls down.
+  // A woods run with Tamsin's room: at the run's start the captain sees him up his tree from the trail's edge (flow fixes §4 — no cry; "cries" belong to the ravine and Marrow).
   'tamsin-found-1': {
     id: 'tamsin-found-1',
     voice: require('../../assets/audio/narration/tamsin_found_1.m4a') as AudioSource,
@@ -353,6 +406,26 @@ export const storyCards: Record<string, StoryCardDef> = {
   },
   'marrow-1': { id: 'marrow-1', speaker: 'Marrow', portrait: portraits.marrow, voiceName: 'marrow', voice: require('../../assets/audio/narration/marrow_1.m4a') as AudioSource, lines: ["Careful with that wheel, it's worth more than me. Well. About the same."] },
   'marrow-2': { id: 'marrow-2', speaker: 'Marrow', portrait: portraits.marrow, voiceName: 'marrow', voice: require('../../assets/audio/narration/marrow_2.m4a') as AudioSource, lines: ["Keep the road safe and I'll set up by your inn. Fair prices. Fairish."] },
+  // Flow fixes §9: Marrow promises the shop's upgrade (text-only for now).
+  'marrow-3': { id: 'marrow-3', speaker: 'Marrow', portrait: portraits.marrow, voiceName: 'marrow', lines: ["A cart's a start. Get your carpenter to knock me up some shelves, and you'll see what I can really sell."] },
+  // Flow fixes §6: the first time the way deeper shows (from the second woods run), one captain card before it.
+  'woods-deeper-1': {
+    id: 'woods-deeper-1',
+    speaker: null,
+    portrait: portraits.captain,
+    voiceName: 'captain',
+    lines: ['The trail runs on past where we turned back last time. We could go further. Bring meat for a fire.'],
+  },
+  // Flow fixes §8: the first hall view after the workshop stands (text-only for now).
+  'tamsin-stone-1': {
+    id: 'tamsin-stone-1',
+    speaker: 'Tamsin',
+    portrait: portraits.tamsin,
+    voiceName: 'tamsin',
+    lines: ["Done, and not a splinter out of place. Next I'll want stone for the inn, and there's none on this side of the ravine. Folk say it's not safe down there."],
+  },
+  // Flow fixes §9: the first time old one-eye's tracks show on a map, once (text-only for now).
+  'one-eye-1': { id: 'one-eye-1', speaker: null, portrait: portraits.captain, voiceName: 'captain', lines: ['Those tracks. Something big hunts these woods.'] },
 };
 
 /** The sequence each beat plays. */
@@ -364,16 +437,22 @@ export const storySequences = {
   /** On the first hall view after the rescue, keyed on 'odda-2' (older saves saw it with the rescue). */
   oddaHall: ['odda-2', 'odda-3', 'odda-4'],
   kitchen: ['kitchen-1', 'kitchen-2'],
-  /** On the map, after the first room explored on a run with Tamsin's room; keyed on 'tamsin-cry'. */
-  tamsinCry: ['tamsin-cry'],
-  /** On the map, the first time Tamsin's room comes into view; keyed on 'tamsin-found-1'. */
+  /** On the map, the second woods run and after (endless woods); keyed on 'woods-families-1'. */
+  woodsFamilies: ['woods-families-1', 'woods-families-2'],
+  /** On the map, the first woods run with Wild's first level in the squad; keyed on 'woods-wild-1'. */
+  woodsWild: ['woods-wild-1'],
+  /** On the map, at the start of a woods run with Tamsin's room; keyed on 'tamsin-found-1'. */
   tamsinFound: ['tamsin-found-1', 'tamsin-found-2'],
   /** On the won run's summary, keyed on 'tamsin-1'. */
   tamsin: ['tamsin-1', 'tamsin-2'],
   /** On the first hall view after the rescue, while the workshop isn't started (profile.seenBuildTutorial). */
   tamsinHall: ['tamsin-hall-1', 'tamsin-hall-2', 'tamsin-hall-3'],
   ravineLockpick: ['ravine-lockpick-1'],
-  marrow: ['marrow-1', 'marrow-2'],
+  marrow: ['marrow-1', 'marrow-2', 'marrow-3'],
+  /** On the map, the first time the way deeper shows (from the second woods run); keyed on 'woods-deeper-1'. */
+  woodsDeeper: ['woods-deeper-1'],
+  /** Under the map, the first time old one-eye's tracks show; keyed on 'one-eye-1'. */
+  oneEye: ['one-eye-1'],
 } as const;
 
 /** Which flag marks each one-time story location as done (it disappears from Set Out). */

@@ -5,5 +5,5 @@ const { build } = await import(path.join(root, 'node_modules/esbuild/lib/main.js
 await build({
   entryPoints: [path.join(import.meta.dirname, 'woods.ts')], outfile: path.join(root, 'node_modules/.cache/woods.cjs'),
   bundle: true, platform: 'node', format: 'cjs', alias: { '@': path.join(root, 'src') }, nodePaths: [path.join(root, 'node_modules')], logLevel: 'warning',
-  plugins: [{ name: 'assets', setup(b) { b.onLoad({ filter: /\.(png|jpe?g|gif|webp)$/ }, () => ({ contents: 'module.exports = 0;', loader: 'js' })); } }],
+  plugins: [{ name: 'assets', setup(b) { b.onLoad({ filter: /\.(png|jpe?g|gif|webp|m4a)$/ }, () => ({ contents: 'module.exports = 0;', loader: 'js' })); } }],
 });

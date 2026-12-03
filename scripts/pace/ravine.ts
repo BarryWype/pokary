@@ -5,6 +5,7 @@
 // every hero on Auto. The pool's factor and the den's scale are re-tuned after
 // the skill cooldowns land (doc/design/skill-cooldowns-prompt.md).
 // Usage: npm run pace:ravine -- [factor ...]
+import { baseClasses } from '@/content/roster';
 import { classSpecials } from '@/content/classSpecials';
 import { dungeonById } from '@/content/dungeons';
 import { mobById } from '@/content/enemies';
@@ -18,7 +19,7 @@ import { makeGearPiece } from '@/game/gear/make';
 import { partyMember } from '@/game/team/team';
 import type { BossDef, GearDef, HeroClassId, MobDef, Roster } from '@/game/types';
 
-const classes: HeroClassId[] = ['warrior', 'ranger', 'fireMage', 'cleric', 'thief', 'scholar'];
+const classes: HeroClassId[] = baseClasses;
 type Affinities = Record<string, string>;
 const weaponFor = (c: HeroClassId) => items.find((i): i is GearDef => i.slot === 'weapon' && i.tier === 1 && !!i.gearType && (classAffinities[c] as Affinities)[i.gearType] === 'favoured')!;
 const armourFor = (c: HeroClassId) => items.find((i): i is GearDef => i.slot === 'armor' && i.tier === 1 && !!i.gearType && (classAffinities[c] as Affinities)[i.gearType] !== 'unfit')!;
@@ -28,7 +29,9 @@ function roster(level: number): Roster {
     gear: classes.flatMap((c, i) => [makeGearPiece(`w${i}`, weaponFor(c).id, 'common', undefined, { roll: 10.5 }), makeGearPiece(`a${i}`, armourFor(c).id, 'common', undefined, { roll: 10.5 })]),
   };
 }
-const trios = [[0, 1, 2], [0, 3, 4], [1, 3, 5], [0, 2, 3], [2, 4, 5]];
+// Every trio of the classes (56 for the eight base classes).
+const trios: number[][] = [];
+for (let a = 0; a < classes.length; a++) for (let b = a + 1; b < classes.length; b++) for (let c = b + 1; c < classes.length; c++) trios.push([a, b, c]);
 
 const ravine = locationById.ravine;
 const pool = dungeonById.ravineDepths;
@@ -43,7 +46,7 @@ rooms.push({ kind: 'den', enemies: [scaled] });
 rooms.push({ kind: 'den+spider', enemies: [scaled, mobById.ravineBurrowSpider] });
 
 const factors = process.argv.slice(2).map(Number);
-const BASE = 5.0; // the factor the pool's mobs are baked at (content/enemies.ts)
+const BASE = 7.5; // the factor the pool's mobs are baked at (content/enemies.ts)
 for (const factor of factors.length > 0 ? factors : [BASE]) {
   // Re-scale the pool's mobs at this factor (tier 1: TIER_SCALE[0] = 1).
   const at = (def: MobDef | BossDef): MobDef | BossDef => ({ ...def, hp: Math.round((def.hp / BASE) * factor), damage: Math.round((def.damage / BASE) * factor) });

@@ -76,7 +76,7 @@ describe('starting a run', () => {
     const run = startRun(roster, squad(), 'goblinTrail', 'trail-seed');
     const camp = Object.values(run.map.rooms).find((r) => r.type === 'boss')!;
     expect(camp.enemies).toEqual(['goblinRaidLeader', 'goblinRunt', 'goblinRunt']);
-    expect(camp.scale).toBeCloseTo(0.6);
+    expect(camp.scale).toBeCloseTo((locationById.goblinTrail.enemyScale ?? 1) * (locationById.goblinTrail.endRoom!.scale ?? 1));
     const fighting = { ...run, pending: { kind: 'fight' as const, roomId: camp.id, from: run.at, inputs: [], tick: 0 } };
     const resolved = resolveFight(fighting, won(fighting));
     expect(resolved.status).toBe('won');
@@ -197,6 +197,12 @@ describe('walking in', () => {
     const finds = after.pending!.kind === 'loot' ? after.pending!.finds : [];
     expect(finds.filter((f) => f.kind === 'gold').map((f) => f.kind === 'gold' && f.amount)).toEqual([after.loot.gold]);
     expect(closeRoom(after).pending).toBeNull();
+    expect(after.pending).not.toHaveProperty('stolen');
+    // A Steal's haul joins the loot and is listed apart from the drops.
+    const robbed = resolveFight(entered, { ...won(entered), stolen: { gold: 1, consumables: ['firebomb'] } });
+    expect(robbed.loot.gold).toBe(after.loot.gold + 1);
+    expect(robbed.loot.consumables.firebomb ?? 0).toBe((after.loot.consumables.firebomb ?? 0) + 1);
+    expect(robbed.pending).toMatchObject({ kind: 'loot', stolen: [{ kind: 'gold', amount: 1 }, { kind: 'consumable', itemId: 'firebomb' }] });
   });
 
   it('falls back to the room it came from on a timeout, and wipes when every hero falls', () => {

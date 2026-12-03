@@ -17,13 +17,11 @@ const spare = offer[1].gear[0];
 const spareSlot = (itemById[spare.itemId] as GearDef).slot as 'weapon';
 
 describe('the bag', () => {
-  it('lists the gear the hero does not wear, then the consumable stock, then the lockpicks', () => {
+  it('lists the gear nobody wears, then the consumable stock, then the lockpicks', () => {
     const p = guild();
-    const bag = heroBag(p, picked[0]);
-    const own = Object.values(hero(p).equipment);
-    expect(bag.filter((e) => e.kind === 'gear').map((e) => e.kind === 'gear' && e.uid)).toEqual(
-      p.roster.gear.filter((g) => !own.includes(g.uid)).map((g) => g.uid),
-    );
+    const bag = heroBag(p);
+    // A piece is worn or in the bag, never both: here only the spare is free.
+    expect(bag.filter((e) => e.kind === 'gear')).toEqual([{ kind: 'gear', uid: spare.uid }]);
     expect(bag.slice(-2)).toEqual([{ kind: 'consumable', itemId: 'firebomb' }, { kind: 'lockpick' }]);
   });
 });
@@ -62,11 +60,11 @@ describe('equipping from the bag', () => {
   it('equips a fitting piece, and the old one takes its cell in the bag', () => {
     const p = guild();
     const old = hero(p).equipment.weapon!;
-    const before = heroBag(p, picked[0]);
+    const before = heroBag(p);
     const cell = before.findIndex((e) => e.kind === 'gear' && e.uid === spare.uid);
     const next = equipFromBag(p, picked[0], 'weapon', { kind: 'gear', uid: spare.uid });
     expect(hero(next).equipment.weapon).toBe(spare.uid);
-    const after = heroBag(next, picked[0]);
+    const after = heroBag(next);
     expect(after[cell]).toEqual({ kind: 'gear', uid: old });
     expect(after).toHaveLength(before.length);
   });
@@ -83,7 +81,7 @@ describe('equipping from the bag', () => {
     const old = hero(p).equipment.consumable!;
     const next = equipFromBag(p, picked[0], 'consumable', { kind: 'consumable', itemId: 'firebomb' });
     expect(hero(next).equipment.consumable).toBe('firebomb');
-    const stock = heroBag(next, picked[0]).filter((e) => e.kind === 'consumable');
+    const stock = heroBag(next).filter((e) => e.kind === 'consumable');
     expect(stock).toEqual([
       { kind: 'consumable', itemId: 'smokeBomb' },
       { kind: 'consumable', itemId: old },
@@ -96,7 +94,7 @@ describe('equipping from the bag', () => {
     const old = hero(p).equipment.weapon!;
     const next = unequip(p, picked[0], 'weapon');
     expect(hero(next).equipment.weapon).toBeNull();
-    expect(heroBag(next, picked[0])).toContainEqual({ kind: 'gear', uid: old });
+    expect(heroBag(next)).toContainEqual({ kind: 'gear', uid: old });
     const potion = hero(p).equipment.consumable!;
     const emptied = unequip(p, picked[0], 'consumable');
     expect(hero(emptied).equipment.consumable).toBeNull();

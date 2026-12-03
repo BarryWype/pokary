@@ -1,9 +1,10 @@
-import { afterPickCards, bridgeOpen, escapeCards, escapeVoice, introCards, introColdOpen, larderTeaseLine, oddaTeaseLines, portraits, storyCards, storyRules, storySequences, teaseCard } from '@/content/story';
+import { afterPickCards, escapeCards, escapeVoice, introCards, introColdOpen, larderTeaseLine, objectiveLines, oddaTeaseLines, portraits, storyCards, storySequences, teaseCard } from '@/content/story';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { bankRun, newProfile, startingOffer } from './profile';
-import { cardFromSeen, markCardSeen, markEntrySeen, markRavineCalling, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
+import { cardFromSeen, currentObjective, markCardSeen, markEntrySeen, newStory, seenEntry, storyAfterRun, storyBeat, teaseLine } from './story';
+import { settleBuildings } from './village/build';
 
 // Asset requires all resolve to the same stub here; tell the two escape-2 voices apart.
 jest.mock('../../assets/audio/narration/escape_2_f.m4a', () => 'escape_2_f');
@@ -65,33 +66,47 @@ describe('storyBeat', () => {
 });
 
 describe('the cries for help', () => {
-  it('ravineCalling is set at the cries’ mark of provisions brought home, and not one below', () => {
-    expect(markRavineCalling(newStory(), storyRules.criesAt).flags.ravineCalling).toBe(true);
-    expect(markRavineCalling(newStory(), storyRules.criesAt - 1).flags.ravineCalling).toBe(false);
-    // Delivered provisions count too (the “brought home in total” rule).
-    const delivered = { ...newStory(), quests: { larder: { delivered: 20, done: false } } };
-    expect(markRavineCalling(delivered, storyRules.criesAt - 20).flags.ravineCalling).toBe(true);
-    // Set once: after the flag, nothing changes.
-    const calling = markRavineCalling(newStory(), storyRules.criesAt);
-    expect(markRavineCalling(calling, 0)).toBe(calling);
-    // Already heard: the flag stays as it was.
-    const heard = { ...newStory(), flags: { ...newStory().flags, ravineHeard: true } };
-    expect(markRavineCalling(heard, storyRules.criesAt).flags.ravineCalling).toBe(false);
-  });
-
-  it('bankRun sets ravineCalling when the provisions brought home reach the mark', () => {
-    const at = { ...profile(), materials: { ...profile().materials, provisions: storyRules.criesAt } };
-    expect(bankRun(at, finished('left', 'huntingWoods')).story.flags.ravineCalling).toBe(true);
-    const below = { ...profile(), materials: { ...profile().materials, provisions: storyRules.criesAt - 1 } };
-    expect(bankRun(below, finished('left', 'huntingWoods')).story.flags.ravineCalling).toBe(false);
+  it('the ravine calls only when the workshop is finished — whatever the meat brought home', () => {
+    // No cries from meat alone: any amount banked, workshop not built, nothing calls.
+    const rich = { ...profile(), materials: { ...profile().materials, meat: 500 } };
+    expect(bankRun(rich, finished('left', 'huntingWoods')).story.flags.ravineCalling).toBe(false);
+    // The workshop standing sets it (flow fixes §8); starting it does not.
+    const built = settleBuildings({ ...profile(), buildings: { workshop: { state: 'building', startedAt: 0 } }, roomsExplored: 12 });
+    expect(built.buildings.workshop.state).toBe('built');
+    expect(built.story.flags.ravineCalling).toBe(true);
+    const building = settleBuildings({ ...profile(), buildings: { workshop: { state: 'building', startedAt: 0 } }, roomsExplored: 11 });
+    expect(building.story.flags.ravineCalling).toBe(false);
+    // Not once the ravine is already heard.
+    const heard = { ...profile(), story: { ...newStory(), flags: { ...newStory().flags, ravineHeard: true } } };
+    expect(settleBuildings({ ...heard, buildings: { workshop: { state: 'building', startedAt: 0 } }, roomsExplored: 12 }).story.flags.ravineCalling).toBe(false);
   });
 });
 
-describe('the bridge', () => {
-  it('is closed before Odda and open after, while storyBridge.afterOdda is on', () => {
-    expect(bridgeOpen({ story: newStory() })).toBe(false);
-    expect(bridgeOpen({ story: { ...newStory(), flags: { ...newStory().flags, escaped: true, cellarCleared: true } } })).toBe(false);
-    expect(bridgeOpen({ story: { ...newStory(), flags: { ...newStory().flags, oddaRescued: true } } })).toBe(true);
+describe('currentObjective', () => {
+  type Flags = ReturnType<typeof newStory>['flags'];
+  const at = (flags: Partial<Flags>, over: { workshop?: 'none' | 'building' | 'built'; startedAt?: number; roomsExplored?: number; delivered?: number; larderDone?: boolean } = {}) => {
+    const story = {
+      ...newStory(),
+      flags: { ...newStory().flags, ...flags },
+      quests: { larder: { delivered: over.delivered ?? 0, done: over.larderDone ?? (over.delivered ?? 0) >= 40 } },
+    };
+    return {
+      story,
+      buildings: { workshop: over.workshop === 'building' ? { state: 'building' as const, startedAt: over.startedAt ?? 0 } : { state: (over.workshop ?? 'none') as 'none' | 'built' } },
+      roomsExplored: over.roomsExplored ?? 0,
+    } as never;
+  };
+
+  it('walks the rows in order: cellar, trail, woods, Tamsin, workshop, building, ravine, larder, kitchen', () => {
+    expect(currentObjective(at({}))).toBe(objectiveLines.cellar);
+    expect(currentObjective(at({ cellarCleared: true }))).toBe(objectiveLines.trail);
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true }))).toBe(objectiveLines.woods);
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, tamsinHeard: true }))).toBe(objectiveLines.tamsin);
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, tamsinHeard: true, tamsinRescued: true }))).toBe(objectiveLines.workshopCost(60, 10));
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, tamsinRescued: true }, { workshop: 'building', startedAt: 2, roomsExplored: 7 }))).toBe(objectiveLines.building(7));
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, tamsinRescued: true, ravineHeard: true }, { workshop: 'built' }))).toBe(objectiveLines.ravine);
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, tamsinRescued: true, ravineHeard: true, marrowRescued: true }, { workshop: 'built', delivered: 18 }))).toBe(objectiveLines.larder(18, 40));
+    expect(currentObjective(at({ cellarCleared: true, oddaRescued: true, woodsFirstDone: true, kitchenOpen: true, marrowRescued: true }, { delivered: 40, larderDone: true }))).toBe(objectiveLines.kitchen);
   });
 });
 
@@ -171,12 +186,10 @@ describe('the voiced intro narration', () => {
     expect(storySequences.oddaRescue).toEqual(['odda-rescue-1', 'odda-1', 'odda-rescue-2']);
     expect(storySequences.oddaHall).toEqual(['odda-2', 'odda-3', 'odda-4']);
     for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall]) expect(storyCards[id]).toBeDefined();
-    // Every card has a voice slot: the speaker's, or the captain's for the narration (first-recruit aside;
-    // Tamsin's cry is his voice before he has a name).
-    for (const card of Object.values(storyCards).filter((c) => c.id !== 'first-recruit' && c.id !== 'tamsin-cry')) {
+    // Every card has a voice slot: the speaker's, or the captain's for the narration (first-recruit aside).
+    for (const card of Object.values(storyCards).filter((c) => c.id !== 'first-recruit')) {
       expect(card.voiceName).toBe(card.speaker === null ? 'captain' : card.speaker.toLowerCase());
     }
-    expect(storyCards['tamsin-cry'].voiceName).toBe('tamsin');
     // Odda's cards are recorded, and saved by id, so no clip id is ever persisted.
     for (const id of [...storySequences.oddaRescue, ...storySequences.oddaHall, 'kitchen-1', 'kitchen-2']) {
       expect(storyCards[id].voice).toBeDefined();
@@ -184,9 +197,18 @@ describe('the voiced intro narration', () => {
     }
     for (const line of [...oddaTeaseLines, larderTeaseLine]) expect(teaseCard(line).voice).toBeDefined();
     // Tamsin's three beats (the woods, the rescue, the hall) are all recorded.
-    for (const id of [...storySequences.tamsinCry, ...storySequences.tamsinFound, ...storySequences.tamsin, ...storySequences.tamsinHall]) {
+    for (const id of [...storySequences.tamsinFound, ...storySequences.tamsin, ...storySequences.tamsinHall]) {
       expect(storyCards[id].voice).toBeDefined();
     }
+    // The new flow-fix cards ship text-only: a voiceName with no clip yet.
+    for (const id of ['woods-deeper-1', 'tamsin-stone-1', 'marrow-3', 'one-eye-1']) {
+      expect(storyCards[id].voiceName).toBeDefined();
+      expect(storyCards[id].voice).toBeUndefined();
+    }
+    // No cry: "cries" belong to the ravine and Marrow now.
+    expect(storyCards['tamsin-cry']).toBeUndefined();
+    expect(Object.values(storySequences).flat()).not.toContain('tamsin-cry');
+    expect(storySequences.marrow).toEqual(['marrow-1', 'marrow-2', 'marrow-3']);
   });
 });
 

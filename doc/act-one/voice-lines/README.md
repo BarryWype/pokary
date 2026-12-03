@@ -46,16 +46,16 @@ All 12 are recorded and wired.
 
 | Line | Card | File |
 |---|---|---|
-| 1 | `tamsin-cry` | `assets/audio/narration/tamsin_cry.m4a` |
-| 2 | `tamsin-found-2` | `assets/audio/narration/tamsin_found_2.m4a` |
-| 3 | `tamsin-1` | `assets/audio/narration/tamsin_1.m4a` |
-| 4 | `tamsin-2` | `assets/audio/narration/tamsin_2.m4a` |
-| 5 | `tamsin-hall-1` | `assets/audio/narration/tamsin_hall_1.m4a` |
-| 6 | `tamsin-hall-2` | `assets/audio/narration/tamsin_hall_2.m4a` |
-| 7 | `tamsin-hall-3` | `assets/audio/narration/tamsin_hall_3.m4a` |
+| 1 | `tamsin-found-2` | `assets/audio/narration/tamsin_found_2.m4a` |
+| 2 | `tamsin-1` | `assets/audio/narration/tamsin_1.m4a` |
+| 3 | `tamsin-2` | `assets/audio/narration/tamsin_2.m4a` |
+| 4 | `tamsin-hall-1` | `assets/audio/narration/tamsin_hall_1.m4a` |
+| 5 | `tamsin-hall-2` | `assets/audio/narration/tamsin_hall_2.m4a` |
+| 6 | `tamsin-hall-3` | `assets/audio/narration/tamsin_hall_3.m4a` |
 
-The cry plays on the woods map after the first room explored, `tamsin-found-1` (the captain) and `tamsin-found-2`
-when his room comes into view, `tamsin-1`/`2` on the rescue's summary, and the hall cards on the first hall view after.
+`tamsin-cry` is gone (flow fixes: "cries" belong to the ravine and Marrow): drop its line and file. `tamsin-found-1`
+(the captain) and `tamsin-found-2` now play at the start of a woods run with his room, `tamsin-1`/`2` on the rescue's
+summary, and the hall cards on the first hall view after.
 `tamsin-hall-3` says the workshop's price (60 gold, 10 timber): re-record it if `buildings.workshop.cost` changes.
 
 ## marrow.txt (`--voice marrow`)
@@ -64,14 +64,26 @@ when his room comes into view, `tamsin-1`/`2` on the rescue's summary, and the h
 |---|---|---|
 | 1 | `marrow-1` | `assets/audio/narration/marrow_1.m4a` |
 | 2 | `marrow-2` | `assets/audio/narration/marrow_2.m4a` |
+| 3 | `marrow-3` | to record |
+
+## To record (flow fixes, doc/design/act-one-flow-fixes-prompt.md)
+
+Text-only for now (a `voiceName` with no `voice` clip):
+
+| Voice | Card | Line |
+|---|---|---|
+| captain | `woods-deeper-1` | "The trail runs on past where we turned back last time. We could go further. Bring meat for a fire." |
+| captain | `one-eye-1` | "Those tracks. Something big hunts these woods." |
+| tamsin | `tamsin-stone-1` | "Done, and not a splinter out of place. Next I'll want stone for the inn, and there's none on this side of the ravine. Folk say it's not safe down there." |
+| marrow | `marrow-3` | "A cart's a start. Get your carpenter to knock me up some shelves, and you'll see what I can really sell." |
 
 ## Already recorded
 
 | Voice | Cards | Files |
 |---|---|---|
-| captain | `intro-1` to `intro-6`, `escape-3`, `cellar-1`, `odda-rescue-1`, `odda-rescue-2`, `tamsin-found-1` | `intro_1..6.m4a`, `escape_3.m4a`, `cellar_1.m4a`, `odda_rescue_1.m4a`, `odda_rescue_2.m4a`, `tamsin_found_1.m4a` |
+| captain | `intro-1` to `intro-6`, `escape-3`, `cellar-1`, `odda-rescue-1`, `odda-rescue-2`, `tamsin-found-1`, `woods-families-1`, `woods-families-2`, `woods-wild-1` | `intro_1..6.m4a`, `escape_3.m4a`, `cellar_1.m4a`, `odda_rescue_1.m4a`, `odda_rescue_2.m4a`, `tamsin_found_1.m4a`, `woods_families_1/2.m4a`, `woods_wild_1.m4a` |
 | odda | `odda-1` to `odda-4`, `kitchen-1`, `kitchen-2`, the teases, `ravine-lockpick-1` | `odda_1..4.m4a`, `kitchen_1/2.m4a`, `tease_1..4.m4a`, `tease_larder.m4a`, `ravine_lockpick_1.m4a` |
-| tamsin | `tamsin-cry`, `tamsin-found-2`, `tamsin-1`, `tamsin-2`, `tamsin-hall-1` to `tamsin-hall-3` | `tamsin_cry.m4a`, `tamsin_found_2.m4a`, `tamsin_1/2.m4a`, `tamsin_hall_1..3.m4a` |
+| tamsin | `tamsin-found-2`, `tamsin-1`, `tamsin-2`, `tamsin-hall-1` to `tamsin-hall-3` | `tamsin_found_2.m4a`, `tamsin_1/2.m4a`, `tamsin_hall_1..3.m4a` |
 | marrow | `marrow-1`, `marrow-2` | `marrow_1.m4a`, `marrow_2.m4a` |
 | hero_female / hero_male | `escape-2` (picked from the leader's name, `femaleNames`) | `escape_2_f.m4a`, `escape_2_m.m4a` |
 

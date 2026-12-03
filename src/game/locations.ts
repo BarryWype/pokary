@@ -1,7 +1,13 @@
-import { bridgeOpen, dungeonsHint, storyLocationDone } from '@/content/story';
+import { dungeonById } from '@/content/dungeons';
+import type { FamilyId } from '@/content/families';
+import { dungeonsHint, storyLocationDone } from '@/content/story';
 import { locations, type LocationDef } from '@/content/locations';
 
+import { answersMemberOf } from './expeditions/simulate';
 import type { Profile } from './profile';
+import { partyMember } from './team/team';
+import { heroAnswers } from './threats/answers';
+import { familyCount } from './threats/score';
 
 // Which locations the guild can set out to (doc/design/new-dungeons-prompt.md
 // §4, and act-one-part-1 §2): each location's `unlock` conditions, checked
@@ -27,13 +33,14 @@ export const isStoryDone = (profile: Pick<Profile, 'story'>, location: LocationD
 };
 
 /**
- * The Set Out list per story stage. Before Odda (the bridge closed) only the
- * open story places show — locked locations aren't shown at all. After Odda
- * the list is as it has always been: every location, the locked ones dimmed
- * behind their padlocks. Done story locations never show.
+ * The Set Out list per story stage. Before Act II (`actTwo` unset) only open
+ * locations show — locked ones aren't shown at all, so no padlocked cards sit
+ * in Act I (flow fixes §1): the cellar, the trail, the woods and the ravine.
+ * Once Act II opens, the list is every location, the locked ones dimmed behind
+ * their padlocks. Done story locations never show.
  */
 export function setOutLocations(profile: Profile): LocationDef[] {
-  if (!bridgeOpen(profile)) return unlockedLocations(profile).filter((l) => !isStoryDone(profile, l));
+  if (!profile.story.flags.actTwo) return unlockedLocations(profile).filter((l) => !isStoryDone(profile, l));
   return locations.filter((l) => !isStoryDone(profile, l));
 }
 
@@ -59,3 +66,31 @@ export const dungeonsHintDue = (profile: Pick<Profile, 'story'>): boolean => {
   const { flags, seenCards } = profile.story;
   return flags.cellarCleared && !flags.oddaRescued && seenCards.includes('cellar-1') && !seenCards.includes(dungeonsHint.id);
 };
+
+/**
+ * The foes a location can field, by id, for its Set Out card: its pools' fights
+ * and bosses, a story map's camp guard instead, or an endless location's bands
+ * and elite (no pool boss, there is none).
+ */
+export function locationFoes(location: LocationDef): string[] {
+  if (location.endless) {
+    const { bands, beyond, elite } = location.endless;
+    return [...new Set([...bands.flatMap((band) => band.flatMap((e) => e.mobs.map((m) => m.mobId))), ...beyond.map((m) => m.mobId), ...elite.enemies])];
+  }
+  const foes = location.pools.flatMap((id) => {
+    const d = dungeonById[id];
+    return [...d.encounters.flatMap((e) => (e.type === 'fight' ? e.mobs.map((m) => m.mobId) : [])), d.boss.id];
+  });
+  // A story map's camp shows its own guard, not the pool's boss.
+  if (location.endRoom) foes.push(...location.endRoom.enemies);
+  return [...new Set(foes)];
+}
+
+/** How many tags of a family the guild's current squad brings (class, gear and bonuses), as a level 1 threat counts them. */
+export function squadFamilyTags(profile: Pick<Profile, 'roster' | 'squad'>, family: FamilyId): number {
+  const answers = profile.squad.flatMap((slot) => {
+    const hero = profile.roster.heroes.find((h) => h.id === slot.heroId);
+    return hero ? [heroAnswers(answersMemberOf(partyMember(profile.roster, hero)))] : [];
+  });
+  return familyCount(answers, family, 1);
+}

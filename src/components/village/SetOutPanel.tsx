@@ -7,14 +7,13 @@ import { useFxQueue } from '@/components/fx/useFxQueue';
 import { GameIcon } from '@/components/GameIcon';
 import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
-import { dungeonById } from '@/content/dungeons';
 import { bossById, mobById } from '@/content/enemies';
-import { familyById, familyOfThreat } from '@/content/families';
+import { familyById, familyOfThreat, familyRules } from '@/content/families';
 import { dungeonFx } from '@/content/fx';
 import { locationById, locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { storyRules } from '@/content/story';
-import { isUnlocked, markUnlocksSeen, newlyUnlocked, setOutLocations } from '@/game/locations';
+import { storyRules, workshopRules } from '@/content/story';
+import { isUnlocked, locationFoes, markUnlocksSeen, newlyUnlocked, setOutLocations, squadFamilyTags } from '@/game/locations';
 import type { Profile } from '@/game/profile';
 import type { ThreatId } from '@/game/types';
 import { useGameStore } from '@/store/gameStore';
@@ -60,12 +59,7 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.cleared, profile?.buildings, location.id]);
   if (!profile) return null;
-  const foes = location.pools.flatMap((id) => {
-    const d = dungeonById[id];
-    return [...d.encounters.flatMap((e) => (e.type === 'fight' ? e.mobs.map((m) => m.mobId) : [])), d.boss.id];
-  });
-  // A story map's camp shows its own guard, not the pool's boss.
-  if (location.endRoom) foes.push(...location.endRoom.enemies);
+  const foes = locationFoes(location);
   const names = [...new Set(foes)].map((id) => (mobById[id] ?? bossById[id]).name);
   const torches = location.torches ?? runRules.torches;
   const lines = unlockLines(profile, location);
@@ -94,19 +88,30 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
           <View style={styles.meter}>
             <View style={[styles.meterFill, { width: `${Math.min(100, (profile.story.quests.larder.delivered / storyRules.larderGoal) * 100)}%` }]} />
           </View>
-          <Text style={styles.muted}>{`Odda’s larder · ${profile.story.quests.larder.delivered} / ${storyRules.larderGoal}`}</Text>
+          <Text style={styles.muted}>{`Odda’s larder · ${profile.story.quests.larder.delivered} / ${storyRules.larderGoal} meat`}</Text>
         </View>
+      ) : null}
+      {/* A torch bundle waiting at the workshop rides the next woods or ravine run (flow fixes §8). */}
+      {profile.torchBundle && (location.id === 'huntingWoods' || location.id === 'ravine') ? (
+        <Text style={styles.muted}>{`+${workshopRules.torchBundle.torches} torches on the next run`}</Text>
       ) : null}
       <Text style={styles.heading}>Threats you may meet</Text>
       {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {
         const family = familyById[familyOfThreat(id)];
         return (
-          <View key={id} style={styles.row}>
+          // Short enough for a phone's width ("answered by" pushed the squad count off the card); wraps if it must.
+          <View key={id} style={[styles.row, styles.threatRow]} accessibilityLabel={`${threatById[id].name}, answered by ${family.name}`}>
             <GameIcon emoji={threatById[id].emoji} icon={threatById[id].icon} size={22} />
             <Text style={styles.threat}>{threatById[id].name}</Text>
-            <Text style={styles.muted}>answered by</Text>
+            <Text style={styles.muted}>→</Text>
             <GameIcon emoji={family.emoji} icon={family.icon} size={20} />
             <Text style={styles.muted}>{family.name}</Text>
+            {/* The current squad's tags of that family against its first level, so the card teaches what to bring. */}
+            {profile.squad.length > 0 ? (
+              <Text style={[styles.muted, squadFamilyTags(profile, family.id) >= familyRules.levels[0] && styles.met]}>
+                {`· squad ${Math.min(squadFamilyTags(profile, family.id), familyRules.levels[0])}/${familyRules.levels[0]}`}
+              </Text>
+            ) : null}
           </View>
         );
       })}
@@ -141,6 +146,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 26 },
   heading: { fontSize: 18, marginTop: 4 },
+  threatRow: { flexWrap: 'wrap', rowGap: 2 },
   threat: { fontSize: 17, minWidth: 80 },
   muted: { color: ui.textMuted },
   advice: { color: ui.text, fontSize: 15 },

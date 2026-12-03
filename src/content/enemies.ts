@@ -140,8 +140,9 @@ const S = {
   banditStockadeBoss: strength(1, D('banditStockadeBoss', 3.77)),
   // The Hunting Woods' own tier 1 pool (act-one-part-2 §2): tier 1 copies of the wolf den's, the boar thicket's and the rat cellar's mobs. Tuned with scripts/pace so a level 1 squad clears a full map with a little damage.
   forestEdge: strength(1, D('forestEdge', 4.5)),
-  // The Ravine's own tier 1 pool (act-one-part-3 §3): tier 1 copies of the spider burrow's and the smugglers' cove's mobs, one rung above the woods. PLACEHOLDER, re-tune after cooldowns (scripts/pace/ravine.ts).
-  ravineDepths: strength(1, D('ravineDepths', 5.0)),
+  // The Ravine's own tier 1 pool (act-one-part-3 §3): tier 1 copies of the spider burrow's and the smugglers' cove's mobs, one rung above the woods.
+  // 5.0 → 7.5 after the cooldowns (difficulty pass, scripts/pace/act-one.ts, level 2): rooms win about 96% and cost about a sixth of the squad's HP.
+  ravineDepths: strength(1, D('ravineDepths', 7.5)),
   // Tier 2
   wolfDen: strength(2, D('wolfDen', 4.14)),
   barrowMounds: strength(2, D('barrowMounds', 3.32)),
@@ -222,7 +223,9 @@ export const mobs: MobDef[] = [
   mob('forestThornPiglet', 'thorn piglet', S.forestEdge, 8, 3, ['beast'], 'grass'),
   mob('forestWildBoar', 'wild boar', S.forestEdge, 14, 4, ['beast'], 'grass', 'slow'),
   mob('forestGiantRat', 'giant rat', S.forestEdge, 8, 3, ['beast'], undefined, 'fast'),
-  // Old one-eye, the woods' X room: about 40 HP and 6 damage before the room's scale. PLACEHOLDER, tune.
+  // The deep woods' own (endless woods): a boar that doesn't stop.
+  mob('forestBerserkBoar', 'berserk boar', S.forestEdge, 20, 6, ['beast'], 'grass'),
+  // Old one-eye, the deep woods' roaming elite (endless woods): about 40 HP and 6 damage. PLACEHOLDER, tune.
   mob('oldOneEye', 'old one-eye', S.forestEdge, 40, 6, ['beast'], undefined, 'fast'),
   // The Ravine's tier 1 copies (act-one-part-3 §3): the spider burrow's and the smugglers' cove's mobs, same names and art, a pool id of their own, at the ravine's strength. PLACEHOLDER, re-tune after cooldowns.
   mob('ravineWebling', 'webling', S.ravineDepths, 8, 3, ['vermin', 'beast'], undefined, 'fast'),
@@ -230,7 +233,7 @@ export const mobs: MobDef[] = [
   mob('ravineBroodGuard', 'brood guard', S.ravineDepths, 18, 5, ['vermin', 'beast']),
   mob('ravineCutpurse', 'cutpurse', S.ravineDepths, 8, 3, ['humanoid'], undefined, 'fast'),
   mob('ravineSmuggler', 'smuggler', S.ravineDepths, 14, 4, ['humanoid']),
-  // The brood mother, the ravine's X room: about 45 HP and 6 damage before the room's scale — base × ravineDepths × endRoom.scale, nothing else. PLACEHOLDER, re-tune after cooldowns.
+  // The brood mother, the ravine's X room: about 45 HP and 6 damage before the room's scale — base × ravineDepths × endRoom.scale, nothing else.
   mob('ravineBroodMother', 'brood mother', S.ravineDepths, 45, 6, ['beast', 'vermin']),
   mob('barrowRat', 'barrow rat', S.barrowMounds, 8, 3, ['beast'], undefined, 'fast'),
   mob('barrowWight', 'barrow wight', S.barrowMounds, 14, 4, ['spirit', 'undead'], undefined, 'normal', 'magic'),
@@ -418,6 +421,17 @@ export const clockSpeedOf = (def: MobDef | BossDef, tier: number, isBoss = false
 /** Whether an enemy's hit is a big one that telegraphs with a wind-up: a blast charge, brute and caster hits, and a boss's specials. */
 export const isBigHit = (def: MobDef | BossDef, isBoss = false): boolean =>
   isBoss || 'effect' in def ? (def as BossDef).effect === 'sweep' : !!def.blast || archetypeOf(def) === 'brute' || archetypeOf(def) === 'caster';
+
+/**
+ * The kind of move an enemy's intent shows (the badge frame's colour): a plain hit, a heavy or area blow
+ * (a wind-up, a sweep, a thrown charge), a debuff on a hero, or a move that helps its own side (the Toll).
+ * No enemy move only debuffs yet: a water hit's chill rides on a plain hit.
+ */
+export type EnemyMove = 'hit' | 'heavy' | 'area' | 'debuff' | 'support';
+
+/** The move an enemy's next attack makes: a boss's sweep and a thrown charge reach everyone, the other big hits land heavy. */
+export const moveOf = (def: MobDef | BossDef, isBoss = false): EnemyMove =>
+  def.blast || ((isBoss || 'effect' in def) && (def as BossDef).effect === 'sweep') ? 'area' : isBigHit(def, isBoss) ? 'heavy' : 'hit';
 
 /** The name the fight ticker shows while an enemy winds up. */
 export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {

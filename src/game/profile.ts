@@ -4,13 +4,12 @@ import { itemById } from '@/content/lookup';
 import type { MaterialId } from '@/content/materials';
 import { baseClasses, rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
 import { shopPrices } from '@/content/shop';
-import { storyRules } from '@/content/story';
 
 import type { SquadSlot } from './dungeon/run';
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
 import { heroOffer, recruit, type Recruit } from './roster/recruit';
-import { markRavineCalling, markTamsinHeard, newStory, storyAfterRun, type StoryState } from './story';
+import { markTamsinHeard, newStory, storyAfterRun, type StoryState } from './story';
 import { addXp, healingPotion, heroStats } from './team/team';
 import { isKnockedOut } from './taverns/heal';
 import type { GearDef, InnTier, Roster } from './types';
@@ -51,8 +50,10 @@ export type Profile = {
   shop: ShopState;
   /** Bosses beaten per location id (what unlocks the next locations). */
   cleared: Record<string, number>;
-  /** Materials banked from runs (iron ore from the Collapsed Mine, provisions and timber from the Hunting Woods). */
+  /** Materials banked from runs (iron ore from the Collapsed Mine, meat and timber from the Hunting Woods, provisions cooked at the kitchen). */
   materials: Record<MaterialId, number>;
+  /** A torch bundle waiting from the workshop: spent by the next woods or ravine run. */
+  torchBundle: boolean;
   /** Location ids whose unlock glint has already been shown. */
   seenUnlocks: string[];
   /** Whether the map's legend has been shown on a first visit. Saves from before it have none: not yet shown. */
@@ -85,7 +86,8 @@ export function newProfile(offer: Recruit[], picked: string[], seed: string): Pr
     roomsExplored: 0,
     shop: { tier: 0, stock: {}, gear: [], restockedAt: 0 },
     cleared: {},
-    materials: { ore: 0, provisions: 0, timber: 0, stone: 0 },
+    materials: { ore: 0, meat: 0, provisions: 0, timber: 0, stone: 0 },
+    torchBundle: false,
     seenUnlocks: [],
     seed,
   };
@@ -204,23 +206,14 @@ export function bankRun(profile: Profile, run: RunState): Profile {
   if (run.status === 'won') cleared[run.map.locationId] = (cleared[run.map.locationId] ?? 0) + 1;
   const materials = { ...profile.materials };
   if (kept) for (const [id, n] of Object.entries(run.loot.materials)) materials[id as MaterialId] = (materials[id as MaterialId] ?? 0) + n;
-  // Tamsin is heard of once the provisions brought home in total reach the mark.
-  story = markTamsinHeard(story, materials.provisions ?? 0);
-  // The ravine starts calling once the provisions brought home reach the cries' mark (act-one-part-3 §2; the workshop is the other trigger).
-  story = markRavineCalling(story, materials.provisions ?? 0);
-  // The story recruits: the free one on the first woods run banked (won, left or wiped), then a wanderer every wandererRooms rooms.
+  // Tamsin is heard of once the meat brought home in total reach the mark.
+  story = markTamsinHeard(story, materials.meat ?? 0);
+  // The story recruits: the free one on the first woods run banked (won, left or wiped). Any banked woods run also ends the first-run stretch rule.
   let recruits = story.recruits;
   if (run.map.locationId === 'huntingWoods' && !recruits.firstOffered) {
-    recruits = { ...recruits, firstOffered: true, wandererAt: roomsExplored + storyRules.wandererRooms };
+    recruits = { ...recruits, firstOffered: true };
+    story = { ...story, flags: { ...story.flags, woodsFirstDone: true } };
   }
-  // A wanderer waits at the door when one is due, until the kitchen opens; an unhired one is replaced at the next interval.
-  if (recruits.firstOffered && !story.flags.kitchenOpen && recruits.wandererAt !== null && roomsExplored >= recruits.wandererAt) {
-    const rng = createRng(`${profile.seed}|wanderer|${roomsExplored}`);
-    const classId = baseClasses[rng.int(0, baseClasses.length - 1)];
-    recruits = { ...recruits, wanderer: recruit(`w${roomsExplored}`, classId, `${profile.seed}|wanderer|${roomsExplored}`), wandererAt: roomsExplored + storyRules.wandererRooms };
-  }
-  // The kitchen open: wanderers stop coming, and the one at the door goes home.
-  if (story.flags.kitchenOpen) recruits = { ...recruits, wanderer: null, wandererAt: null };
   story = { ...story, recruits };
   // The regular tavern offer opens only once the kitchen is (the bridge no longer gates hiring).
   const offer = story.flags.kitchenOpen ? tavernOffer(profile.seed, runsPlayed) : [];
@@ -287,19 +280,6 @@ export const rosterCap = (profile: Pick<Profile, 'innTier'>) => rosterCapByInnTi
 
 /** Whether the roster has no room left: a full guild can't hire, but keeps whoever it has, even over the cap. */
 export const rosterFull = (profile: Profile) => profile.roster.heroes.length >= rosterCap(profile);
-
-/** Hires the wanderer at the door for gold; refused when gold is short, the roster full, or there's no wanderer. */
-export function hireWanderer(profile: Profile): Profile {
-  const wanderer = profile.story.recruits.wanderer;
-  const cost = recruitCost(profile);
-  if (!wanderer || rosterFull(profile) || profile.gold < cost) return profile;
-  return {
-    ...profile,
-    gold: profile.gold - cost,
-    roster: { heroes: [...profile.roster.heroes, wanderer.hero], gear: [...profile.roster.gear, ...wanderer.gear] },
-    story: { ...profile.story, recruits: { ...profile.story.recruits, wanderer: null } },
-  };
-}
 
 /** Hires one of the free recruits; refused while the roster is full, and the offer waits for room. */
 export function claimRecruit(profile: Profile, index: number): Profile {

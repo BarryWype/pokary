@@ -24,7 +24,7 @@ import { locationById } from '@/content/locations';
 import { itemById } from '@/content/lookup';
 import { portraits } from '@/content/story';
 import { specials } from '@/content/specials';
-import { enemyLooks, fightArt, fightSpeeds, roomLooks } from '@/content/ui';
+import { enemyLooks, fightArt, fightSpeeds, intentLooks, roomLooks } from '@/content/ui';
 import * as rules from '@/game/dungeon/run';
 import type { FightEvent, PlayerAction, Row } from '@/game/expeditions/simulate';
 import { autoTarget, outcome, replay, specialTarget, step, view as viewOf, type FightState, type FightView } from '@/game/fight/fight';
@@ -44,7 +44,7 @@ const PULSE_MS = 300;
 
 /** The round's events, summed per hero and enemy: damage taken, healing, falls. */
 function flashesOf(events: FightEvent[]) {
-  const sums = new Map<string, { hurt: number; heal: number; down: boolean; mound: boolean; dodge: boolean }>();
+  const sums = new Map<string, { hurt: number; heal: number; down: boolean; mound: boolean; dodge: boolean; stole?: string }>();
   const at = (key: string) => sums.get(key) ?? sums.set(key, { hurt: 0, heal: 0, down: false, mound: false, dodge: false }).get(key)!;
   for (const e of events) {
     if (e.kind === 'hit') at(`e${e.enemy}`).hurt += e.amount;
@@ -54,15 +54,76 @@ function flashesOf(events: FightEvent[]) {
     else if (e.kind === 'undeadDown') at(`e${e.enemy}`).mound = true;
     else if (e.kind === 'heroDown') at(`h${e.hero}`).down = true;
     else if (e.kind === 'dodge') at(`h${e.hero}`).dodge = true;
+    else if (e.kind === 'stole') at(`h${e.hero}`).stole = e.itemId ? '+1 item' : `+${e.gold} gold`;
   }
   const flashes: Record<string, Flash> = {};
   for (const [key, s] of sums) {
     if (s.down) flashes[key] = s.mound ? { text: 'mound', color: ui.keyword } : { text: 'down', color: ui.danger };
+    // A Steal's haul floats over the thief, ahead of a scratch taken the same moment.
+    else if (s.stole) flashes[key] = { text: s.stole, color: ui.gild };
     else if (s.hurt > 0) flashes[key] = { text: `-${Math.round(s.hurt)}`, color: ui.danger };
     else if (s.heal > 0) flashes[key] = { text: `+${Math.round(s.heal)}`, color: ui.goodText };
     else if (s.dodge) flashes[key] = { text: 'dodge', color: ui.gild };
   }
   return flashes;
+}
+
+/** Space between the dots of an intent's target line, and a dot's side. */
+const DOT_GAP = 6;
+const DOT = 2;
+
+/** A thin dotted line from an enemy to the hero its intent aims at, drawn under the tokens. */
+function DottedLine({ from, to, color }: { from: { x: number; y: number }; to: { x: number; y: number }; color: string }) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const count = Math.floor(length / DOT_GAP);
+  return (
+    <>
+      {Array.from({ length: count + 1 }, (_, i) => {
+        const t = count === 0 ? 0 : i / count;
+        return (
+          <View
+            key={i}
+            style={[styles.dot, { left: from.x + (to.x - from.x) * t - DOT / 2, top: from.y + (to.y - from.y) * t - DOT / 2, backgroundColor: color }]}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * An enemy's intent over its token: who it aims at and how hard, in a frame coloured by the move. The number is
+ * the average hit after the hero's defences, coloured by damage type, red when it would knock the hero out; a
+ * sweep or a charge shows its hardest hit.
+ */
+function IntentBadge({ enemy, heroes }: { enemy: FightView['enemies'][number]; heroes: FightView['heroes'] }) {
+  const preview = enemy.preview;
+  const target = enemy.intent !== 'all' && enemy.intent && preview?.move !== 'area' ? heroes[enemy.intent.hero] : undefined;
+  const hits = preview?.hits ?? [];
+  const hardest =
+    hits.length > 0
+      ? {
+          damage: Math.max(...hits.map((hit) => hit.damage)),
+          lethal: hits.some((hit) => hit.damage > 0 && hit.damage >= (heroes[hit.hero]?.hp ?? Infinity)),
+        }
+      : null;
+  const move = preview?.move ?? 'hit';
+  return (
+    <View style={[styles.intentFrame, { borderColor: intentLooks.move[move] }]}>
+      {move === 'support' ? (
+        <GameIcon emoji="🔔" size={14} />
+      ) : target ? (
+        <GameIcon emoji={heroClasses[target.classId].emoji} icon={heroClasses[target.classId].icon} size={14} />
+      ) : (
+        <Text style={styles.intentAll}>all</Text>
+      )}
+      {hardest && !enemy.staggered ? (
+        <Text testID="intent-damage" style={[styles.intentDamage, { color: hardest.lethal ? intentLooks.lethal : intentLooks.damage[preview!.damageType] }]}>
+          {String(Math.round(hardest.damage))}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 /** The round's specials and consumables, as ticker lines. */
@@ -72,6 +133,8 @@ function linesOf(events: FightEvent[], names: string[], enemyNames: string[]) {
       ? [`${names[e.hero]}: ${specials[e.specialId].name}`]
       : e.kind === 'specialFailed'
         ? [`${names[e.hero]}: ${specials[e.specialId].name} failed`]
+        : e.kind === 'stole'
+          ? [`${names[e.hero]} steals ${e.itemId ? `a ${itemById[e.itemId].name}` : `${e.gold} gold`} from ${enemyNames[e.enemy]}`]
         : e.kind === 'consumable'
           ? [`${names[e.hero]} uses ${itemById[e.itemId].name}`]
           : e.kind === 'revive'
@@ -499,9 +562,16 @@ export default function Fight() {
   const queue = useCallback((action: PlayerAction) => setQueue([...queued.current, action]), [setQueue]);
   /** Where each hero token sits in the hero column, before its lane's offset. */
   const tokenBoxes = useRef<Record<string, LayoutRectangle>>({});
-  const layoutToken = useCallback((heroId: string, box: LayoutRectangle) => {
-    tokenBoxes.current[heroId] = box;
-  }, []);
+  /** Where the field's columns, hero tokens and enemy slots sit, for the intents' target lines. */
+  const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
+  const layoutBox = useCallback((key: string, box: LayoutRectangle) => setBoxes((old) => ({ ...old, [key]: box })), []);
+  const layoutToken = useCallback(
+    (heroId: string, box: LayoutRectangle) => {
+      tokenBoxes.current[heroId] = box;
+      layoutBox(`h:${heroId}`, box);
+    },
+    [layoutBox],
+  );
   /** A dropped hero: onto another hero swaps their lanes; anywhere else moves the hero alone into `lane`. */
   const dropHero = useCallback(
     (heroId: string, dx: number, dy: number, lane: Row): Row => {
@@ -628,6 +698,28 @@ export default function Fight() {
 
   const crowd = view.enemies.length > 4;
   const stepMs = fightRules.tickMs / speed;
+  const heroSize = compact ? TOKEN.short : TOKEN.tall;
+  const enemySize = (enemy: FightView['enemies'][number]) =>
+    enemy.isBoss ? (compact ? ENEMY.shortBoss : ENEMY.boss) : crowd ? ENEMY.crowd : compact ? ENEMY.short : ENEMY.tall;
+  // Each single-target intent's line: from the enemy token's left edge to its hero token's right edge, in the field's overlay.
+  const targetLines = view.enemies.flatMap((enemy, i) => {
+    const hit = enemy.preview?.hits.length === 1 && enemy.preview.move !== 'area' ? enemy.preview.hits[0] : null;
+    const hero = hit ? lanes[hit.hero] : undefined;
+    const [overlay, heroCol, enemyCol, slot] = [boxes.overlay, boxes.heroes, boxes.enemies, boxes[`e${i}`]];
+    const token = hero ? boxes[`h:${hero.heroId}`] : undefined;
+    if (enemy.hp <= 0 || !hero || hero.out || !overlay || !heroCol || !enemyCol || !slot || !token) return [];
+    const tokenSize = hero.ally ? Math.round(heroSize * 0.72) : heroSize;
+    const offset = (hero.row === 'front' ? FRONT_OFFSET : 0) - (hero.ally ? 30 : 0);
+    const size = enemySize(enemy);
+    return [
+      {
+        key: i,
+        color: intentLooks.damage[enemy.preview!.damageType],
+        from: { x: enemyCol.x + slot.x + (slot.width - size) / 2 - 4 - overlay.x, y: enemyCol.y + slot.y + size / 2 - overlay.y },
+        to: { x: heroCol.x + token.x + offset + (token.width + tokenSize) / 2 + 4 - overlay.x, y: heroCol.y + token.y + tokenSize / 2 + 4 - overlay.y },
+      },
+    ];
+  });
 
   const clockButton = (label: string, emoji: string, on: boolean, press: () => void) => (
     <BronzeFrame size="small" frameKey={`fight|clock|${label}`}>
@@ -656,7 +748,13 @@ export default function Fight() {
 
       <BronzeFrame size="large" frameKey="fight|field" style={styles.fieldFrame}>
         <View style={[styles.field, { paddingVertical: compact ? 14 : 28 }]}>
-          <View style={[styles.heroes, { gap: compact ? 6 : 12 }]}>
+          {/* Under the tokens: each enemy's dotted line to the hero it aims at, in its damage type's colour. */}
+          <View style={styles.lines} pointerEvents="none" onLayout={(e) => layoutBox('overlay', e.nativeEvent.layout)}>
+            {targetLines.map((line) => (
+              <DottedLine key={line.key} from={line.from} to={line.to} color={line.color} />
+            ))}
+          </View>
+          <View style={[styles.heroes, { gap: compact ? 6 : 12 }]} onLayout={(e) => layoutBox('heroes', e.nativeEvent.layout)}>
             {lanes.map((hero, i) => (
               <HeroToken
                 key={hero.heroId}
@@ -675,16 +773,16 @@ export default function Fight() {
               />
             ))}
           </View>
-          <View style={styles.enemies}>
+          <View style={styles.enemies} onLayout={(e) => layoutBox('enemies', e.nativeEvent.layout)}>
             {view.enemies.map((enemy, i) => {
               const down = enemy.hp <= 0;
               // A downed restless enemy lies as a mound and will rise: shown as the mound, not dimmed away.
               const mounding = down && enemy.mound !== null;
               const flash = flashes[`e${i}`];
               const look = enemyLooks[enemy.tags[0]] ?? enemyLooks.default;
-              const size = enemy.isBoss ? (compact ? ENEMY.shortBoss : ENEMY.boss) : crowd ? ENEMY.crowd : compact ? ENEMY.short : ENEMY.tall;
+              const size = enemySize(enemy);
               return (
-                <View key={i} style={styles.enemySlot}>
+                <View key={i} style={styles.enemySlot} onLayout={(e) => layoutBox(`e${i}`, e.nativeEvent.layout)}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${enemy.name}${mounding ? `, a mound rising in ${Math.ceil(enemy.mound!)}` : ''}${focus === i ? ', focused' : ''}`}
@@ -730,15 +828,7 @@ export default function Fight() {
                       ) : null}
                       {enemy.intent && !down ? (
                         <View style={styles.intentBadge}>
-                          {enemy.intent === 'all' ? (
-                            <Text style={styles.intentAll}>all</Text>
-                          ) : (
-                            <GameIcon
-                              emoji={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].emoji}
-                              icon={heroClasses[view.heroes[enemy.intent.hero]?.classId ?? 'warrior'].icon}
-                              size={16}
-                            />
-                          )}
+                          <IntentBadge enemy={enemy} heroes={view.heroes} />
                         </View>
                       ) : null}
                       {enemy.windUp !== null && !down ? (
@@ -889,8 +979,12 @@ const styles = StyleSheet.create({
   moundRing: { position: 'absolute', borderColor: ui.keyword, borderWidth: 2, overflow: 'hidden' },
   moundFill: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(214,190,140,0.4)' },
   moundText: { color: ui.keyword },
-  intentBadge: { position: 'absolute', top: -14, left: 0, right: 0, alignItems: 'center' },
-  intentAll: { fontSize: 9, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 3 },
+  intentBadge: { position: 'absolute', top: -18, left: -12, right: -12, alignItems: 'center' },
+  intentFrame: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: ui.background, borderWidth: 2, borderRadius: 4, paddingHorizontal: 3, minHeight: 20 },
+  intentAll: { fontSize: 10, color: ui.text },
+  intentDamage: { fontSize: 12 },
+  lines: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  dot: { position: 'absolute', width: DOT, height: DOT, opacity: 0.85 },
   windUpBadge: { position: 'absolute', bottom: -8, left: 0, right: 0, alignItems: 'center' },
   windUpText: { fontSize: 10, color: ui.danger, backgroundColor: ui.background, paddingHorizontal: 2 },
   out: { opacity: 0.35, filter: [{ grayscale: 1 }] },

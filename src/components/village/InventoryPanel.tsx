@@ -10,7 +10,7 @@ import { affixById } from '@/content/affixes';
 import { gearRules, rarityNames } from '@/content/gear';
 import { gearName, itemById } from '@/content/lookup';
 import { materialById, type MaterialId } from '@/content/materials';
-import { wornBy } from '@/game/equipment/bag';
+import { bagGear } from '@/game/equipment/bag';
 import { equipFamilyChanges, previewHeroIds } from '@/game/families/families';
 import { equipGear, type GearSlot } from '@/game/profile';
 import type { GearDef, StatKey } from '@/game/types';
@@ -79,9 +79,11 @@ export function InventoryPanel() {
           <Text style={styles.tipText}>
             {material.sellPrice !== undefined
               ? `Not a consumable — sell it at the store for ${material.sellPrice} gold a piece.`
-              : tip.materialId === 'provisions'
-                ? 'Food for the road. Odda takes these for her larder, and her kitchen heals with them.'
-                : 'Building stuff. Tamsin wants this for the workshop.'}
+              : tip.materialId === 'meat'
+                ? 'Raw game from the woods. Odda takes it for her larder, and her kitchen cooks it.'
+                : tip.materialId === 'provisions'
+                  ? 'Cooked at Odda’s kitchen. Her hot meals heal with them.'
+                  : 'Building stuff. Tamsin wants this for the workshop.'}
           </Text>
         </>
       );
@@ -89,12 +91,11 @@ export function InventoryPanel() {
     const piece = profile.roster.gear.find((g) => g.uid === tip.uid);
     if (!piece) return null;
     const item = itemById[piece.itemId] as GearDef;
-    const wearer = wornBy(profile, piece.uid);
     const stats = Object.entries(item.stats).filter(([, v]) => v) as [StatKey | 'luck', number][];
     return (
       <>
         <Text style={styles.tipTitle}>{gearName(piece)}</Text>
-        <Text style={styles.tipText}>{`${rarityNames[piece.rarity]} · tier ${item.tier} ${item.slot}${wearer ? ` · worn by ${wearer.name}` : ''}`}</Text>
+        <Text style={styles.tipText}>{`${rarityNames[piece.rarity]} · tier ${item.tier} ${item.slot}`}</Text>
         <GearFamilyTags item={item} />
         {stats.map(([key, value]) => (
           <Text key={key} style={styles.tipText}>{`+${value} ${STAT_NAMES[key]}`}</Text>
@@ -109,11 +110,10 @@ export function InventoryPanel() {
   };
 
   const tipPiece = tip?.kind === 'gear' ? profile.roster.gear.find((g) => g.uid === tip.uid) : null;
-  const tipWearer = tipPiece ? wornBy(profile, tipPiece.uid) : null;
 
-  /** The grid's items: every piece, the consumable stock, the banked materials, the lockpicks. */
+  /** The grid's items: the pieces nobody wears (a piece is worn or here, never both), the consumable stock, the banked materials, the lockpicks. */
   const items: GridItem[] = [
-    ...profile.roster.gear.map((piece) => {
+    ...bagGear(profile).map((piece) => {
       const item = itemById[piece.itemId] as GearDef;
       return {
         key: piece.uid,
@@ -155,23 +155,12 @@ export function InventoryPanel() {
           <Panel style={styles.tipCard}>
             {tipBody()}
             {tipPiece ? (
-              tipWearer ? (
-                <Button
-                  small
-                  title="Unequip"
-                  onPress={() => {
-                    updateProfile((p) => equipGear(p, tipWearer.id, (itemById[tipPiece.itemId] as GearDef).slot as GearSlot, null));
-                    setTip(null);
-                  }}
-                />
-              ) : (
-                <Button
-                  small
-                  accessibilityLabel={`Equip ${gearName(tipPiece)}`}
-                  title="Equip"
-                  onPress={() => setEquipUid(equipUid === tipPiece.uid ? null : tipPiece.uid)}
-                />
-              )
+              <Button
+                small
+                accessibilityLabel={`Equip ${gearName(tipPiece)}`}
+                title="Equip"
+                onPress={() => setEquipUid(equipUid === tipPiece.uid ? null : tipPiece.uid)}
+              />
             ) : null}
             {tipPiece && equipUid === tipPiece.uid ? (
               <View style={styles.picker}>

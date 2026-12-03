@@ -52,7 +52,7 @@ export default function RoomChoice() {
   const reduceMotion = useReducedMotion();
   const fx = useFxQueue();
   const play = fx.play;
-  const count = run?.pending?.kind === 'loot' ? run.pending.finds.length : 0;
+  const count = run?.pending?.kind === 'loot' ? run.pending.finds.length + (run.pending.stolen?.length ?? 0) : 0;
   const [chest, setChest] = useState(true);
   // Each find shows in turn with a burst on its socket.
   useEffect(() => {
@@ -60,7 +60,9 @@ export default function RoomChoice() {
     return () => timers.forEach(clearTimeout);
   }, [count, play]);
   if (!run || !run.pending || run.pending.kind !== 'loot') return null;
-  const { roomId, finds } = run.pending;
+  const { roomId } = run.pending;
+  // A Steal's haul follows the drops, marked as stolen.
+  const finds = [...run.pending.finds.map((find) => ({ find, stolen: false })), ...(run.pending.stolen ?? []).map((find) => ({ find, stolen: true }))];
   const fight = run.map.rooms[roomId].type !== 'loot';
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.page, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}>
@@ -76,8 +78,9 @@ export default function RoomChoice() {
         <BronzeFrame size="large" frameKey={`room|${roomId}`}>
           <View style={styles.card}>
             <Text style={styles.heading}>{fight ? 'The fallen leave behind' : 'You found'}</Text>
-            {finds.map((find, i) => {
-              const look = findLook(find);
+            {finds.map(({ find, stolen }, i) => {
+              const found = findLook(find);
+              const look = stolen ? { ...found, detail: found.detail ? `Stolen · ${found.detail}` : 'Stolen' } : found;
               return (
                 <Animated.View key={i} entering={reduceMotion ? undefined : FadeIn.delay(i * roomFx.revealMs).duration(200)} style={styles.find}>
                   {/* Rare and legendary gear stands in a beam of its rarity's light, behind the socket. */}

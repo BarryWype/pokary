@@ -7,6 +7,7 @@ import { gearName, itemById } from '@/content/lookup';
 import { roomMarks } from '@/content/ui';
 import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
+import { StoryCard } from '@/components/StoryCard';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
 import { TavernPanel } from '@/components/village/TavernPanel';
@@ -15,7 +16,7 @@ import { doorId, neighbours } from '@/game/dungeon/generate';
 import { changeLabel } from '@/components/FamilyTags';
 import { equipFromBag } from '@/game/equipment/bag';
 import { equipFamilyChanges, familyMeter, gearFamilyTags, heroFamilyTags, partyFamilies, previewHeroIds } from '@/game/families/families';
-import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
+import { canEnter, enterRoom, knowledge, squadFamilyCount, startRun } from '@/game/dungeon/run';
 import { migrateV4toV5 } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import type { GearDef } from '@/game/types';
@@ -56,8 +57,8 @@ jest.mock('expo-router', () => ({
 
 const offer = startingOffer('screens');
 const freshProfile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
-/** The usual test guild: past the escape, the cellar and Odda's rescue, so the world is open as it used to be. */
-const profile = { ...freshProfile, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
+/** The usual test guild: past the escape, the cellar and Odda's rescue, with Act II open, so the world is as open as these tests need. */
+const profile = { ...freshProfile, seenMapLegend: true, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true, cellarCleared: true, oddaRescued: true, actTwo: true } } };
 const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
 /** The run inside the fight room next to the way in. */
 const inFight = () => {
@@ -230,9 +231,10 @@ describe('the screens', () => {
     // The selected look follows the open panel: nothing on the overview, Roster with the roster open.
     const selected = () => ['Roster', 'Inventory', 'Dungeons', 'Settings'].filter((l) => entry(l).props.accessibilityState?.selected);
     expect(selected()).toEqual([]);
-    // The default panel is the guild overview, with the squad at a glance.
+    // The default panel is the guild overview, with the squad at a glance and the objective line in the hint's place.
     expect(textOf(tree)).toContain('The Guild Hall');
     expect(textOf(tree)).toContain('The squad');
+    expect(textOf(tree)).toContain('Hunt the woods: Odda needs meat.');
     // Roster swaps in the hero list (no Squad button any more), and a second tap goes back.
     act(() => entry('Roster').props.onPress());
     expect(selected()).toEqual(['Roster']);
@@ -377,6 +379,18 @@ describe('the screens', () => {
     mockPathname = '/';
   });
 
+  it('opens a hero’s sheet by holding their card on the squad screen, with no Sheet button', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Squad />);
+    expect(tree.root.findAllByProps({ title: 'Sheet' })).toHaveLength(0);
+    const hero = profile.roster.heroes[0];
+    const card = tree.root.findAll((n) => typeof n.props.onLongPress === 'function' && n.props.accessibilityHint === 'Hold for the hero’s sheet')[0];
+    act(() => card.props.onLongPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: hero.id } });
+  });
+
   it('shows the squad bonuses over the hero list, and empties them with the squad', () => {
     act(() => {
       useGameStore.setState({ profile, run: null });
@@ -474,6 +488,112 @@ describe('the screens', () => {
       useGameStore.setState({ run: { ...now, opened: [...now.opened, doorId(side)] } });
     });
     expect(playing()).toContain('key-glint');
+  });
+
+  it('in the endless woods: run 1 ends at the way out; run 2 plays the family tips once, and offers the free campfire and the way deeper', () => {
+    // The first woods run (none banked yet): one stretch, its far room a way out, no campfire, no tips.
+    const first = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods-1', {}, profile.story);
+    expect(first.firstWoods).toBe(true);
+    act(() => {
+      useGameStore.setState({ profile, run: first });
+    });
+    const run1 = render(<RunMap />);
+    expect(textOf(run1)).toContain('Stretch 1');
+    expect(textOf(run1)).not.toContain('Wild answers them');
+    act(() => run1.unmount());
+    const deeper1 = Object.values(first.map.rooms).find((r) => r.type === 'deeper')!;
+    const out1 = { ...first, visited: Object.keys(first.map.rooms), at: deeper1.id };
+    act(() => {
+      useGameStore.setState({ run: out1 });
+    });
+    const out = render(<RunMap />);
+    expect(textOf(out)).toContain('The trail goes on, but not today.');
+    act(() => out.root.findAllByProps({ accessibilityLabel: 'Head home' })[0].props.onPress());
+    expect(useGameStore.getState().run!.status).toBe('won');
+    act(() => out.unmount());
+
+    // From the second run: the tips play once, and at the way deeper the campfire is free (before the kitchen) and the way on.
+    const story2 = { ...profile.story, flags: { ...profile.story.flags, woodsFirstDone: true } };
+    const woods = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods-2', {}, story2);
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, story: story2 }, run: woods });
+    });
+    const tree = render(<RunMap />);
+    expect(textOf(tree)).toContain('Stretch 1');
+    // The captain's tips on the woods' threats play (Wild for beasts, Watch for the dark), and are kept as seen.
+    expect(textOf(tree)).toContain('Wild answers them');
+    expect(useGameStore.getState().profile!.story.seenCards).toContain('woods-families-1');
+    // At the way deeper: the campfire (free before the kitchen) and the way on.
+    const deeper = Object.values(woods.map.rooms).find((r) => r.type === 'deeper')!;
+    const there = { ...woods, visited: Object.keys(woods.map.rooms), at: deeper.id, loot: { ...woods.loot, materials: { meat: 4 } }, heroes: woods.heroes.map((h) => ({ ...h, hp: 5 })) };
+    act(() => {
+      useGameStore.setState({ profile: { ...useGameStore.getState().profile!, story: { ...story2, seenCards: ['woods-families-1', 'woods-families-2', 'woods-wild-1'] } }, run: there });
+    });
+    act(() => tree.unmount());
+    const at = render(<RunMap />);
+    expect(textOf(at)).toContain('The trail goes deeper');
+    act(() => at.root.findAllByProps({ accessibilityLabel: 'Campfire · +30% HP' })[0].props.onPress());
+    expect(useGameStore.getState().run!.loot.materials.meat).toBe(4);
+    expect(useGameStore.getState().run!.campfire).toBe(true);
+    act(() => at.root.findAllByProps({ accessibilityLabel: 'Go deeper' })[0].props.onPress());
+    expect(useGameStore.getState().run!.stretch).toBe(2);
+  });
+
+  it('shows Tamsin’s room preview from the run’s start (dark included), plays his found cards at once, and offers fight or lure', () => {
+    const heard = { ...profile.story, flags: { ...profile.story.flags, tamsinHeard: true } };
+    const heardProfile = { ...profile, story: heard };
+    const run = startRun(heardProfile.roster, heardProfile.squad, 'huntingWoods', 'screens-tamsin', {}, heard);
+    const allyRoom = Object.values(run.map.rooms).find((r) => r.ally)!;
+    act(() => {
+      useGameStore.setState({ profile: heardProfile, run });
+    });
+    const tree = render(<RunMap />);
+    // His room is still dark (never in view), but its door preview shows: the wolves and "Up a broken tree".
+    const known = knowledge(run);
+    expect(known[allyRoom.id]).toBe('dark');
+    expect(textOf(tree)).toContain('Up a broken tree');
+    // His found cards play at the run's start, not when the room comes into view.
+    expect(useGameStore.getState().profile!.story.seenCards).toContain('tamsin-found-1');
+    expect(useGameStore.getState().profile!.story.seenCards).not.toContain('tamsin-cry');
+    act(() => tree.unmount());
+    // Selecting his room shows both ways: fight, or lure for 3 meat (disabled when short).
+    act(() => {
+      const now = useGameStore.getState().run!;
+      const door = now.map.doors.find((d) => d.a === allyRoom.id || d.b === allyRoom.id)!;
+      const nextTo = door.a === allyRoom.id ? door.b : door.a;
+      useGameStore.setState({ run: { ...now, visited: [...now.visited, nextTo], at: nextTo, loot: { ...now.loot, materials: { meat: 3 } } } });
+    });
+    const withCard = render(<RunMap />);
+    act(() => {
+      withCard.root.findAllByProps({ accessibilityLabel: `Unexplored room ${allyRoom.id}` })[0].props.onPress();
+    });
+    expect(textOf(withCard)).toContain('Lure them off · 3 meat');
+    expect(textOf(withCard)).toContain('Fight the wolves');
+    act(() => withCard.root.findAllByProps({ accessibilityLabel: 'Lure them off · 3 meat' })[0].props.onPress());
+    expect(useGameStore.getState().run!.rescued).toBe('tamsin');
+    expect(useGameStore.getState().run!.loot.materials.meat).toBe(0);
+    expect(useGameStore.getState().profile!.story.flags.tamsinRescued).toBe(true);
+  });
+
+  it('plays the woods’ family tips and Wild’s first level as one sequence, so no card opens as another closes', () => {
+    const o = startingOffer('woods-tips');
+    const druid = o.find((r) => r.hero.classId === 'druid')!;
+    const base = newProfile(o, [o[0].hero.id, o[1].hero.id, druid.hero.id], 'woods-tips');
+    const prof = { ...base, seenTutorial: true, seenMapLegend: true, story: { ...base.story, flags: { ...base.story.flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
+    const woods = startRun(prof.roster, prof.squad, 'huntingWoods', 'woods-tips');
+    expect(squadFamilyCount(woods, prof.roster, 'wild')).toBeGreaterThanOrEqual(2);
+    act(() => {
+      useGameStore.setState({ profile: prof, run: woods });
+    });
+    const tree = render(<RunMap />);
+    // One story card on screen, holding all three cards in order.
+    const cards = tree.root.findAllByType(StoryCard);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].props.cards.map((c: { id: string }) => c.id)).toEqual(['woods-families-1', 'woods-families-2', 'woods-wild-1']);
+    // Tapping through closes it for good, every card kept as seen.
+    for (let i = 0; i < 3; i++) act(() => tree.root.findAllByProps({ accessibilityLabel: 'Go on' })[0].props.onPress());
+    expect(tree.root.findAllByType(StoryCard)).toHaveLength(0);
+    expect(useGameStore.getState().profile!.story.seenCards).toEqual(expect.arrayContaining(['woods-families-1', 'woods-families-2', 'woods-wild-1']));
   });
 
   it('draws the map, and sends a fight in progress to the fight screen', () => {
@@ -632,6 +752,16 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
   });
 
+  it('shows each enemy’s intent with the hit it will deal', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const numbers = tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'intent-damage');
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const n of numbers) expect(String(n.props.children)).toMatch(/^\d+$/);
+  });
+
   /** Plays a fight tick by tick, noting each effect that mounts and the token it mounts on. */
   const effectsOfFight = (ticks: number) => {
     act(() => {
@@ -756,7 +886,7 @@ describe('the screens', () => {
   });
 
   it('shows a hero’s sheet — stats, passive and active, equipment — and equips a stash piece', () => {
-    const banked = { ...profile, gold: 30, roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] } };
+    const banked = { ...profile, gold: 30, consumables: { firebomb: 1 }, roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] } };
     act(() => {
       useGameStore.setState({ profile: banked, run: null });
     });
@@ -777,18 +907,25 @@ describe('the screens', () => {
     const old = banked.roster.heroes[0].equipment.weapon!;
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].props.onPress());
     expect(textOf(tree)).toContain('Equipped');
+    // The bag holds only gear nobody wears: no other hero's armour in it.
+    const othersArmour = banked.roster.gear.find((g) => g.uid === banked.roster.heroes[1].equipment.armor)!;
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(othersArmour) })).toHaveLength(0);
     // A first tap compares it, a second equips it; the old weapon goes back to the bag.
     act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(old);
+    // Picked but not equipped: the slot still shows the worn weapon, the pick only in the compare bar.
+    const pickedEmoji = itemById[offer[1].gear[0].itemId].emoji;
+    const slotIcons = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].findAllByType(GameIcon).map((icon) => icon.props.emoji);
+    expect(slotIcons).toContain(weaponEmoji);
+    if (pickedEmoji !== weaponEmoji) expect(slotIcons).not.toContain(pickedEmoji);
     expect(textOf(tree)).toContain('Tap an item to compare');
     act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
     const after = useGameStore.getState().profile!;
     expect(after.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
     expect(tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === old)!) }).length).toBeGreaterThan(0);
-    // An armour piece of another hero is greyed: selecting it shows why, and Equip stays off.
-    const armour = after.roster.heroes[1].equipment.armor!;
-    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === armour)!) })[0].props.onPress());
-    expect(textOf(tree)).toContain('Goes in the armour slot');
+    // A piece for another slot is greyed: selecting it shows why, and Equip stays off.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Goes in the consumable slot');
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Equip' })[0].props.disabled).toBe(true);
     // Unequip empties the slot; the close button closes the drawer.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Unequip' })[0].props.onPress());
@@ -832,7 +969,7 @@ describe('the screens', () => {
     expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Lockpick' }).length).toBeGreaterThan(0);
-    const filled = banked.roster.gear.length + 2; // gear + Firebomb + lockpick
+    const filled = 1 + 2; // the one piece nobody wears + Firebomb + lockpick
     // Empty cells pad the grid out to whole rows of 6, three rows at least.
     const total = Math.max(3 * 6, Math.ceil(filled / 6) * 6);
     const empty = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Empty cell').length;
@@ -851,9 +988,8 @@ describe('the screens', () => {
     const give = tree.root.findAllByProps({ accessibilityLabel: `Equip on ${hero.name}` })[0];
     act(() => give.props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[1].equipment.weapon).toBe(offer[1].gear[0].uid);
-    // The grid stays bare; the tooltip now says who wears it.
-    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
-    expect(textOf(tree)).toContain(`worn by ${hero.name}`);
+    // Worn, it leaves the inventory: a piece is worn or in the inventory, never both.
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })).toHaveLength(0);
   });
 
   it('shows the store between runs and buys a stocked consumable with banked gold', () => {
@@ -938,6 +1074,16 @@ describe('the screens', () => {
     } finally {
       mockReduceMotion = false;
     }
+  });
+
+  it('lists a Steal’s haul among a won fight’s finds, marked as stolen', () => {
+    const run = inFight();
+    const roomId = run.pending!.kind === 'fight' ? run.pending!.roomId : '';
+    act(() => {
+      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId, finds: [{ kind: 'gold', amount: 7 }], stolen: [{ kind: 'consumable', itemId: 'firebomb' }] } } });
+    });
+    const text = textOf(render(<RoomChoice />));
+    for (const shown of ['7 gold', 'Firebomb', 'Stolen']) expect(text).toContain(shown);
   });
 
   it('shows a won fight’s finds, gear and all, then goes back to the map', () => {
@@ -1120,7 +1266,7 @@ describe('family tags in view', () => {
     for (const change of changes) expect(shown[0].findAll((n) => n.props.accessibilityLabel === changeLabel(change)).length).toBeGreaterThan(0);
   });
 
-  it('shows a squad family as its name and a count against the next level', () => {
+  it('shows a squad family as its icon and a count against the next level, its name only on tap', () => {
     act(() => {
       useGameStore.setState({ profile, run: null });
     });
@@ -1131,7 +1277,8 @@ describe('family tags in view', () => {
     expect(Object.keys(counts).length).toBeGreaterThan(0);
     for (const [family, count] of Object.entries(counts) as [FamilyId, number][]) {
       const chip = strip.findAll((n) => n.props.accessibilityLabel?.startsWith(`${familyById[family].name}:`))[0];
-      expect(words(chip)).toEqual(expect.arrayContaining([familyById[family].name, `${count}/${familyMeter(count).target}`]));
+      expect(words(chip)).toContain(`${count}/${familyMeter(count).target}`);
+      expect(words(chip)).not.toContain(familyById[family].name);
     }
   });
 

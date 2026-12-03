@@ -1,6 +1,6 @@
 import { dungeonById } from '@/content/dungeons';
 import { mobById } from '@/content/enemies';
-import { mapRules, type LocationDef } from '@/content/locations';
+import { mapRules, type EndlessRules, type LocationDef } from '@/content/locations';
 
 import { createRng, type Rng } from '../generation/rng';
 import type { ActiveThreat, ThreatId, ThreatLevel } from '../types';
@@ -53,8 +53,40 @@ const shuffled = <T>(rng: Rng, items: T[]) => {
   return out;
 };
 
-/** A location's map from a seed: a template, its rooms' types, enemies, threats and seeds. */
-export function generateMap(location: LocationDef, seed: string): DungeonMap {
+/** The rooms' graph distances from a room, through every door. */
+export function distancesFrom(doors: Door[], from: string): Map<string, number> {
+  const dist = new Map<string, number>([[from, 0]]);
+  const queue = [from];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    for (const next of neighbours(doors, id)) {
+      if (!dist.has(next)) {
+        dist.set(next, dist.get(id)! + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return dist;
+}
+
+/** An endless location's band for a room this deep: every `bandRooms` rooms from the run's way in. */
+export const depthBand = (rules: EndlessRules, depth: number) => Math.floor(depth / rules.bandRooms);
+
+/** An endless location's fight for a band: the band's own, or past the last band its fights with `beyond` once per band past it. */
+export function bandFight(rules: EndlessRules, band: number, rng: Rng): string[] {
+  const last = rules.bands.length - 1;
+  const fights = rules.bands[Math.min(band, last)];
+  const mobs = rng.weighted(fights, (e) => e.weight).mobs.flatMap((g) => Array<string>(g.count).fill(g.mobId));
+  for (let extra = band - last; extra > 0; extra--) for (const g of rules.beyond) mobs.push(...Array<string>(g.count).fill(g.mobId));
+  return mobs;
+}
+
+/**
+ * A location's map from a seed: a template, its rooms' types, enemies, threats and seeds.
+ * An endless location's map is one stretch: its rooms lie `depthBase` deeper than their
+ * distance from the stretch's way in, and its X room is the way deeper.
+ */
+export function generateMap(location: LocationDef, seed: string, depthBase = 0): DungeonMap {
   const rng = createRng(`${seed}|map`);
   const template = location.templates[rng.int(0, location.templates.length - 1)];
   const mirrored = rng.chance(0.5);
@@ -64,13 +96,15 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const small = template.small === true;
   /** The template's fixed room types, keyed by cell and flipped with the mirror. */
   const fixedTypes = new Map<string, RoomType>();
-  if (template.fixedTypes) {
-    for (const [cell, type] of Object.entries(template.fixedTypes)) {
-      if (!type) continue;
-      const [x, y] = cell.split(',').map(Number);
-      fixedTypes.set(roomId(mirrored ? [width - 1 - x, y] : [x, y]), type);
-    }
-  }
+  const fixedEnemies = new Map<string, string[]>();
+  const fixedThreats = new Map<string, ActiveThreat[]>();
+  const flipCell = (cell: string) => {
+    const [x, y] = cell.split(',').map(Number);
+    return roomId(mirrored ? [width - 1 - x, y] : [x, y]);
+  };
+  if (template.fixedTypes) for (const [cell, type] of Object.entries(template.fixedTypes)) if (type) fixedTypes.set(flipCell(cell), type);
+  if (template.fixedEnemies) for (const [cell, enemies] of Object.entries(template.fixedEnemies)) if (enemies) fixedEnemies.set(flipCell(cell), enemies);
+  if (template.fixedThreats) for (const [cell, threats] of Object.entries(template.fixedThreats)) if (threats) fixedThreats.set(flipCell(cell), threats);
 
   // Types: the fixed rooms first, then the outer and wing rooms drawn by weight.
   const types = new Map<string, RoomType>();
@@ -82,7 +116,7 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       types.set(id, 'fight');
       special.set(id, 'gate');
     } else if (char === 'D') types.set(id, 'nothing');
-    else if (char === 'X') types.set(id, 'boss');
+    else if (char === 'X') types.set(id, location.endless ? 'deeper' : 'boss');
     else if (WING_ENDS[char]) {
       types.set(id, 'fight');
       special.set(id, 'wingEnd');
@@ -122,7 +156,19 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
   const boss = bosses[0];
   const rival = bosses[1] ?? bosses[0];
   const weakMobs = [...new Set(fights.flatMap((e) => e.mobs.map((g) => g.mobId)))];
+  // An endless stretch: each room's depth from the run's way in, and the roaming elite's rooms.
+  const endless = location.endless;
+  const depthOf = endless ? distancesFrom(doors, start) : null;
+  const elites = new Set<string>();
   const enemiesOf = (id: string, type: RoomType): { enemies: string[]; scale: number } => {
+    if (endless && type === 'fight') {
+      const band = depthBand(endless, depthBase + (depthOf!.get(id) ?? 0));
+      if (band >= endless.elite.fromBand && rng.chance(endless.elite.chance)) {
+        elites.add(id);
+        return { enemies: [...endless.elite.enemies], scale: 1 };
+      }
+      return { enemies: bandFight(endless, band, rng), scale: 1 };
+    }
     if (special.get(id) === 'gate') return { enemies: [rival], scale: mapRules.scales.gatekeeper };
     if (special.get(id) === 'wingEnd') return { enemies: [rival, weakMobs[rng.int(0, weakMobs.length - 1)]], scale: mapRules.scales.miniBoss };
     if (type === 'fight') return { enemies: bandOf(), scale: 1 };
@@ -177,6 +223,11 @@ export function generateMap(location: LocationDef, seed: string): DungeonMap {
       threats,
       ...(WING_ENDS[char] ? { keyFor: WING_ENDS[char] } : {}),
       ...(sideRoomIds.has(id) ? { sideRoom: true } : {}),
+      ...(depthOf ? { depth: depthBase + (depthOf.get(id) ?? 0) } : {}),
+      ...(elites.has(id) ? { elite: true } : {}),
+      // A template's fixed enemies and threats (small story maps like the trail's fork) override what was drawn.
+      ...(fixedEnemies.has(id) ? { enemies: [...fixedEnemies.get(id)!], scale: location.enemyScale ?? 1 } : {}),
+      ...(fixedThreats.has(id) ? { threats: fixedThreats.get(id)!.map((t) => ({ ...t })) } : {}),
     };
   }
   return { locationId: location.id, templateId: template.id, mirrored, seed, width, height, rooms, doors, start };
@@ -202,7 +253,7 @@ export function placeAllyRoom(map: DungeonMap, enemies: string[], ally: { id: st
   }
   let pick: string | null = null;
   for (const [id, room] of Object.entries(map.rooms)) {
-    if (id === map.start || room.type === 'boss') continue;
+    if (id === map.start || room.type === 'boss' || room.type === 'deeper') continue;
     if ((dist.get(id) ?? -1) > (pick === null ? -1 : (dist.get(pick) ?? -1))) pick = id;
   }
   if (!pick) return map;
@@ -234,4 +285,35 @@ export function placeMarrowRoom(map: DungeonMap, rng: Rng): DungeonMap {
       [pick]: { ...room, type: 'nothing', enemies: [], scale: 1, threats: [], marrow: true },
     },
   };
+}
+
+/**
+ * Old one-eye, met once for sure (flow fixes §9): from the second woods run,
+ * until he has been beaten, the first fight room at depth 6 or more (band 2)
+ * becomes his — the roaming elite's enemies and mark. After that he roams as
+ * before (band 3 and up, by chance).
+ */
+export function placeOneEye(map: DungeonMap, rules: EndlessRules): DungeonMap {
+  const candidates = Object.values(map.rooms).filter((room) => room.type === 'fight' && !room.ally && depthBand(rules, room.depth ?? 0) >= 2);
+  if (candidates.length === 0) return map;
+  candidates.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || a.id.localeCompare(b.id));
+  const pick = candidates[0];
+  return {
+    ...map,
+    rooms: { ...map.rooms, [pick.id]: { ...pick, enemies: [...rules.elite.enemies], scale: 1, elite: true } },
+  };
+}
+
+/**
+ * The first woods run's gift (doc/design/endless-woods.md): the fight or loot
+ * room nearest the way in holds a sure piece of the location's firstRunGift
+ * family, so a squad can reach that family's first level on its first run.
+ */
+export function placeGiftRoom(map: DungeonMap): DungeonMap {
+  const dist = distancesFrom(map.doors, map.start);
+  const pick = Object.values(map.rooms)
+    .filter((room) => (room.type === 'fight' || room.type === 'loot') && !room.ally && !room.elite)
+    .sort((a, b) => (dist.get(a.id) ?? 99) - (dist.get(b.id) ?? 99) || a.id.localeCompare(b.id))[0];
+  if (!pick) return map;
+  return { ...map, rooms: { ...map.rooms, [pick.id]: { ...pick, gift: true } } };
 }

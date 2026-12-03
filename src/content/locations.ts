@@ -11,7 +11,40 @@ import { mineTemplates } from './templates/mine';
 import { cellarTemplates, trailTemplates } from './templates/trail';
 import { woodsTemplates } from './templates/woods';
 import { ravineTemplates } from './templates/ravine';
+import type { FamilyId } from './families';
 import type { MaterialId } from './materials';
+
+/** A fight's mobs, by id and count. */
+export type MobBand = { mobId: string; count: number }[];
+
+/**
+ * An endless location (the Hunting Woods, doc/design/endless-woods.md): stretch
+ * after stretch of small maps and no boss. A stretch's far room (X on the
+ * template) is the way deeper. Difficulty comes from how far a room lies from
+ * the run's way in, counted through every stretch: every `bandRooms` rooms the
+ * packs grow (more grown wolves than pups, boars and berserk boars instead of
+ * piglets), never a flat multiplier.
+ */
+export type EndlessRules = {
+  /** Rooms of distance per band: a room's band is floor(depth / bandRooms). */
+  bandRooms: number;
+  /** Each band's fights, by weight. Past the last band, its fights take `beyond` on top, once per band past it. */
+  bands: { weight: number; mobs: MobBand }[][];
+  beyond: MobBand;
+  /** From this band on, a fight room is the elite instead with this chance: its enemies, its meat and a sure gear piece of its rarity. */
+  elite: { fromBand: number; chance: number; enemies: string[]; meat: [number, number]; rarity: 'uncommon' };
+  /** Meat a won fight and a loot room pay, by band (the last repeats). */
+  meat: { fight: [number, number]; loot: [number, number] }[];
+  /** Gear rarity weights: a won fight's, and a loot room's by band (the last repeats). Never above uncommon. */
+  gearRarity: { fight: Record<'common' | 'uncommon', number>; loot: Record<'common' | 'uncommon', number>[] };
+  /** This share of the gear is of a type carrying one of these families (first or second tag). */
+  families: FamilyId[];
+  familyShare: number;
+  /** The campfire at each way deeper: the meat it costs, and the share of max HP it gives back to every standing hero. Free before the kitchen opens (`freeBeforeKitchen`). */
+  campfire: { meat: number; heal: number; freeBeforeKitchen?: boolean };
+  /** The first woods run (before the first woods run is banked): one room nearest the way in holds a sure piece of this family and rarity. */
+  firstRunGift: { family: FamilyId; rarity: 'uncommon' };
+};
 
 /** The room types a dungeon's free cells are drawn from (felledTree is the woods' own, rockfall the ravine's). */
 type FillableRoomType = Exclude<RoomType, 'start' | 'boss' | 'felledTree' | 'rockfall'>;
@@ -52,6 +85,8 @@ export type LocationDef = {
   enemyScale?: number;
   /** The X room's enemies and scale, by mob or boss id, instead of the pools' boss; `also` rides along with a chance. */
   endRoom?: { enemies: string[]; scale?: number; also?: { mob: string; chance: number } };
+  /** Endless: stretch after stretch, no boss (the Hunting Woods). */
+  endless?: EndlessRules;
   /** A small map's free rooms drawn by weight instead of fixed types (the woods' own). */
   roomWeights?: Partial<Record<RoomType, number>>;
   /** A fixed hoard for the X room, instead of the usual boss loot. */
@@ -88,7 +123,8 @@ export const mapRules = {
   /** A trap room's Traps level. */
   trapLevels: { 1: 2, 2: 1 },
   /** Enemy HP and damage multipliers, on top of the fight rules (bosses get the boss scales there). */
-  scales: { miniBoss: 0.75, gatekeeper: 0.85 },
+  // Wing ends 0.75 → 0.65 (difficulty pass, scripts/pace/act-one.ts): the caves' and the mine's lost 1 fight in 3 to 2.
+  scales: { miniBoss: 0.65, gatekeeper: 0.85 },
 };
 
 export const locations: LocationDef[] = [
@@ -104,7 +140,7 @@ export const locations: LocationDef[] = [
     advice: 'A short fight under the inn: the first fight plays its help.',
     unlock: { flag: 'escaped' },
     daylight: true,
-    // The first fight: two runts at the trail's reduced strength. PLACEHOLDER, tune.
+    // The first fight: two runts, won every time (difficulty pass: Act I's story maps are never lost).
     enemyScale: 0.6,
     endRoom: { enemies: ['goblinRunt', 'goblinRunt'] },
     // PLACEHOLDER, tune.
@@ -127,10 +163,11 @@ export const locations: LocationDef[] = [
     advice: 'Daylight, no keys: pick your fights.',
     unlock: { flag: 'cellarCleared' },
     daylight: true,
-    // PLACEHOLDER, tune.
-    enemyScale: 0.6,
-    // The camp fights at the trail's own strength (enemyScale): the raid leader is tougher on his own stats, not a scaled-down boss.
-    endRoom: { enemies: ['goblinRaidLeader', 'goblinRunt', 'goblinRunt'] },
+    // Odda's rescue is never lost (difficulty pass, scripts/pace/act-one.ts): every trio of the base classes wins
+    // every room, the camp included, about a tenth of the squad's HP a fight. The ramp starts in the woods.
+    enemyScale: 0.55,
+    // The camp at 0.6 of the trail's strength: the raid leader is tougher on his own stats, not a scaled-down boss.
+    endRoom: { enemies: ['goblinRaidLeader', 'goblinRunt', 'goblinRunt'], scale: 0.6 },
     // PLACEHOLDER, tune.
     endLoot: { gold: 25, items: ['healingPotion'], gear: { slot: 'weapon', rarity: 'common' } },
     art: {
@@ -148,19 +185,88 @@ export const locations: LocationDef[] = [
     templates: woodsTemplates,
     pools: ['forestEdge'],
     threatWeights: { beasts: 5, darkness: 2 },
-    advice: 'Torches, and watch for what hunts back.',
+    advice: 'No end to the trees: go deeper for more meat, and get out before the dark gets you.',
     unlock: { flag: 'oddaRescued' },
-    // Not daylight: six torches, then the dark. PLACEHOLDER, tune.
+    // Not daylight: six torches for the whole run, every stretch, then the dark.
     torches: 6,
     // The woods' own room weights for a small map. PLACEHOLDER, tune.
     roomWeights: { fight: 4, loot: 2, felledTree: 1, nothing: 1 },
-    // Old one-eye at the far end, alone or with a wolf pup: the map's hardest fight. PLACEHOLDER, tune.
-    endRoom: { enemies: ['oldOneEye'], scale: 1.0, also: { mob: 'forestWolfPup', chance: 0.5 } },
-    // Lower than the caves: a full clear pays about 25 to 35 gold. PLACEHOLDER, tune.
-    rewards: { gold: { fight: [2, 5], loot: [5, 12], boss: [12, 18] } },
-    // A full clear gives about 11 to 13 provisions and 3 to 6 timber. PLACEHOLDER, tune.
+    // Endless (doc/design/endless-woods.md): no boss; the packs grow every 3 rooms from the way in.
+    // Tuned with scripts/pace/act-one.ts (level 1, every base-class trio pushing on until it falls).
+    endless: {
+      bandRooms: 3,
+      bands: [
+        // 0: pups, rats and piglets.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 2 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 2 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGiantRat', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+        ],
+        // 1: bigger litters, the first grown wolf and boar.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWolfPup', count: 2 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+        ],
+        // 2: grown wolves and boars lead.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGreyWolf', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWolfPup', count: 3 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+        ],
+        // 3: pairs of grown wolves.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 2 }] },
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestWildBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 2 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 1 }, { mobId: 'forestWolfPup', count: 2 }] },
+        ],
+        // 4: packs, and the first berserk boar.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 2 }, { mobId: 'forestWolfPup', count: 1 }] },
+          { weight: 2, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestWildBoar', count: 2 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 2 }] },
+        ],
+        // 5: the deep woods.
+        [
+          { weight: 2, mobs: [{ mobId: 'forestGreyWolf', count: 3 }] },
+          { weight: 2, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestWildBoar', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestGreyWolf', count: 2 }, { mobId: 'forestWolfPup', count: 1 }, { mobId: 'forestGiantRat', count: 1 }] },
+          { weight: 1, mobs: [{ mobId: 'forestBerserkBoar', count: 1 }, { mobId: 'forestThornPiglet', count: 2 }] },
+        ],
+      ],
+      // Past band 4, one more grown wolf joins every fight per band.
+      beyond: [{ mobId: 'forestGreyWolf', count: 1 }],
+      // Old one-eye roams the deep woods: rare, hard, and worth it. From the second woods run he is met for sure once, in the first band 2 fight room (flow fixes §9).
+      elite: { fromBand: 3, chance: 0.12, enemies: ['oldOneEye', 'forestWolfPup'], meat: [4, 5], rarity: 'uncommon' },
+      // About 6 to 8 meat a stretch at first, more deeper in.
+      meat: [
+        { fight: [1, 1], loot: [2, 3] },
+        { fight: [1, 2], loot: [2, 3] },
+        { fight: [1, 2], loot: [2, 3] },
+        { fight: [2, 2], loot: [3, 3] },
+      ],
+      gearRarity: {
+        fight: { common: 7, uncommon: 3 },
+        loot: [{ common: 3, uncommon: 1 }, { common: 3, uncommon: 1 }, { common: 2, uncommon: 1 }, { common: 1, uncommon: 1 }],
+      },
+      families: ['wild', 'watch'],
+      familyShare: 0.6,
+      // Free before Odda's kitchen opens (flow fixes §7).
+      campfire: { meat: 3, heal: 0.3, freeBeforeKitchen: true },
+      firstRunGift: { family: 'wild', rarity: 'uncommon' },
+    },
+    // Lower than the caves. PLACEHOLDER, tune.
+    rewards: { gold: { fight: [2, 5], loot: [5, 12] } },
+    // Meat comes from endless.meat by depth; timber from loot rooms and felled trees.
     materials: {
-      provisions: { fight: [1, 2], loot: [2, 3], boss: [4, 4] },
       timber: { loot: [1, 2], felledTree: [3, 3] },
     },
     art: {
@@ -184,8 +290,10 @@ export const locations: LocationDef[] = [
     torches: 6,
     // The ravine's own room weights for a small map (act-one-part-3 §3). PLACEHOLDER, tune.
     roomWeights: { fight: 4, loot: 2, rockfall: 2, nothing: 1 },
-    // The brood mother at the bottom, alone or with a burrow spider: base × ravineDepths × this scale, nothing else. PLACEHOLDER, re-tune after cooldowns (scripts/pace/ravine.ts).
-    endRoom: { enemies: ['ravineBroodMother'], scale: 1.0, also: { mob: 'ravineBurrowSpider', chance: 0.5 } },
+    // The brood mother at the bottom, alone or with a burrow spider: base × ravineDepths × this scale, nothing else.
+    // 1.0 → 0.7 with the pool's factor 5.0 → 7.5 (difficulty pass, scripts/pace/act-one.ts, level 2): she's won about
+    // 3 times in 4 after the rooms, a full clear about 2 in 3.
+    endRoom: { enemies: ['ravineBroodMother'], scale: 0.7, also: { mob: 'ravineBurrowSpider', chance: 0.5 } },
     // A bit above the woods: a full clear pays about 30 to 40 gold, the side room its own purse. PLACEHOLDER, tune.
     rewards: { gold: { fight: [3, 6], loot: [6, 14], boss: [14, 20], sideRoom: [8, 15] } },
     // Stone: every won fight 0–1 (the wreckers carry it, the spiders don't — the range keeps the average), more from the rest. A full clear with the side room gives about 8 to 11. PLACEHOLDER, tune.
@@ -208,7 +316,8 @@ export const locations: LocationDef[] = [
     pools: ['ratCellar', 'goblinWarren'],
     threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
     advice: 'Bring torches and a lockpick or two.',
-    unlock: { flag: 'oddaRescued' },
+    // The caves wait for Act II (flow fixes §1): nothing in Act I opens them.
+    unlock: { flag: 'actTwo' },
     art: {
       floor: require('../../assets/images/map/stone.png'),
       emblem: require('../../assets/images/locations/cave_emblem.png'),
@@ -225,7 +334,7 @@ export const locations: LocationDef[] = [
     pools: ['oldGraveyard', 'chapelCrypt'],
     threatWeights: { holy: 6, darkness: 3, traps: 2, beasts: 1 },
     advice: 'Bring fire or faith: the dead get back up.',
-    unlock: { clearedLocation: 'cave', flag: 'oddaRescued' },
+    unlock: { clearedLocation: 'cave', flag: 'actTwo' },
     exhaustThreat: 'holy',
     restless: { tag: 'undead', except: ['spirit'], delaySeconds: 3, hpShare: 0.7, times: 1 },
     extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
@@ -245,7 +354,7 @@ export const locations: LocationDef[] = [
     pools: ['koboldDiggings', 'deepWorkings'],
     threatWeights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 },
     advice: 'Bring hammers and keep the torches: the tunnels give way.',
-    unlock: { clearedLocation: 'cave', building: 'workshop', flag: 'oddaRescued' },
+    unlock: { clearedLocation: 'cave', building: 'workshop', flag: 'actTwo' },
     torches: 10,
     caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
     rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },

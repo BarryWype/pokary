@@ -4,12 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Animated, {
   Easing,
-  cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
@@ -183,8 +181,6 @@ type DollSlotProps = {
   count?: number;
   active: boolean;
   dimmed: boolean;
-  /** A fitting pick, shown faintly in the slot until it's equipped. */
-  preview: Look | null;
   /** Bumped on each equip into this slot, to flash it. */
   flash: number;
   /** A healing potion sits in it: a live flask in place of the icon. */
@@ -196,39 +192,22 @@ type DollSlotProps = {
 };
 
 /** One slot of the paper doll: its socket, framed in bronze when filled, with its label under it. */
-function DollSlot({ heroId, slot, look, count, active, dimmed, preview, flash, potion, fx, reduceMotion, onPress }: DollSlotProps) {
-  const bob = useSharedValue(0);
+// The slot shows what is worn and nothing else: a pick in the drawer only shows in the compare bar until it's equipped.
+function DollSlot({ heroId, slot, look, count, active, dimmed, flash, potion, fx, reduceMotion, onPress }: DollSlotProps) {
   const glow = useSharedValue(0);
-
-  useEffect(() => {
-    if (!preview || reduceMotion) return;
-    bob.value = withRepeat(withSequence(withTiming(-2, { duration: 500 }), withTiming(0, { duration: 500 })), -1);
-    return () => {
-      cancelAnimation(bob);
-      bob.value = 0;
-    };
-  }, [preview, reduceMotion, bob]);
 
   useEffect(() => {
     if (flash === 0 || reduceMotion) return;
     glow.value = withSequence(withTiming(1, { duration: 0 }), withTiming(0, { duration: FLASH_MS, easing: EASE }));
   }, [flash, reduceMotion, glow]);
 
-  const bobStyle = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
   const flashStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.15 * glow.value }] }));
   const flashLight = useAnimatedStyle(() => ({ opacity: 0.6 * glow.value }));
 
-  const shown = preview ?? look;
   const socket = (
     <Animated.View style={[styles.slot, !look && styles.slotEmpty, active && styles.slotActive, flashStyle]}>
-      {potion && !preview ? (
-        <PixelFx name={guildFx.potion} mode="loop" style={styles.slotFxFoot} />
-      ) : shown ? (
-        <Animated.View style={[preview ? styles.previewIcon : null, preview ? bobStyle : null]}>
-          <GameIcon emoji={shown.emoji} icon={shown.icon} size={38} />
-        </Animated.View>
-      ) : null}
-      {count !== undefined && !preview ? <Text style={styles.slotCount}>{String(count)}</Text> : null}
+      {potion ? <PixelFx name={guildFx.potion} mode="loop" style={styles.slotFxFoot} /> : look ? <GameIcon emoji={look.emoji} icon={look.icon} size={38} /> : null}
+      {count !== undefined ? <Text style={styles.slotCount}>{String(count)}</Text> : null}
       <Animated.View pointerEvents="none" style={[styles.flashLight, flashLight]} />
     </Animated.View>
   );
@@ -314,7 +293,7 @@ export default function HeroSheet() {
     .map((slot) => profile.roster.gear.find((g) => g.uid === hero.equipment[slot]))
     .filter((g): g is GearInstance => !!g);
 
-  const bag = heroBag(profile, hero.id);
+  const bag = heroBag(profile);
   const selectedEntry = bag.find((e) => entryKey(e) === selected) ?? null;
   const selectedFit = drawerSlot && selectedEntry ? slotFit(profile, hero.id, drawerSlot, selectedEntry) : null;
   const selectedLook = selectedEntry ? lookOf(profile, selectedEntry) : null;
@@ -342,7 +321,6 @@ export default function HeroSheet() {
 
   const dollSlot = (slot: SheetSlot) => {
     const uid = hero.equipment[slot];
-    const preview = active === slot && selectedEntry && selectedFit === null ? selectedLook : null;
     return (
       <DollSlot
         key={slot}
@@ -352,7 +330,6 @@ export default function HeroSheet() {
         count={isConsumableSlot(slot) && uid ? (profile.consumables[uid] ?? 0) + 1 : undefined}
         active={active === slot}
         dimmed={active !== null && active !== slot}
-        preview={preview}
         flash={flash?.slot === slot ? flash.n : 0}
         potion={focused && isConsumableSlot(slot) && !!uid && 'heal' in itemById[uid] && !!itemById[uid].heal}
         fx={fx.fxAt(`s${slot}`, { style: styles.slotBurst })}
@@ -655,7 +632,6 @@ const styles = StyleSheet.create({
   slot: { width: SLOT, height: SLOT, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.surfaceSelected },
   slotEmpty: { backgroundColor: 'transparent', borderWidth: 2, borderStyle: 'dashed', borderColor: sheet.emptyDash },
   slotActive: { boxShadow: `0 0 14px rgba(181,143,90,0.35)` },
-  previewIcon: { opacity: 0.55 },
   slotCount: { position: 'absolute', right: 4, bottom: 1, fontSize: 13, color: ui.text, textShadowColor: ui.outline, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 },
   flashLight: { ...StyleSheet.absoluteFill, backgroundColor: bronze.highlight },
   slotFx: { position: 'absolute', left: 0, top: 0, width: SLOT, height: SLOT },

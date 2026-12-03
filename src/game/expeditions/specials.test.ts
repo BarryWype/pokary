@@ -505,13 +505,17 @@ describe('specials, played by the player', () => {
     const room = roomOf([{ id: 'boss', name: 'boss', hp: 400, damage: 0, damageType: 'power', speed: 7, tags: [] }], true);
     // Scan seeds for one where the robbery roll pays out.
     let paid: FightState | null = null;
+    let paidEvents: FightEvent[] = [];
     for (let i = 0; i < 200 && !paid; i++) {
-      const state = playOut([hero('steal', { power: 10 })], room, `steal${i}`, { 1: [{ kind: 'special', heroId: 'a' }] }).state;
+      const { state, events } = playOut([hero('steal', { power: 10 })], room, `steal${i}`, { 1: [{ kind: 'special', heroId: 'a' }] });
       const stolen = outcome(state)!.stolen;
-      if (stolen.gold + stolen.consumables.length > 0) paid = state;
+      if (stolen.gold + stolen.consumables.length > 0) [paid, paidEvents] = [state, events.flat()];
     }
     expect(paid).not.toBeNull();
     expect(fired(paid!, 'steal')).toBe(true);
+    // The haul shows on the fight screen: one event naming the thief, the victim and what was taken.
+    const { gold, consumables } = outcome(paid!)!.stolen;
+    expect(paidEvents.filter((e) => e.kind === 'stole')).toEqual([{ kind: 'stole', hero: 0, enemy: 0, gold, ...(consumables[0] ? { itemId: consumables[0] } : {}) }]);
     // A second Steal in the same fight, after the 24 s cooldown, still hits but robs the same enemy for nothing.
     const twice = playOut([hero('steal', { power: 10 })], room, 'steal0', { 1: [{ kind: 'special', heroId: 'a' }], 242: [{ kind: 'special', heroId: 'a' }] }).state;
     const once = playOut([hero('steal', { power: 10 })], room, 'steal0', { 1: [{ kind: 'special', heroId: 'a' }] }).state;

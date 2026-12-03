@@ -36,7 +36,9 @@ describe('partyMember', () => {
   it('builds the same fighters as PQ’s prepareParty for its common reference team', () => {
     const roster = referenceRoster(['warrior', 'ranger', 'fireMage'], 2);
     const built = roster.heroes.map((hero) => comparable(partyMember(roster, hero)));
-    expect(built).toEqual(parties[0].map(comparable));
+    // The difficulty pass gave the ranger 2 more base Power than PQ's (content/heroes.ts).
+    const pq = parties[0].map(comparable).map((m) => (m.classId === 'ranger' ? { ...m, power: m.power + 2 } : m));
+    expect(built).toEqual(pq);
   });
 
   it('starts at full HP unless given HP', () => {

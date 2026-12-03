@@ -21,7 +21,9 @@ export const cellarTemplates: MapTemplate[] = [
  * The Goblin Trail (§3.3): five rooms — the way in, one fight, then a fork of
  * two rooms side by side (each shows its enemy preview), both leading on to
  * the camp (X). The middle room and the left fork are fights; the right fork
- * is a dropped sack (loot).
+ * is a dropped sack (loot). The left fork carries a fixed Beasts threat — a
+ * goblin with his snarling dog — so the trail teaches the first threat; the
+ * right fork stays threat-free (flow fixes §2).
  */
 export const trailTemplates: MapTemplate[] = [
   {
@@ -35,5 +37,7 @@ export const trailTemplates: MapTemplate[] = [
       { a: [3, 1], b: [2, 0] },
     ],
     fixedTypes: { '2,2': 'fight', '1,1': 'fight', '3,1': 'loot' },
+    fixedEnemies: { '1,1': ['goblinRunt', 'guardDog'] },
+    fixedThreats: { '1,1': [{ id: 'beasts', level: 1 }] },
   },
 ];

@@ -524,6 +524,41 @@ describe('intent and wind-ups', () => {
     expect(checked).toBe(3);
   });
 
+  it('previews the committed hit: its move, its damage type, and the damage that lands without the dice', () => {
+    const sure = { ...slowRules, enemyCritChance: 0, fortune: 0 };
+    const h = () => [
+      hero(member('a', { maxHp: 1e6, power: 0, speed: 2, threat: 0, armour: 20 })),
+      hero(member('b', { maxHp: 1e6, power: 0, speed: 2, threat: 10, armour: 20 })),
+    ];
+    const s = createFight(h(), soldier(), 'preview', undefined, sure);
+    const preview = view(s).enemies[0].preview!;
+    expect(preview).toMatchObject({ move: 'hit', damageType: 'power', hits: [{ hero: 1 }] });
+    // Armour blunts it: 5 × 100 / (100 + 4 × 20).
+    expect(preview.hits[0].damage).toBeCloseTo((5 * 100) / (100 + expeditionRules.defenseFactor * 20));
+    const out = runTicks(s, 60);
+    const hurt = out.find((o) => o.e.kind === 'hurt');
+    expect(hurt!.e).toMatchObject({ kind: 'hurt', hero: 1 });
+    expect((hurt!.e as { amount: number }).amount).toBeCloseTo(preview.hits[0].damage);
+  });
+
+  it('a magic hit meets Resistance, not Armour', () => {
+    const caster = () => room([mob('witch', { hp: 1e6, damage: 10, damageType: 'magic', speed: 5, tags: ['humanoid'] })]);
+    const hitOn = (stats: { armour?: number; resistance?: number }) =>
+      view(createFight([hero(member('a', { maxHp: 1e6, power: 0, speed: 2, ...stats }))], caster(), 'magic', undefined, slowRules)).enemies[0].preview!;
+    expect(hitOn({}).damageType).toBe('magic');
+    expect(hitOn({ armour: 50 }).hits[0].damage).toBeCloseTo(hitOn({}).hits[0].damage);
+    expect(hitOn({ resistance: 50 }).hits[0].damage).toBeLessThan(hitOn({}).hits[0].damage);
+  });
+
+  it('names the move: a brute’s blow is heavy, a sweep reaches every hero', () => {
+    const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 })), hero(member('b', { maxHp: 1e6, power: 0, speed: 2 }))];
+    expect(view(createFight(h(), brute(), 'heavy', undefined, slowRules)).enemies[0].preview!.move).toBe('heavy');
+    const sweepBoss = room([{ id: 'boss', name: 'boss', hp: 1e6, damage: 3, damageType: 'power', speed: 5, tags: ['brute'], effect: 'sweep' } as const], { isBoss: true });
+    const sweep = view(createFight(h(), sweepBoss, 'area', undefined, slowRules)).enemies[0].preview!;
+    expect(sweep.move).toBe('area');
+    expect(sweep.hits.map((hit) => hit.hero)).toEqual([0, 1]);
+  });
+
   it('a brute telegraphs a wind-up of 1.5 s, then strikes', () => {
     const h = () => [hero(member('a', { maxHp: 1e6, power: 0, speed: 2 }))];
     const s = createFight(h(), brute(), 'windup', undefined, slowRules);

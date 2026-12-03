@@ -95,7 +95,7 @@ describe('v6 → v7', () => {
     const v6 = { offer: null, profile: v6profile, run: null };
     const migrated = migrateV6toV7(v6 as never);
     expect(migrated.profile!.cleared).toEqual({});
-    expect(migrated.profile!.materials).toEqual({ ore: 0, provisions: 0, timber: 0, stone: 0 });
+    expect(migrated.profile!.materials).toEqual({ ore: 0, meat: 0, provisions: 0, timber: 0, stone: 0 });
     expect(migrated.profile!.seenUnlocks).toEqual([]);
     expect(migrated.profile!.gold).toBe(77);
     expect(migrated.profile!.buildings).toEqual({ workshop: { state: 'built' } });
@@ -103,7 +103,7 @@ describe('v6 → v7', () => {
     expect(migrateV6toV7({ offer: null, profile: null, run: null } as never).profile).toBeNull();
     // migrateSave lifts a v6 save through v7, and the later steps reset it (pre-first-build).
     const { migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     expect(run(v6 as never, 6)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
   });
 });
@@ -111,7 +111,7 @@ describe('v6 → v7', () => {
 describe('v7 → v8', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV7toV8, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     const v7 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [] }, run: null };
     expect(migrateV7toV8(v7 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v7 save lifted to the current version resets by the end.
@@ -124,7 +124,7 @@ describe('v7 → v8', () => {
 describe('v8 → v9', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV8toV9, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     const v8 = { offer: null, profile: { ...profileV1, tavern: { offer: [], hired: [] }, cleared: {}, materials: { ore: 0 }, seenUnlocks: [], story: {} }, run: null };
     expect(migrateV8toV9(v8 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // migrateSave lifts a v8 save to v9 by resetting it.
@@ -140,7 +140,7 @@ describe('v8 → v9', () => {
 describe('v9 → v10', () => {
   it('defaults pendingSeen to empty and keeps what a v10-shaped save already has', async () => {
     const { migrateV9toV10, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     const v9 = { offer: null, profile: null, run: null };
     expect(migrateV9toV10(v9 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // migrateSave lifts a v9 save to v10 untouched, then the v10 → v11 step resets it (act-one-part-3's save bump).
@@ -156,7 +156,7 @@ describe('v9 → v10', () => {
 describe('v10 → v11', () => {
   it('resets to a fresh save (before the first public build), landing on the new-game screen', async () => {
     const { migrateV10toV11, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     const v10 = { offer: null, profile: { ...profileV1, story: {} }, run: null, pendingSeen: [] };
     expect(migrateV10toV11(v10 as never)).toEqual({ offer: null, profile: null, run: null, pendingSeen: [] });
     // A v10 save lifted to the current version resets by the end, run in progress or not.
@@ -171,7 +171,7 @@ describe('v10 → v11', () => {
 describe('v11 → v12', () => {
   it('maps Resurrection to Sanctuary in the roster and the offer, and drops the carry\'s bonusUses', async () => {
     const { migrateV11toV12, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
-    expect(v).toBe(12);
+    expect(v).toBe(14);
     const hero = { id: 'h1', special: 'resurrection' };
     const v11 = {
       offer: [{ hero, gear: [] }],
@@ -183,7 +183,57 @@ describe('v11 → v12', () => {
     expect(migrated.offer![0].hero.special).toBe('sanctuary');
     expect(migrated.profile!.roster.heroes.map((h) => h.special)).toEqual(['sanctuary', 'cleave']);
     expect('bonusUses' in (migrated.run!.carry as object)).toBe(false);
-    // A v11 save lifted to the current version is mapped, not reset.
-    expect(run(v11 as never, 11)).toEqual(migrated);
+    // A v11 save lifted to the current version is mapped, not reset (the v13 → v14 step adds the new fields on top).
+    const { migrateV13toV14 } = await import('./migrations');
+    expect(run(v11 as never, 11)).toEqual(migrateV13toV14(migrated as never));
+  });
+});
+
+describe('v13 → v14', () => {
+  it('turns banked provisions into meat, drops the wanderers, defaults the new flags and torchBundle, and keeps the rest', async () => {
+    const { migrateV13toV14, migrateSave: run, SAVE_VERSION: v } = await import('./migrations');
+    expect(v).toBe(14);
+    const v13 = {
+      offer: null,
+      profile: {
+        ...profileV1,
+        materials: { ore: 1, provisions: 17, timber: 4, stone: 2 },
+        story: { flags: { oddaRescued: true }, quests: { larder: { delivered: 5, done: false } }, recruits: { firstOffered: true, wandererAt: 40, wanderer: { hero: { id: 'w1' }, gear: [] } }, seenCards: ['cellar-1'] },
+      },
+      run: null,
+      pendingSeen: ['intro-1'],
+    };
+    const migrated = migrateV13toV14(v13 as never);
+    expect(migrated.profile!.materials).toEqual({ ore: 1, meat: 17, provisions: 0, timber: 4, stone: 2 });
+    expect(migrated.profile!.story.recruits).toEqual({ firstOffered: true });
+    expect(migrated.profile!.story.flags).toMatchObject({ oddaRescued: true, actTwo: false, woodsFirstDone: false, oneEyeBeaten: false });
+    expect(migrated.profile!.torchBundle).toBe(false);
+    expect(migrated.profile!.story.seenCards).toEqual(['cellar-1']);
+    expect(migrated.pendingSeen).toEqual(['intro-1']);
+    // A null profile passes through.
+    expect(migrateV13toV14({ offer: null, profile: null, run: null, pendingSeen: [] } as never).profile).toBeNull();
+    // migrateSave lifts a v13 save to the current version by this step alone.
+    expect(run(v13 as never, 13)).toEqual(migrated);
+  });
+
+  it('moves a woods run in progress’s carried and pending provisions to meat, and marks it a first run when none was banked', async () => {
+    const { migrateV13toV14 } = await import('./migrations');
+    const run = {
+      map: { locationId: 'huntingWoods' },
+      loot: { materials: { provisions: 3, timber: 1 } },
+      pending: { kind: 'loot', roomId: 'r1', finds: [{ kind: 'material', id: 'provisions', amount: 2 }] },
+    };
+    const profile = { story: { flags: { woodsFirstDone: false }, recruits: { firstOffered: false } }, materials: { provisions: 9 } };
+    const migrated = migrateV13toV14({ offer: null, profile, run, pendingSeen: [] } as never);
+    expect(migrated.run!.loot.materials).toEqual({ meat: 3, timber: 1 });
+    expect(migrated.run!.pending).toEqual({ kind: 'loot', roomId: 'r1', finds: [{ kind: 'material', id: 'meat', amount: 2 }] });
+    expect(migrated.run!.firstWoods).toBe(true);
+    // Once a woods run was banked, a run in progress is not a first run.
+    const banked = migrateV13toV14({ offer: null, profile: { ...profile, story: { ...profile.story, flags: { woodsFirstDone: true } } }, run, pendingSeen: [] } as never);
+    expect(banked.run!.firstWoods).toBeUndefined();
+    // A non-woods run is left alone.
+    const cave = migrateV13toV14({ offer: null, profile, run: { ...run, map: { locationId: 'cave' } }, pendingSeen: [] } as never);
+    expect(cave.run!.firstWoods).toBeUndefined();
+    expect(cave.run!.loot.materials).toEqual({ meat: 3, timber: 1 });
   });
 });
