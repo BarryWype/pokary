@@ -422,6 +422,17 @@ export const clockSpeedOf = (def: MobDef | BossDef, tier: number, isBoss = false
 export const isBigHit = (def: MobDef | BossDef, isBoss = false): boolean =>
   isBoss || 'effect' in def ? (def as BossDef).effect === 'sweep' : !!def.blast || archetypeOf(def) === 'brute' || archetypeOf(def) === 'caster';
 
+/**
+ * The kind of move an enemy's intent shows (the badge frame's colour): a plain hit, a heavy or area blow
+ * (a wind-up, a sweep, a thrown charge), a debuff on a hero, or a move that helps its own side (the Toll).
+ * No enemy move only debuffs yet: a water hit's chill rides on a plain hit.
+ */
+export type EnemyMove = 'hit' | 'heavy' | 'area' | 'debuff' | 'support';
+
+/** The move an enemy's next attack makes: a boss's sweep and a thrown charge reach everyone, the other big hits land heavy. */
+export const moveOf = (def: MobDef | BossDef, isBoss = false): EnemyMove =>
+  def.blast || ((isBoss || 'effect' in def) && (def as BossDef).effect === 'sweep') ? 'area' : isBigHit(def, isBoss) ? 'heavy' : 'hit';
+
 /** The name the fight ticker shows while an enemy winds up. */
 export const windUpNameOf = (def: MobDef | BossDef, isBoss = false): string => {
   if (isBoss || 'effect' in def) return (def as BossDef).effect === 'sweep' ? 'Sweep' : 'Heavy blow';

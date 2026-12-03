@@ -96,13 +96,15 @@ export function generateMap(location: LocationDef, seed: string, depthBase = 0):
   const small = template.small === true;
   /** The template's fixed room types, keyed by cell and flipped with the mirror. */
   const fixedTypes = new Map<string, RoomType>();
-  if (template.fixedTypes) {
-    for (const [cell, type] of Object.entries(template.fixedTypes)) {
-      if (!type) continue;
-      const [x, y] = cell.split(',').map(Number);
-      fixedTypes.set(roomId(mirrored ? [width - 1 - x, y] : [x, y]), type);
-    }
-  }
+  const fixedEnemies = new Map<string, string[]>();
+  const fixedThreats = new Map<string, ActiveThreat[]>();
+  const flipCell = (cell: string) => {
+    const [x, y] = cell.split(',').map(Number);
+    return roomId(mirrored ? [width - 1 - x, y] : [x, y]);
+  };
+  if (template.fixedTypes) for (const [cell, type] of Object.entries(template.fixedTypes)) if (type) fixedTypes.set(flipCell(cell), type);
+  if (template.fixedEnemies) for (const [cell, enemies] of Object.entries(template.fixedEnemies)) if (enemies) fixedEnemies.set(flipCell(cell), enemies);
+  if (template.fixedThreats) for (const [cell, threats] of Object.entries(template.fixedThreats)) if (threats) fixedThreats.set(flipCell(cell), threats);
 
   // Types: the fixed rooms first, then the outer and wing rooms drawn by weight.
   const types = new Map<string, RoomType>();
@@ -223,6 +225,9 @@ export function generateMap(location: LocationDef, seed: string, depthBase = 0):
       ...(sideRoomIds.has(id) ? { sideRoom: true } : {}),
       ...(depthOf ? { depth: depthBase + (depthOf.get(id) ?? 0) } : {}),
       ...(elites.has(id) ? { elite: true } : {}),
+      // A template's fixed enemies and threats (small story maps like the trail's fork) override what was drawn.
+      ...(fixedEnemies.has(id) ? { enemies: [...fixedEnemies.get(id)!], scale: location.enemyScale ?? 1 } : {}),
+      ...(fixedThreats.has(id) ? { threats: fixedThreats.get(id)!.map((t) => ({ ...t })) } : {}),
     };
   }
   return { locationId: location.id, templateId: template.id, mirrored, seed, width, height, rooms, doors, start };
@@ -279,6 +284,23 @@ export function placeMarrowRoom(map: DungeonMap, rng: Rng): DungeonMap {
       ...map.rooms,
       [pick]: { ...room, type: 'nothing', enemies: [], scale: 1, threats: [], marrow: true },
     },
+  };
+}
+
+/**
+ * Old one-eye, met once for sure (flow fixes §9): from the second woods run,
+ * until he has been beaten, the first fight room at depth 6 or more (band 2)
+ * becomes his — the roaming elite's enemies and mark. After that he roams as
+ * before (band 3 and up, by chance).
+ */
+export function placeOneEye(map: DungeonMap, rules: EndlessRules): DungeonMap {
+  const candidates = Object.values(map.rooms).filter((room) => room.type === 'fight' && !room.ally && depthBand(rules, room.depth ?? 0) >= 2);
+  if (candidates.length === 0) return map;
+  candidates.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || a.id.localeCompare(b.id));
+  const pick = candidates[0];
+  return {
+    ...map,
+    rooms: { ...map.rooms, [pick.id]: { ...pick, enemies: [...rules.elite.enemies], scale: 1, elite: true } },
   };
 }
 

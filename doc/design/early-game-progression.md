@@ -1,5 +1,7 @@
 # Early game progression: a story-led first act
 
+> **Superseded by [act-one-overview.md](act-one-overview.md)** (2026-12-03 flow fixes): the built flow now lives there.
+
 Status: **draft v2, refined with Clovis** (2026-12-01). No code yet. Every name and number is a placeholder.
 
 Today a new guild picks 3 heroes and goes straight into the Gnawing Caves, a 20-room tier 1 dungeon with keys, a boss door, torches and threats all at once. Gold is the only goal, and the workshop tutorial fires when the chest reaches 120 gold.

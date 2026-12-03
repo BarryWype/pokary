@@ -32,19 +32,25 @@ describe('location unlocks', () => {
     expect(isUnlocked(profile({}, 'none', [], { escaped: true, cellarCleared: true }), locationById.goblinTrail)).toBe(true);
   });
 
-  it('after Odda the caves open, the cemetery needs the caves’ boss, the mine needs that and the workshop', () => {
-    const odda = (cleared: Record<string, number>, workshop: 'none' | 'built' = 'none') => profile(cleared, workshop, [], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(isUnlocked(odda({}), locationById.cave)).toBe(true);
-    expect(isUnlocked(odda({}), locationById.cemetery)).toBe(false);
-    expect(isUnlocked(odda({ cave: 1 }), locationById.cemetery)).toBe(true);
-    expect(isUnlocked(odda({ cave: 1 }), locationById.mine)).toBe(false);
-    expect(isUnlocked(odda({ cave: 1 }, 'built'), locationById.mine)).toBe(true);
+  it('the caves wait for actTwo: nothing in Act I opens them, and the cemetery and the mine keep their own conditions on top', () => {
+    const odda = (cleared: Record<string, number>, workshop: 'none' | 'built' = 'none', flags: Partial<StoryState['flags']> = {}) =>
+      profile(cleared, workshop, [], { escaped: true, cellarCleared: true, oddaRescued: true, ...flags });
+    // The caves need actTwo, whatever else is true in Act I.
+    expect(isUnlocked(odda({}), locationById.cave)).toBe(false);
+    expect(isUnlocked(odda({ cave: 1 }), locationById.cemetery)).toBe(false);
+    expect(isUnlocked(odda({ cave: 1 }, 'built'), locationById.mine)).toBe(false);
+    // actTwo opens the caves; the cemetery and the mine still need the caves' boss.
+    expect(isUnlocked(odda({}, 'none', { actTwo: true }), locationById.cave)).toBe(true);
+    expect(isUnlocked(odda({}, 'none', { actTwo: true }), locationById.cemetery)).toBe(false);
+    expect(isUnlocked(odda({ cave: 1 }, 'none', { actTwo: true }), locationById.cemetery)).toBe(true);
+    expect(isUnlocked(odda({ cave: 1 }, 'none', { actTwo: true }), locationById.mine)).toBe(false);
+    expect(isUnlocked(odda({ cave: 1 }, 'built', { actTwo: true }), locationById.mine)).toBe(true);
     // Each condition alone is not enough for the mine.
-    expect(isUnlocked(odda({}, 'built'), locationById.mine)).toBe(false);
+    expect(isUnlocked(odda({}, 'built', { actTwo: true }), locationById.mine)).toBe(false);
     // Clearing another location doesn't count.
-    expect(isUnlocked(odda({ cemetery: 3 }), locationById.mine)).toBe(false);
-    // The story flags alone don't open the caves.
-    expect(isUnlocked(profile({}, 'none', [], { escaped: true, cellarCleared: true }), locationById.cave)).toBe(false);
+    expect(isUnlocked(odda({ cemetery: 3 }, 'built', { actTwo: true }), locationById.mine)).toBe(false);
+    // The story flags alone don't open the caves, even all of Act I's.
+    expect(isUnlocked(profile({}, 'none', [], { escaped: true, cellarCleared: true, oddaRescued: true, kitchenOpen: true, marrowRescued: true, ravineHeard: true }), locationById.cave)).toBe(false);
   });
 
   it('newlyUnlocked lists open locations not yet glinted, and markUnlocksSeen records them once', () => {
@@ -59,10 +65,11 @@ describe('location unlocks', () => {
     const cellar = profile({}, 'none', ['tavernCellar'], { escaped: true, cellarCleared: true });
     expect(newlyUnlocked(cellar)).toEqual(['goblinTrail']);
     const odda = profile({}, 'none', ['tavernCellar', 'goblinTrail'], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(newlyUnlocked(odda)).toEqual(['huntingWoods', 'cave']);
+    expect(newlyUnlocked(odda)).toEqual(['huntingWoods']);
     expect(newlyUnlocked(markUnlocksSeen(odda))).toEqual([]);
-    const withWorkshop = profile({ cave: 1 }, 'built', ['tavernCellar', 'goblinTrail', 'cave'], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(newlyUnlocked(withWorkshop)).toEqual(['huntingWoods', 'cemetery', 'mine']);
+    // actTwo opens the caves; the cemetery and the mine still wait for their own conditions.
+    const actTwo = profile({ cave: 1 }, 'built', ['tavernCellar', 'goblinTrail', 'huntingWoods'], { escaped: true, cellarCleared: true, oddaRescued: true, actTwo: true });
+    expect(newlyUnlocked(actTwo)).toEqual(['cave', 'cemetery', 'mine']);
     expect(locations.every((l) => typeof l.unlock !== 'undefined')).toBe(true);
   });
 });
@@ -78,18 +85,19 @@ describe('the Set Out list per story stage', () => {
     expect(isStoryDone(profile({}, 'none', [], { oddaRescued: true }), locationById.goblinTrail)).toBe(true);
   });
 
-  it('after Odda shows every location but the done story ones, locked ones included for their padlocks; the ravine sits under the woods once its cries are heard', () => {
+  it('before actTwo shows only the open locations — no caves anywhere in Act I, no padlocked cards; after actTwo the locked ones show dimmed', () => {
     const odda = profile({}, 'none', [], { escaped: true, cellarCleared: true, oddaRescued: true });
-    expect(setOutLocations(odda).map((l) => l.id)).toEqual(['huntingWoods', 'ravine', 'cave', 'cemetery', 'mine']);
-    expect(unlockedLocations(odda).map((l) => l.id)).toEqual(['tavernCellar', 'goblinTrail', 'huntingWoods', 'cave']);
-    // Once Odda is rescued both story places are done and gone.
-    expect(setOutLocations(profile({ cave: 1 }, 'built', [], { escaped: true, cellarCleared: true, oddaRescued: true })).map((l) => l.id)).toEqual(['huntingWoods', 'ravine', 'cave', 'cemetery', 'mine']);
-    // The ravine opens on the cries' flag, never leaves the list, and is never done.
-    expect(isUnlocked(odda, locationById.ravine)).toBe(false);
+    // Only the woods: the ravine waits for the cries, the caves for Act II — and neither shows as a padlock.
+    expect(setOutLocations(odda).map((l) => l.id)).toEqual(['huntingWoods']);
+    expect(unlockedLocations(odda).map((l) => l.id)).toEqual(['tavernCellar', 'goblinTrail', 'huntingWoods']);
+    // The ravine joins the list once its cries are heard, never done.
     const heard = profile({}, 'none', [], { escaped: true, cellarCleared: true, oddaRescued: true, ravineHeard: true });
+    expect(setOutLocations(heard).map((l) => l.id)).toEqual(['huntingWoods', 'ravine']);
     expect(isUnlocked(heard, locationById.ravine)).toBe(true);
-    expect(unlockedLocations(heard).map((l) => l.id)).toContain('ravine');
     expect(isStoryDone(heard, locationById.ravine)).toBe(false);
+    // With actTwo the list is every location but the done story ones, locked ones included for their padlocks.
+    const actTwo = profile({ cave: 1 }, 'built', [], { escaped: true, cellarCleared: true, oddaRescued: true, ravineHeard: true, actTwo: true });
+    expect(setOutLocations(actTwo).map((l) => l.id)).toEqual(['huntingWoods', 'ravine', 'cave', 'cemetery', 'mine']);
   });
 });
 

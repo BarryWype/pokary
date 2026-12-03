@@ -18,6 +18,10 @@ export type MapTemplate = {
   small?: true;
   /** Rooms whose type is fixed instead of drawn, keyed by the template's own "x,y" cells. */
   fixedTypes?: Partial<Record<string, RoomType>>;
+  /** Rooms whose enemies are fixed instead of drawn, keyed by the template's own "x,y" cells (a fixed fight room). */
+  fixedEnemies?: Partial<Record<string, string[]>>;
+  /** Rooms whose threats are fixed instead of drawn, keyed by the template's own "x,y" cells (a fixed threat, e.g. the trail's Beasts fork). */
+  fixedThreats?: Partial<Record<string, ActiveThreat[]>>;
 };
 
 export type Zone = 'start' | 'outer' | 'gate' | 'wingA' | 'wingB' | 'wingC' | 'antechamber' | 'boss';
@@ -120,4 +124,8 @@ export type RunState = {
   depthBase?: number;
   /** An endless location: the campfire was lit at this stretch's way deeper. */
   campfire?: boolean;
+  /** The first woods run (no woods run banked yet): one stretch only, its far room is a way out (flow fixes §6). */
+  firstWoods?: boolean;
+  /** Old one-eye is due on this woods run (from the second, until beaten once): each new stretch's first band 2 fight room is his. */
+  oneEyeDue?: boolean;
 };

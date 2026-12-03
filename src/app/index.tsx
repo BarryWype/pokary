@@ -26,11 +26,11 @@ import { dishesText } from '@/content/dishes';
 import { actOneFx, guildFx } from '@/content/fx';
 import { heroClasses } from '@/content/heroes';
 import { squadSize } from '@/content/roster';
-import { afterPickCards, bridgeOpen, dungeonsHint, introColdOpen, newGameText, storyCards, storySequences, type StoryCardDef } from '@/content/story';
+import { afterPickCards, dungeonsHint, introColdOpen, newGameText, storyCards, storySequences, type StoryCardDef } from '@/content/story';
 import { buildings, hallNav, hallOverview, shopStageOf, villageNames, type VillageBuilding } from '@/content/village';
 import { materials } from '@/content/materials';
 import { dungeonsHintDue, innCellar } from '@/game/locations';
-import { markCardSeen, markEntrySeen } from '@/game/story';
+import { currentObjective, markCardSeen, markEntrySeen } from '@/game/story';
 import { rosterCap } from '@/game/profile';
 import { carriedHp, isKnockedOut, woundsOf } from '@/game/taverns/heal';
 import { heroStats } from '@/game/team/team';
@@ -129,7 +129,7 @@ function Hall() {
   // The frieze's one-off glide / lit tag.
   const [glide, setGlide] = useState<VillageBuilding | null>(null);
   const [tag, setTag] = useState<VillageBuilding | null>(null);
-  // A hall story beat, shown once when the hall regains focus: the cellar-cleared cards, then Odda's terms after the rescue.
+  // A hall story beat, shown once when the hall regains focus: the cellar-cleared cards, then Odda's terms after the rescue, then Tamsin's stone card once the workshop stands.
   const [beatCard, setBeatCard] = useState<StoryCardDef[] | null>(null);
   // Odda's lockpick card, shown once the first time the hall shows after the cries are heard (act-one-part-3 §3).
   // The lockpick lands with the card appearing (once, by flag), so an app kill mid-card can't lose it or double it.
@@ -139,6 +139,7 @@ function Hall() {
       const p = useGameStore.getState().profile;
       if (p && p.story.flags.cellarCleared && !p.story.seenCards.includes('cellar-1')) setBeatCard(storySequences.cellar.map((id) => storyCards[id]));
       else if (p && p.story.flags.oddaRescued && !p.story.seenCards.includes('odda-2')) setBeatCard(storySequences.oddaHall.map((id) => storyCards[id]));
+      else if (p && p.buildings.workshop.state === 'built' && !p.story.seenCards.includes('tamsin-stone-1')) setBeatCard([storyCards['tamsin-stone-1']]);
       else if (p && p.story.flags.ravineHeard && !p.story.flags.ravineLockpick) {
         setLockpickCard([storyCards['ravine-lockpick-1']]);
         useGameStore.getState().updateProfile((pf) => ({
@@ -154,15 +155,6 @@ function Hall() {
     setLockpickCard(null);
     playFx('lockpick', actOneFx.lockpick);
   }, [playFx]);
-  // A one-off glint on the inn the first time each wanderer appears at the door.
-  const wandererSeen = useRef<string | null>(null);
-  const wanderer = profile?.story.recruits.wanderer ?? null;
-  useEffect(() => {
-    if (wanderer && wandererSeen.current !== wanderer.hero.id) {
-      wandererSeen.current = wanderer.hero.id;
-      playFx('wanderer', actOneFx.wanderer);
-    }
-  }, [wanderer, playFx]);
   // The kitchen opens: the renovation burst over the inn, once.
   const wasKitchen = useRef(false);
   const kitchenOpen = profile?.story.flags.kitchenOpen ?? false;
@@ -259,10 +251,11 @@ function Hall() {
           <Text style={styles.guildLine}>{`${villageNames.guild} · ${profile.runsPlayed} runs`}</Text>
         </View>
         <View style={styles.counters}>
-          {/* Banked provisions, timber and stone sit next to the gold, but only once some have ever been banked (none before the woods). */}
-          {profile.materials.provisions > 0 || profile.materials.timber > 0 || profile.story.quests.larder.delivered > 0 ? (
+          {/* Banked meat, provisions and timber sit next to the gold, but only once some have ever been banked (none before the woods). */}
+          {profile.materials.meat > 0 || profile.materials.provisions > 0 || profile.materials.timber > 0 || profile.story.quests.larder.delivered > 0 ? (
             <>
-              <IconLabel emoji={materials.provisions.emoji} icon={materials.provisions.icon} label={String(profile.materials.provisions)} size={20} />
+              <IconLabel emoji={materials.meat.emoji} icon={materials.meat.icon} label={String(profile.materials.meat)} size={20} />
+              {profile.materials.provisions > 0 ? <IconLabel emoji={materials.provisions.emoji} icon={materials.provisions.icon} label={String(profile.materials.provisions)} size={20} /> : null}
               <IconLabel emoji={materials.timber.emoji} icon={materials.timber.icon} label={String(profile.materials.timber)} size={20} />
             </>
           ) : null}
@@ -288,13 +281,12 @@ function Hall() {
         glideTo={glide}
         highlight={tag}
         shopTier={profile.shop.tier}
-        lit={bridgeOpen(profile)}
+        lit={profile.story.flags.oddaRescued}
         shopStage={shopStageOf(profile.story.flags.marrowRescued, profile.shop.tier)}
         kitchen={profile.story.flags.kitchenOpen}
       />
       <View pointerEvents="none" style={styles.wandererFx}>
         {cellarWaits && open !== 'inn' && !reduceMotion ? <PixelFx name={actOneFx.wanderer} mode="loop" style={styles.fxFoot} /> : null}
-        {fx.fxAt('wanderer', { style: styles.fxFoot })}
         {fx.fxAt('kitchen', { style: styles.fxFoot })}
       </View>
       {/* The lockpick's pickup, over the nav bar's inventory button. */}
@@ -399,7 +391,10 @@ function GuildOverview({ profile, onHero, cellarWaits }: { profile: Guild; onHer
           </Pressable>
         );
       })}
-      <Text style={styles.hint}>{cellarWaits ? hallOverview.cellarHint : profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => woundsOf(profile, h.id) > 0) ? dishesText.overviewHint : hallOverview.hint}</Text>
+      {/* The objective line, in the overview hint's place and style (flow fixes §10); the cellar's own hint and the all-wounded sink hint stay. */}
+      <Text style={styles.hint}>
+        {cellarWaits ? hallOverview.cellarHint : profile.roster.heroes.length > 0 && profile.roster.heroes.every((h) => woundsOf(profile, h.id) > 0) ? dishesText.overviewHint : currentObjective(profile)}
+      </Text>
     </>
   );
 }

@@ -203,7 +203,9 @@ export function ShopPanel({ onClose }: Props) {
           {gridItems.map((item, i) => fx.fxAt(`slot-${item.key}`, { style: slotStyle(i) }))}
         </View>
       ) : null}
-      {/* Only the materials that sell (ore) show a sell row; provisions and timber are spent, not sold. */}
+      {/* The cart's "next" hint (flow fixes §9): tier 1's cost line under the stock while it's still a cart. */}
+      {profile.shop.tier === 0 && nextTier ? <Text style={styles.muted}>{`Next: ${nextTier.title} · ${costLine(nextTier.cost)}`}</Text> : null}
+      {/* Only the materials that sell (ore) show a sell row; meat, provisions and timber are spent, not sold. */}
       {(Object.keys(materials) as (keyof typeof materials)[]).map((id) => {
         const def = materials[id];
         const have = profile.materials[id] ?? 0;

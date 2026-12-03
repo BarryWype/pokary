@@ -1,4 +1,5 @@
 import { locationById, type LocationDef } from '@/content/locations';
+import { bossById, mobById } from '@/content/enemies';
 import { caveTemplates } from '@/content/templates/cave';
 
 import { generateMap, neighbours } from './generate';
@@ -137,7 +138,16 @@ describe('the small story maps', () => {
       expect(rooms.filter((r) => r.type === 'loot')).toHaveLength(1);
       expect(rooms.filter((r) => r.type === 'boss')).toHaveLength(1);
       expect(map.doors.every((d) => !d.lock)).toBe(true);
-      expect(rooms.every((r) => r.threats.length === 0)).toBe(true);
+      // The trail teaches the first threat (flow fixes §2): exactly one fork room carries a fixed Beasts
+      // threat with a beast standing in it (the goblin's dog); the other fork room and the rest stay threat-free.
+      const threatened = rooms.filter((r) => r.threats.some((t) => t.id === 'beasts'));
+      expect(threatened).toHaveLength(1);
+      expect(threatened[0].threats).toEqual([{ id: 'beasts', level: 1 }]);
+      expect(threatened[0].enemies.some((id) => (mobById[id] ?? bossById[id]).tags.includes('beast'))).toBe(true);
+      expect(threatened[0].enemies).toContain('guardDog');
+      const forkRooms = rooms.filter((r) => r.zone === 'outer' && r.type !== 'boss' && r.id !== map.start);
+      expect(forkRooms.some((r) => r.threats.length > 0)).toBe(true);
+      expect(forkRooms.some((r) => r.threats.length === 0)).toBe(true);
       // The fight by the way in.
       const start = rooms.find((r) => r.type === 'start')!;
       expect(neighbours(map.doors, start.id).map((id) => map.rooms[id].type)).toContain('fight');

@@ -69,6 +69,18 @@ export const fightArt = {
   mound: require('../../assets/images/fight/grave_mound.png'),
 };
 
+/**
+ * The enemy intent badge's colours, in the worn palette but lit enough to read at a glance: the frame by
+ * the move (heavy and area blows share the warning orange), the number and the dotted target line by the
+ * damage type (Power meets Armour, Magic meets Resistance), and the number in red when the hit would knock
+ * its hero out.
+ */
+export const intentLooks = {
+  move: { hit: '#6E6259', heavy: '#C4702F', area: '#C4702F', debuff: '#7E9A45', support: '#4F8C88' },
+  damage: { power: '#D2C7B8', magic: '#A08BE0' },
+  lethal: '#E2483A',
+} as const;
+
 /** Fight screen speeds. */
 export const fightSpeeds = [1, 2] as const;
 

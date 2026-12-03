@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { locationById } from '@/content/locations';
-import type { StoryCardDef } from '@/content/story';
+import { workshopRules, type StoryCardDef } from '@/content/story';
 import type { FightOutcome, InputLog } from '@/game/fight/fight';
 import * as runRules from '@/game/dungeon/run';
 import type { Door, RunState } from '@/game/dungeon/types';
@@ -15,6 +15,8 @@ import { seenEntry, markEntrySeen } from '@/game/story';
 import { renovateInn as applyRenovation } from '@/game/village/renovate';
 import { startBuilding as applyStartBuilding, type BuildingId } from '@/game/village/build';
 import { buyGear as applyBuyGear, openMarrowShop as applyOpenMarrowShop, upgradeShop as applyUpgradeShop } from '@/game/village/shop';
+import { cookProvisions as applyCook } from '@/game/taverns/kitchen';
+import { makeTorchBundle as applyTorchBundle } from '@/game/village/workshop';
 
 export { SAVE_VERSION };
 
@@ -50,6 +52,12 @@ type GameState = {
   enterRoom: (id: string) => void;
   /** Frees Marrow from his cart: the torch is spent and the rescue (and the shop) can't be lost, even to a wipe. */
   freeMarrow: () => void;
+  /** Lures the wolves off Tamsin with the run's meat: no fight, he's rescued (the flag survives a wipe). */
+  lureAlly: (roomId: string) => void;
+  /** Cooks all banked meat into provisions at Odda's kitchen. */
+  cook: () => void;
+  /** Makes a torch bundle at the workshop for the next woods or ravine run. */
+  makeTorchBundle: () => void;
   openDoor: (door: Door, how: 'cunning' | 'lockpick') => void;
   /** Digs through a rubble door, paying in torches (the dark deepens by the rest). */
   digThrough: (door: Door) => void;
@@ -119,7 +127,12 @@ export const useGameStore = create<GameState>()(
           // The /squad route can be reached with any location param: refuse a locked one.
           const location = locationById[locationId];
           if (!location || !isUnlocked(profile, location)) return;
-          set({ run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds, profile.story) });
+          // A waiting torch bundle adds its torches to the next woods or ravine run, and is spent by it.
+          const bundle = profile.torchBundle && (locationId === 'huntingWoods' || locationId === 'ravine');
+          set({
+            run: runRules.startRun(profile.roster, profile.squad, locationId, `${profile.seed}|run${profile.runsPlayed}`, profile.wounds, profile.story, bundle ? workshopRules.torchBundle.torches : 0),
+            ...(bundle ? { profile: { ...profile, torchBundle: false } } : {}),
+          });
         },
         updateRun: withRun,
         enterRoom: (id) => {
@@ -155,16 +168,37 @@ export const useGameStore = create<GameState>()(
         },
         digThrough: (door) => withRun((run, profile) => runRules.digThrough(run, profile.roster, door)),
         recordFight: (inputs, tick) => withRun((run) => runRules.recordInputs(run, inputs, tick)),
+        lureAlly: (roomId) => {
+          const { run, profile } = get();
+          if (!run || !profile) return;
+          const next = runRules.lureAlly(run, roomId);
+          if (next === run) return;
+          // Lured or fought, he's rescued the moment it happens, so a wipe can't lose it.
+          const rescued = next.rescued === 'tamsin' && !profile.story.flags.tamsinRescued;
+          set({
+            run: next,
+            profile: rescued ? { ...profile, story: { ...profile.story, flags: { ...profile.story.flags, tamsinRescued: true } } } : profile,
+          });
+        },
+        cook: () => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyCook(profile) });
+        },
+        makeTorchBundle: () => {
+          const profile = get().profile;
+          if (profile) set({ profile: applyTorchBundle(profile) });
+        },
         finishFight: (outcome) => {
           const { run, profile } = get();
           if (!run || !profile) return;
           const next = runRules.resolveFight(run, outcome);
           // A story ally rescued in the fight (run.rescued) sets its flag here, so it survives a mid-run app kill.
           const rescued = next.rescued && !profile.story.flags.tamsinRescued && next.rescued === 'tamsin';
-          set({
-            run: next,
-            profile: rescued ? { ...profile, story: { ...profile.story, flags: { ...profile.story.flags, tamsinRescued: true } } } : profile,
-          });
+          // Beating old one-eye once is enough: after that he roams as before (flow fixes §9).
+          const fightRoom = run.pending?.kind === 'fight' ? run.map.rooms[run.pending.roomId] : null;
+          const oneEye = outcome.result === 'won' && !!fightRoom?.elite && fightRoom.enemies.includes('oldOneEye') && !profile.story.flags.oneEyeBeaten;
+          const flags = { ...profile.story.flags, ...(rescued ? { tamsinRescued: true } : {}), ...(oneEye ? { oneEyeBeaten: true } : {}) };
+          set({ run: oneEye ? { ...next, oneEyeDue: false } : next, profile: rescued || oneEye ? { ...profile, story: { ...profile.story, flags } } : profile });
         },
         bankRun: () => {
           const { run, profile } = get();

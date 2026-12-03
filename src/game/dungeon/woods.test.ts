@@ -9,9 +9,9 @@ import { locationFoes, squadFamilyTags } from '../locations';
 import { migrateV12toV13 } from '../migrations';
 import { heroOffer } from '../roster/recruit';
 import { newStory } from '../story';
-import { bandFight, depthBand, generateMap } from './generate';
+import { bandFight, depthBand, generateMap, placeOneEye } from './generate';
 import { felledTreeLoot, fightLoot, lootRoom } from './loot';
-import { atWayDeeper, campfireState, deepest, enterRoom, goDeeper, lightCampfire, startRun, type SquadSlot } from './run';
+import { atWayDeeper, campfireState, deepest, enterRoom, goDeeper, headHome, lightCampfire, startRun, type SquadSlot } from './run';
 import type { Room, RunState } from './types';
 
 // The endless Hunting Woods (doc/design/endless-woods.md): stretch after
@@ -82,6 +82,32 @@ describe('the endless woods’ maps', () => {
     expect(elites.length).toBeGreaterThan(0);
     for (const r of elites) expect(r.enemies).toEqual(rules.elite.enemies);
   });
+
+  it('placeOneEye makes the first band 2 fight room his (flow fixes §9)', () => {
+    let placed = 0;
+    for (const seed of seeds) {
+      const map = generateMap(woods, seed, 6); // a stretch whose way in is already 6 deep: every room is band 2+
+      // The first fight room at depth 6 or more.
+      const candidates = Object.values(map.rooms).filter((r) => r.type === 'fight' && depthBand(rules, r.depth ?? 0) >= 2);
+      const first = candidates.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || a.id.localeCompare(b.id))[0];
+      const out = placeOneEye(map, rules);
+      const elites = Object.values(out.rooms).filter((r) => r.elite);
+      if (!first) {
+        expect(elites).toHaveLength(0);
+        continue;
+      }
+      placed++;
+      // Exactly one guaranteed placement, the first band 2+ fight room (deeper rooms may also roll the 12% roam).
+      const guaranteed = elites.filter((r) => r.id === first.id);
+      expect(guaranteed).toHaveLength(1);
+      expect(guaranteed[0].id).toBe(first.id);
+      expect(guaranteed[0].enemies).toEqual(rules.elite.enemies);
+    }
+    expect(placed).toBeGreaterThan(0);
+    // A first-stretch map (nothing at band 2) is left alone.
+    const shallow = generateMap(woods, seeds[0]);
+    expect(Object.values(placeOneEye(shallow, rules).rooms).some((r) => r.elite)).toBe(false);
+  });
 });
 
 describe('a woods run', () => {
@@ -94,9 +120,10 @@ describe('a woods run', () => {
   });
 
   it('goes deeper only from the way deeper, carrying the squad, the torches, the dark and the loot', () => {
-    const run = startRun(roster, squad(), 'huntingWoods', 'deeper');
+    const run = startRun(roster, squad(), 'huntingWoods', 'deeper', {}, { ...newStory(), flags: { ...newStory().flags, woodsFirstDone: true } });
+    expect(run.firstWoods).toBeUndefined();
     expect(goDeeper(run)).toBe(run);
-    const there: RunState = { ...atDeeper(run), torches: 2, darkness: 1, loot: { ...run.loot, gold: 9, materials: { provisions: 4 } }, heroes: run.heroes.map((h) => ({ ...h, hp: 10 })) };
+    const there: RunState = { ...atDeeper(run), torches: 2, darkness: 1, loot: { ...run.loot, gold: 9, materials: { meat: 4 } }, heroes: run.heroes.map((h) => ({ ...h, hp: 10 })) };
     expect(atWayDeeper(there)).toBe(true);
     const next = goDeeper(there);
     expect(next.stretch).toBe(2);
@@ -120,38 +147,91 @@ describe('a woods run', () => {
     expect(after.at).toBe(deeper.id);
   });
 
-  it('lights the campfire once per way deeper, paid in meat, healing every standing hero by its share', () => {
-    const run = startRun(roster, squad(), 'huntingWoods', 'fire');
-    const hurt: RunState = { ...atDeeper(run), loot: { ...run.loot, materials: { provisions: 5 } }, heroes: run.heroes.map((h, i) => ({ ...h, hp: 5, out: i === 2 })) };
-    expect(campfireState(hurt).can).toBe(true);
-    const lit = lightCampfire(hurt, roster);
-    expect(lit.loot.materials.provisions).toBe(5 - rules.campfire.provisions);
-    expect(lit.campfire).toBe(true);
-    lit.heroes.forEach((h, i) => {
-      if (i === 2) expect(h).toEqual(hurt.heroes[2]);
+  it('lights the campfire once per way deeper, paid in meat, healing every standing hero by its share — free before the kitchen', () => {
+    const run = startRun(roster, squad(), 'huntingWoods', 'fire', {}, { ...newStory(), flags: { ...newStory().flags, woodsFirstDone: true } });
+    const hurt: RunState = { ...atDeeper(run), loot: { ...run.loot, materials: { meat: 5 } }, heroes: run.heroes.map((h, i) => ({ ...h, hp: 5, out: i === 2 })) };
+    // Before the kitchen the fire costs nothing (flow fixes §7).
+    expect(campfireState(hurt, false)).toEqual({ cost: 0, heal: rules.campfire.heal, can: true });
+    const litFree = lightCampfire(hurt, roster, false);
+    expect(litFree.loot.materials.meat).toBe(5);
+    expect(litFree.campfire).toBe(true);
+    litFree.heroes.forEach((h, i) => {
+      if (i === 2) expect(h).toEqual(litFree.heroes[2]);
       else expect(h.hp).toBeGreaterThan(5);
     });
+    // After the kitchen it costs its meat.
+    const lit = lightCampfire(hurt, roster, true);
+    expect(lit.loot.materials.meat).toBe(5 - rules.campfire.meat);
+    expect(campfireState(hurt, true).cost).toBe(rules.campfire.meat);
     // Once per way deeper; the next way deeper can be lit again.
-    expect(lightCampfire(lit, roster)).toBe(lit);
+    expect(lightCampfire(lit, roster, true)).toBe(lit);
     expect(goDeeper(lit).campfire).toBe(false);
-    // Not without the meat, and not away from the way deeper.
-    expect(campfireState({ ...hurt, loot: { ...run.loot, materials: { provisions: rules.campfire.provisions - 1 } } }).can).toBe(false);
-    expect(campfireState({ ...hurt, at: run.map.start }).can).toBe(false);
+    // Not without the meat (after the kitchen), and not away from the way deeper.
+    expect(campfireState({ ...hurt, loot: { ...run.loot, materials: { meat: rules.campfire.meat - 1 } } }, true).can).toBe(false);
+    expect(campfireState({ ...hurt, at: run.map.start }, false).can).toBe(false);
+  });
+
+  it('the first woods run is one stretch: its far room is a way out, head home wins the run, and there is no campfire or way deeper', () => {
+    const story = newStory();
+    const first = startRun(roster, squad(), 'huntingWoods', 'first', {}, story);
+    expect(first.firstWoods).toBe(true);
+    // The gift is still on the first run.
+    expect(Object.values(first.map.rooms).filter((r) => r.gift)).toHaveLength(1);
+    const there = atDeeper(first);
+    expect(atWayDeeper(there)).toBe(true);
+    expect(campfireState(there, false).can).toBe(false);
+    expect(goDeeper(there)).toBe(there);
+    const home = headHome(there);
+    expect(home.status).toBe('won');
+    // From the second run the way deeper goes deeper and the campfire can be lit.
+    const second = startRun(roster, squad(), 'huntingWoods', 'second', {}, { ...story, flags: { ...story.flags, woodsFirstDone: true } });
+    expect(second.firstWoods).toBeUndefined();
+    expect(Object.values(second.map.rooms).filter((r) => r.gift)).toHaveLength(0);
+    const there2 = atDeeper(second);
+    expect(goDeeper(there2).stretch).toBe(2);
+    expect(campfireState({ ...there2, loot: { ...there2.loot, materials: { meat: 5 } } }, false).can).toBe(true);
+    // headHome refuses off the first run's way out.
+    expect(headHome(there2)).toBe(there2);
   });
 
   it('puts the first-run gift near the way in only before the first woods run is banked', () => {
     const story = newStory();
     const first = startRun(roster, squad(), 'huntingWoods', 'gift', {}, story);
     expect(Object.values(first.map.rooms).filter((r) => r.gift)).toHaveLength(1);
-    const later = startRun(roster, squad(), 'huntingWoods', 'gift', {}, { ...story, recruits: { ...story.recruits, firstOffered: true } });
+    const later = startRun(roster, squad(), 'huntingWoods', 'gift', {}, { ...story, flags: { ...story.flags, woodsFirstDone: true } });
     expect(Object.values(later.map.rooms).filter((r) => r.gift)).toHaveLength(0);
+  });
+});
+
+describe('old one-eye on the run', () => {
+  it('is due from the second woods run, not the first, and roams again once beaten', () => {
+    const base = { ...newStory(), flags: { ...newStory().flags, oddaRescued: true } };
+    // Run 1: never due (only the 12% roam from band 3, and the first stretch never reaches it).
+    const first = startRun(roster, squad(), 'huntingWoods', 'eye-1', {}, base);
+    expect(first.oneEyeDue).toBeUndefined();
+    expect(Object.values(first.map.rooms).some((r) => r.elite)).toBe(false);
+    // Run 2+: due — and a stretch deep enough (depth 6+, band 2) gets its first fight room made his.
+    for (const seed of ['eye-2', 'eye-3', 'eye-4']) {
+      const run = startRun(roster, squad(), 'huntingWoods', seed, {}, { ...base, flags: { ...base.flags, woodsFirstDone: true } });
+      expect(run.oneEyeDue).toBe(true);
+      // Stretch 3 is always 6+ deep (the way deeper of stretch 2), so its first band 2 fight room is his.
+      const deep = goDeeper(goDeeper(atDeeper(run)));
+      const elites = Object.values(deep.map.rooms).filter((r) => r.elite);
+      const guaranteed = elites.find((r) => r.enemies.includes('oldOneEye') && depthBand(rules, r.depth ?? 0) >= 2);
+      expect(guaranteed).toBeDefined();
+    }
+    // Once beaten, no guaranteed placement: back to roaming only (band 3+, by chance).
+    const beaten = startRun(roster, squad(), 'huntingWoods', 'eye-5', {}, { ...base, flags: { ...base.flags, woodsFirstDone: true, oneEyeBeaten: true } });
+    expect(beaten.oneEyeDue).toBeUndefined();
+    const deeper = goDeeper(goDeeper(atDeeper(beaten)));
+    expect(Object.values(deeper.map.rooms).some((r) => r.elite && r.enemies.includes('oldOneEye') && depthBand(rules, r.depth ?? 0) < 3)).toBe(false);
   });
 });
 
 describe('the woods’ loot', () => {
   const room = (over: Partial<Room>): Room => ({ id: '1,1', x: 1, y: 1, zone: 'outer', type: 'fight', seed: 's', enemies: [], scale: 1, threats: [], depth: 0, ...over });
   const gearOf = (finds: ReturnType<typeof fightLoot>) => finds.flatMap((f) => (f.kind === 'gear' ? [f.piece] : []));
-  const meatOf = (finds: ReturnType<typeof fightLoot>) => finds.reduce((n, f) => n + (f.kind === 'material' && f.id === 'provisions' ? f.amount : 0), 0);
+  const meatOf = (finds: ReturnType<typeof fightLoot>) => finds.reduce((n, f) => n + (f.kind === 'material' && f.id === 'meat' ? f.amount : 0), 0);
   const ofFamily = (itemId: string, families: string[]) => {
     const profile = gearProfiles[(itemById[itemId] as GearDef).gearType!];
     return families.includes(profile.familyTag) || (!!profile.secondFamily && families.includes(profile.secondFamily));
@@ -170,7 +250,7 @@ describe('the woods’ loot', () => {
     for (let i = 0; i < 20; i++) {
       const finds = fightLoot(room({ seed: `e${i}`, depth: 12, elite: true }), woods);
       expect(gearOf(finds).some((p) => p.rarity === 'uncommon')).toBe(true);
-      expect(meatOf(finds)).toBeGreaterThanOrEqual(rules.elite.provisions[0]);
+      expect(meatOf(finds)).toBeGreaterThanOrEqual(rules.elite.meat[0]);
     }
   });
 
@@ -211,7 +291,7 @@ describe('v12 → v13', () => {
       depthBase: undefined,
       map: { ...run.map, rooms: { ...run.map.rooms, [deeper.id]: { ...deeper, type: 'boss', enemies: ['oldOneEye'] } } },
       pending: { kind: 'fight', roomId: deeper.id, from: run.at, inputs: [], tick: 0 },
-      loot: { ...run.loot, gold: 12, materials: { provisions: 3 } },
+      loot: { ...run.loot, gold: 12, materials: { meat: 3 } },
     };
     const save = { offer: null, profile: null, run: old, pendingSeen: [] };
     const migrated = migrateV12toV13(save).run!;

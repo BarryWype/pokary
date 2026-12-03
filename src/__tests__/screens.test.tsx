@@ -57,8 +57,8 @@ jest.mock('expo-router', () => ({
 
 const offer = startingOffer('screens');
 const freshProfile = { ...newProfile(offer, [offer[0].hero.id, offer[3].hero.id, offer[4].hero.id], 'screens'), seenTutorial: true };
-/** The usual test guild: past the escape, the cellar and Odda's rescue, so the world is open as it used to be. */
-const profile = { ...freshProfile, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
+/** The usual test guild: past the escape, the cellar and Odda's rescue, with Act II open, so the world is as open as these tests need. */
+const profile = { ...freshProfile, seenMapLegend: true, story: { ...freshProfile.story, flags: { ...freshProfile.story.flags, escaped: true, cellarCleared: true, oddaRescued: true, actTwo: true } } };
 const fresh = () => startRun(profile.roster, profile.squad, 'cave', 'screens-run');
 /** The run inside the fight room next to the way in. */
 const inFight = () => {
@@ -231,9 +231,10 @@ describe('the screens', () => {
     // The selected look follows the open panel: nothing on the overview, Roster with the roster open.
     const selected = () => ['Roster', 'Inventory', 'Dungeons', 'Settings'].filter((l) => entry(l).props.accessibilityState?.selected);
     expect(selected()).toEqual([]);
-    // The default panel is the guild overview, with the squad at a glance.
+    // The default panel is the guild overview, with the squad at a glance and the objective line in the hint's place.
     expect(textOf(tree)).toContain('The Guild Hall');
     expect(textOf(tree)).toContain('The squad');
+    expect(textOf(tree)).toContain('Hunt the woods: Odda needs meat.');
     // Roster swaps in the hero list (no Squad button any more), and a second tap goes back.
     act(() => entry('Roster').props.onPress());
     expect(selected()).toEqual(['Roster']);
@@ -489,29 +490,89 @@ describe('the screens', () => {
     expect(playing()).toContain('key-glint');
   });
 
-  it('in the endless woods, shows the stretch, the captain’s family tips once, and the campfire and the way deeper', () => {
-    const woods = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods');
+  it('in the endless woods: run 1 ends at the way out; run 2 plays the family tips once, and offers the free campfire and the way deeper', () => {
+    // The first woods run (none banked yet): one stretch, its far room a way out, no campfire, no tips.
+    const first = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods-1', {}, profile.story);
+    expect(first.firstWoods).toBe(true);
     act(() => {
-      useGameStore.setState({ profile, run: woods });
+      useGameStore.setState({ profile, run: first });
+    });
+    const run1 = render(<RunMap />);
+    expect(textOf(run1)).toContain('Stretch 1');
+    expect(textOf(run1)).not.toContain('Wild answers them');
+    act(() => run1.unmount());
+    const deeper1 = Object.values(first.map.rooms).find((r) => r.type === 'deeper')!;
+    const out1 = { ...first, visited: Object.keys(first.map.rooms), at: deeper1.id };
+    act(() => {
+      useGameStore.setState({ run: out1 });
+    });
+    const out = render(<RunMap />);
+    expect(textOf(out)).toContain('The trail goes on, but not today.');
+    act(() => out.root.findAllByProps({ accessibilityLabel: 'Head home' })[0].props.onPress());
+    expect(useGameStore.getState().run!.status).toBe('won');
+    act(() => out.unmount());
+
+    // From the second run: the tips play once, and at the way deeper the campfire is free (before the kitchen) and the way on.
+    const story2 = { ...profile.story, flags: { ...profile.story.flags, woodsFirstDone: true } };
+    const woods = startRun(profile.roster, profile.squad, 'huntingWoods', 'screens-woods-2', {}, story2);
+    act(() => {
+      useGameStore.setState({ profile: { ...profile, story: story2 }, run: woods });
     });
     const tree = render(<RunMap />);
     expect(textOf(tree)).toContain('Stretch 1');
-    // The captain's tips on the woods' threats play first (Wild for beasts, Watch for the dark), and are kept as seen.
+    // The captain's tips on the woods' threats play (Wild for beasts, Watch for the dark), and are kept as seen.
     expect(textOf(tree)).toContain('Wild answers them');
     expect(useGameStore.getState().profile!.story.seenCards).toContain('woods-families-1');
-    // At the way deeper: the campfire (paid in meat) and the way on.
+    // At the way deeper: the campfire (free before the kitchen) and the way on.
     const deeper = Object.values(woods.map.rooms).find((r) => r.type === 'deeper')!;
-    const there = { ...woods, visited: Object.keys(woods.map.rooms), at: deeper.id, loot: { ...woods.loot, materials: { provisions: 4 } }, heroes: woods.heroes.map((h) => ({ ...h, hp: 5 })) };
+    const there = { ...woods, visited: Object.keys(woods.map.rooms), at: deeper.id, loot: { ...woods.loot, materials: { meat: 4 } }, heroes: woods.heroes.map((h) => ({ ...h, hp: 5 })) };
     act(() => {
-      useGameStore.setState({ profile: { ...useGameStore.getState().profile!, story: { ...profile.story, seenCards: ['woods-families-1', 'woods-families-2', 'woods-wild-1'] } }, run: there });
+      useGameStore.setState({ profile: { ...useGameStore.getState().profile!, story: { ...story2, seenCards: ['woods-families-1', 'woods-families-2', 'woods-wild-1'] } }, run: there });
     });
+    act(() => tree.unmount());
     const at = render(<RunMap />);
     expect(textOf(at)).toContain('The trail goes deeper');
-    act(() => at.root.findAllByProps({ accessibilityLabel: 'Campfire · 3 meat, +30% HP' })[0].props.onPress());
-    expect(useGameStore.getState().run!.loot.materials.provisions).toBe(1);
+    act(() => at.root.findAllByProps({ accessibilityLabel: 'Campfire · +30% HP' })[0].props.onPress());
+    expect(useGameStore.getState().run!.loot.materials.meat).toBe(4);
     expect(useGameStore.getState().run!.campfire).toBe(true);
     act(() => at.root.findAllByProps({ accessibilityLabel: 'Go deeper' })[0].props.onPress());
     expect(useGameStore.getState().run!.stretch).toBe(2);
+  });
+
+  it('shows Tamsin’s room preview from the run’s start (dark included), plays his found cards at once, and offers fight or lure', () => {
+    const heard = { ...profile.story, flags: { ...profile.story.flags, tamsinHeard: true } };
+    const heardProfile = { ...profile, story: heard };
+    const run = startRun(heardProfile.roster, heardProfile.squad, 'huntingWoods', 'screens-tamsin', {}, heard);
+    const allyRoom = Object.values(run.map.rooms).find((r) => r.ally)!;
+    act(() => {
+      useGameStore.setState({ profile: heardProfile, run });
+    });
+    const tree = render(<RunMap />);
+    // His room is still dark (never in view), but its door preview shows: the wolves and "Up a broken tree".
+    const known = knowledge(run);
+    expect(known[allyRoom.id]).toBe('dark');
+    expect(textOf(tree)).toContain('Up a broken tree');
+    // His found cards play at the run's start, not when the room comes into view.
+    expect(useGameStore.getState().profile!.story.seenCards).toContain('tamsin-found-1');
+    expect(useGameStore.getState().profile!.story.seenCards).not.toContain('tamsin-cry');
+    act(() => tree.unmount());
+    // Selecting his room shows both ways: fight, or lure for 3 meat (disabled when short).
+    act(() => {
+      const now = useGameStore.getState().run!;
+      const door = now.map.doors.find((d) => d.a === allyRoom.id || d.b === allyRoom.id)!;
+      const nextTo = door.a === allyRoom.id ? door.b : door.a;
+      useGameStore.setState({ run: { ...now, visited: [...now.visited, nextTo], at: nextTo, loot: { ...now.loot, materials: { meat: 3 } } } });
+    });
+    const withCard = render(<RunMap />);
+    act(() => {
+      withCard.root.findAllByProps({ accessibilityLabel: `Unexplored room ${allyRoom.id}` })[0].props.onPress();
+    });
+    expect(textOf(withCard)).toContain('Lure them off · 3 meat');
+    expect(textOf(withCard)).toContain('Fight the wolves');
+    act(() => withCard.root.findAllByProps({ accessibilityLabel: 'Lure them off · 3 meat' })[0].props.onPress());
+    expect(useGameStore.getState().run!.rescued).toBe('tamsin');
+    expect(useGameStore.getState().run!.loot.materials.meat).toBe(0);
+    expect(useGameStore.getState().profile!.story.flags.tamsinRescued).toBe(true);
   });
 
   it('plays the woods’ family tips and Wild’s first level as one sequence, so no card opens as another closes', () => {
@@ -689,6 +750,16 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.pending).toMatchObject({ kind: 'fight', tick: 21, inputs: [{ tick: 21 }] });
     act(() => jest.advanceTimersByTime(fightRules.tickMs * (fightRules.maxSeconds * 10 + 2)));
     expect(useGameStore.getState().run!.pending?.kind).not.toBe('fight');
+  });
+
+  it('shows each enemy’s intent with the hit it will deal', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: inFight() });
+    });
+    const tree = render(<Fight />);
+    const numbers = tree.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'intent-damage');
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const n of numbers) expect(String(n.props.children)).toMatch(/^\d+$/);
   });
 
   /** Plays a fight tick by tick, noting each effect that mounts and the token it mounts on. */

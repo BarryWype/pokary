@@ -1,11 +1,10 @@
 import { rosterCapByInnTier, squadSize, tavernRules } from '@/content/roster';
-import { storyRules } from '@/content/story';
 import { shopPrices } from '@/content/shop';
 
 import { startRun } from './dungeon/run';
 import type { RunState } from './dungeon/types';
 import { migrateSave, SAVE_VERSION } from './migrations';
-import { bankRun, buyItem, claimRecruit, dismissHero, equipConsumable, equipGear, hireRecruit, hireWanderer, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
+import { bankRun, buyItem, claimRecruit, dismissHero, equipConsumable, equipGear, hireRecruit, newProfile, recruitCost, rosterCap, rosterFull, setSquad, startingOffer, tavernOffer } from './profile';
 import { maxHpOf } from './taverns/heal';
 import { newStory } from './story';
 import { renovateInn } from './village/renovate';
@@ -97,39 +96,26 @@ describe('the guild', () => {
     expect(bankRun(claimed, finished('left', 0, 0, 'huntingWoods')).freeRecruit!.claimed).toBe(true);
   });
 
-  it('a wanderer waits at the door every wandererRooms rooms after the first recruit, replaced until hired, none after the kitchen', () => {
-    let p = bankRun(oddaProfile(), finished('won', 0, 0, 'huntingWoods'));
-    const due = p.story.recruits.wandererAt!;
-    expect(due).toBe(p.roomsExplored + storyRules.wandererRooms);
-    expect(p.story.recruits.wanderer).toBeNull();
-    // Not before it's due.
-    p = { ...p, roomsExplored: due - 1 };
-    expect(bankRun(p, finished('left', 0, 0, 'cave')).story.recruits.wanderer).toBeNull();
-    // At the mark, one wanderer waits.
-    p = { ...p, roomsExplored: due };
-    const w = bankRun(p, finished('left', 0, 0, 'cave'));
-    expect(w.story.recruits.wanderer).not.toBeNull();
-    const first = w.story.recruits.wanderer!;
-    expect(w.story.recruits.wandererAt).toBe(due + storyRules.wandererRooms);
-    // Still the same one on the next run; replaced at the next interval if not hired.
-    const w2 = bankRun(w, finished('left', 0, 0, 'cave'));
-    expect(w2.story.recruits.wanderer).toEqual(first);
-    const w3 = bankRun({ ...w2, roomsExplored: due + storyRules.wandererRooms }, finished('left', 0, 0, 'cave'));
-    expect(w3.story.recruits.wanderer).not.toBeNull();
-    expect(w3.story.recruits.wanderer!.hero.id).not.toBe(first.hero.id);
-    // Hired for gold: gone, the next due later.
-    const hired = hireWanderer({ ...w3, gold: 1000 });
-    expect(hired.story.recruits.wanderer).toBeNull();
-    expect(hired.roster.heroes).toHaveLength(4);
-    expect(hired.gold).toBe(1000 - recruitCost(w3));
-    // Refused when short of gold or the roster is full.
-    const poor = { ...w3, gold: 0 };
-    expect(hireWanderer(poor).story.recruits.wanderer).not.toBeNull();
-    // Once the kitchen is open, wanderers stop.
-    const kitchen = { ...w3, story: { ...w3.story, flags: { ...w3.story.flags, kitchenOpen: true } } };
-    const after = bankRun({ ...kitchen, roomsExplored: due + 2 * storyRules.wandererRooms }, finished('left', 0, 0, 'cave'));
-    expect(after.story.recruits.wanderer).toBeNull();
-    expect(after.story.recruits.wandererAt).toBeNull();
+  it('no hire is possible before the kitchen apart from the free recruit (no wanderers)', () => {
+    // After the first woods run the free recruit is offered; the regular offer stays empty until the kitchen.
+    const p = bankRun(oddaProfile(), finished('won', 0, 0, 'huntingWoods'));
+    expect(p.story.recruits).toEqual({ firstOffered: true });
+    expect(p.freeRecruit).not.toBeNull();
+    expect(p.tavern.offer).toEqual([]);
+    // Many rooms explored: still no other way to hire before the kitchen.
+    const later = bankRun({ ...p, roomsExplored: 200, gold: 1000 }, finished('left', 0, 0, 'cave'));
+    expect(later.tavern.offer).toEqual([]);
+    expect(later.story.recruits).toEqual({ firstOffered: true });
+    // The kitchen opens hiring, as now.
+    const opened = { ...later, story: { ...later.story, flags: { ...later.story.flags, kitchenOpen: true } } };
+    expect(bankRun(opened, finished('left', 0, 0, 'cave')).tavern.offer).toHaveLength(tavernRules.offerSize);
+  });
+
+  it('any banked woods run — won, left or wiped — sets woodsFirstDone', () => {
+    for (const status of ['won', 'left', 'wiped'] as const) {
+      expect(bankRun(oddaProfile(), finished(status, 0, 0, 'huntingWoods')).story.flags.woodsFirstDone).toBe(true);
+    }
+    expect(bankRun(oddaProfile(), finished('left', 0, 0, 'cave')).story.flags.woodsFirstDone).toBe(false);
   });
 
   it('fills the tavern with new faces after every run once the kitchen is open — never before — the same ones for the same guild', () => {
@@ -281,7 +267,7 @@ describe('cleared locations and banked materials', () => {
   it('a new profile starts empty on cleared, materials and seenUnlocks', () => {
     const p = profile();
     expect(p.cleared).toEqual({});
-    expect(p.materials).toEqual({ ore: 0, provisions: 0, timber: 0, stone: 0 });
+    expect(p.materials).toEqual({ ore: 0, meat: 0, provisions: 0, timber: 0, stone: 0 });
     expect(p.seenUnlocks).toEqual([]);
   });
 });

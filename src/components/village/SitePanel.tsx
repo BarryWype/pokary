@@ -10,7 +10,8 @@ import { Panel } from '@/components/Panel';
 import { Text } from '@/components/Text';
 import { guildFx, workshopFx } from '@/content/fx';
 import { buildings, preOddaGates, preTamsinSite, renovationIcon, sitePanel, villageNames, workshopGate } from '@/content/village';
-import { bridgeOpen } from '@/content/story';
+import { workshopRules } from '@/content/story';
+import { mapArt } from '@/content/ui';
 import { buildProgress, hasWorkshop } from '@/game/village/build';
 import { canAfford, costLine, costParts } from '@/game/village/costs';
 import { useGameStore } from '@/store/gameStore';
@@ -36,7 +37,7 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
   if (!profile) return null;
 
   // Before Odda the sites are just rubble: nothing to do.
-  if (!bridgeOpen(profile)) {
+  if (!profile.story.flags.oddaRescued) {
     return (
       <>
         <View style={styles.header}>
@@ -48,7 +49,7 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
     );
   }
 
-  // The bridge is off for the workshop: until Tamsin is rescued, the west site is just rubble too.
+  // Until Tamsin is rescued, the west site is just rubble too.
   if (site === 'west' && !profile.story.flags.tamsinRescued) {
     return (
       <>
@@ -177,6 +178,39 @@ export function SitePanel({ site, onClose, glintBuild }: Props) {
               <Text style={styles.dashedText}>{u.where}</Text>
             </View>
           ))}
+          {/* The workshop's first use (flow fixes §8): a torch bundle for the next woods or ravine run. */}
+          <Panel>
+            <View style={styles.row}>
+              <ItemSlot state="ready" icon={mapArt.torch} size={44} accessibilityLabel={sitePanel.torchBundle.title} />
+              <View style={styles.lines}>
+                <Text style={styles.rowTitle}>{sitePanel.torchBundle.title}</Text>
+                <Text style={styles.muted}>{sitePanel.torchBundle.line(workshopRules.torchBundle.torches)}</Text>
+              </View>
+              <View>
+                <Button
+                  small
+                  title={sitePanel.torchBundle.button(workshopRules.torchBundle.timber)}
+                  disabled={profile.torchBundle || !canAfford(profile, { gold: 0, timber: workshopRules.torchBundle.timber })}
+                  onPress={() => {
+                    const before = useGameStore.getState().profile?.torchBundle;
+                    useGameStore.getState().makeTorchBundle();
+                    if (!before && useGameStore.getState().profile?.torchBundle) fx.play('torch-bundle', workshopFx.renovate.dust);
+                  }}
+                  accessibilityLabel={`${sitePanel.torchBundle.title} for ${workshopRules.torchBundle.timber} timber`}
+                />
+                <View style={styles.priceRow}>
+                  {costParts(profile, { gold: 0, timber: workshopRules.torchBundle.timber }).map((part) => (
+                    <Text key={part.label} style={[styles.price, part.short && styles.bad]}>
+                      {part.label}
+                    </Text>
+                  ))}
+                </View>
+                <View pointerEvents="none" style={styles.buildFx}>
+                  {fx.fxAt('torch-bundle', { style: styles.fxFoot })}
+                </View>
+              </View>
+            </View>
+          </Panel>
           <Text style={styles.subHeading}>Could become</Text>
           {sitePanel.couldBecome.map((name) => (
             <View key={name} style={styles.dashedRow}>

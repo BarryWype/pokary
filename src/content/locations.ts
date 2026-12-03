@@ -32,16 +32,16 @@ export type EndlessRules = {
   bands: { weight: number; mobs: MobBand }[][];
   beyond: MobBand;
   /** From this band on, a fight room is the elite instead with this chance: its enemies, its meat and a sure gear piece of its rarity. */
-  elite: { fromBand: number; chance: number; enemies: string[]; provisions: [number, number]; rarity: 'uncommon' };
-  /** Provisions a won fight and a loot room pay, by band (the last repeats). */
-  provisions: { fight: [number, number]; loot: [number, number] }[];
+  elite: { fromBand: number; chance: number; enemies: string[]; meat: [number, number]; rarity: 'uncommon' };
+  /** Meat a won fight and a loot room pay, by band (the last repeats). */
+  meat: { fight: [number, number]; loot: [number, number] }[];
   /** Gear rarity weights: a won fight's, and a loot room's by band (the last repeats). Never above uncommon. */
   gearRarity: { fight: Record<'common' | 'uncommon', number>; loot: Record<'common' | 'uncommon', number>[] };
   /** This share of the gear is of a type carrying one of these families (first or second tag). */
   families: FamilyId[];
   familyShare: number;
-  /** The campfire at each way deeper: the provisions it costs, and the share of max HP it gives back to every standing hero. */
-  campfire: { provisions: number; heal: number };
+  /** The campfire at each way deeper: the meat it costs, and the share of max HP it gives back to every standing hero. Free before the kitchen opens (`freeBeforeKitchen`). */
+  campfire: { meat: number; heal: number; freeBeforeKitchen?: boolean };
   /** The first woods run (before the first woods run is banked): one room nearest the way in holds a sure piece of this family and rarity. */
   firstRunGift: { family: FamilyId; rarity: 'uncommon' };
 };
@@ -244,10 +244,10 @@ export const locations: LocationDef[] = [
       ],
       // Past band 4, one more grown wolf joins every fight per band.
       beyond: [{ mobId: 'forestGreyWolf', count: 1 }],
-      // Old one-eye roams the deep woods: rare, hard, and worth it.
-      elite: { fromBand: 3, chance: 0.12, enemies: ['oldOneEye', 'forestWolfPup'], provisions: [4, 5], rarity: 'uncommon' },
-      // About 6 to 8 provisions a stretch at first, more deeper in.
-      provisions: [
+      // Old one-eye roams the deep woods: rare, hard, and worth it. From the second woods run he is met for sure once, in the first band 2 fight room (flow fixes §9).
+      elite: { fromBand: 3, chance: 0.12, enemies: ['oldOneEye', 'forestWolfPup'], meat: [4, 5], rarity: 'uncommon' },
+      // About 6 to 8 meat a stretch at first, more deeper in.
+      meat: [
         { fight: [1, 1], loot: [2, 3] },
         { fight: [1, 2], loot: [2, 3] },
         { fight: [1, 2], loot: [2, 3] },
@@ -259,12 +259,13 @@ export const locations: LocationDef[] = [
       },
       families: ['wild', 'watch'],
       familyShare: 0.6,
-      campfire: { provisions: 3, heal: 0.3 },
+      // Free before Odda's kitchen opens (flow fixes §7).
+      campfire: { meat: 3, heal: 0.3, freeBeforeKitchen: true },
       firstRunGift: { family: 'wild', rarity: 'uncommon' },
     },
     // Lower than the caves. PLACEHOLDER, tune.
     rewards: { gold: { fight: [2, 5], loot: [5, 12] } },
-    // Provisions come from endless.provisions by depth; timber from loot rooms and felled trees.
+    // Meat comes from endless.meat by depth; timber from loot rooms and felled trees.
     materials: {
       timber: { loot: [1, 2], felledTree: [3, 3] },
     },
@@ -315,7 +316,8 @@ export const locations: LocationDef[] = [
     pools: ['ratCellar', 'goblinWarren'],
     threatWeights: { beasts: 5, darkness: 4, traps: 3, poison: 2 },
     advice: 'Bring torches and a lockpick or two.',
-    unlock: { flag: 'oddaRescued' },
+    // The caves wait for Act II (flow fixes §1): nothing in Act I opens them.
+    unlock: { flag: 'actTwo' },
     art: {
       floor: require('../../assets/images/map/stone.png'),
       emblem: require('../../assets/images/locations/cave_emblem.png'),
@@ -332,7 +334,7 @@ export const locations: LocationDef[] = [
     pools: ['oldGraveyard', 'chapelCrypt'],
     threatWeights: { holy: 6, darkness: 3, traps: 2, beasts: 1 },
     advice: 'Bring fire or faith: the dead get back up.',
-    unlock: { clearedLocation: 'cave', flag: 'oddaRescued' },
+    unlock: { clearedLocation: 'cave', flag: 'actTwo' },
     exhaustThreat: 'holy',
     restless: { tag: 'undead', except: ['spirit'], delaySeconds: 3, hpShare: 0.7, times: 1 },
     extraConsumables: [{ itemId: 'holyWater', weight: 2 }],
@@ -352,7 +354,7 @@ export const locations: LocationDef[] = [
     pools: ['koboldDiggings', 'deepWorkings'],
     threatWeights: { armoured: 5, darkness: 4, traps: 4, beasts: 1 },
     advice: 'Bring hammers and keep the torches: the tunnels give way.',
-    unlock: { clearedLocation: 'cave', building: 'workshop', flag: 'oddaRescued' },
+    unlock: { clearedLocation: 'cave', building: 'workshop', flag: 'actTwo' },
     torches: 10,
     caveIns: { rubbleTorches: 2, rubbleTorchesBreaker: 1, trapTorches: 1 },
     rewards: { gold: { fight: [5, 12], loot: [12, 28], boss: [45, 70] }, xp: { fight: 18, boss: 120 } },

@@ -18,15 +18,16 @@ import { familyById, type FamilyId } from '@/content/families';
 import { heroClasses } from '@/content/heroes';
 import { itemById } from '@/content/lookup';
 import { rosterCapByInnTier } from '@/content/roster';
-import { bridgeOpen, portraits, storyCards, storyRules, storySequences, tavernBoarded, tavernCellarExplore, teaseCard, type StoryCardDef } from '@/content/story';
+import { portraits, storyCards, storyRules, storySequences, tavernBoarded, tavernCellarExplore, teaseCard, type StoryCardDef } from '@/content/story';
 import { traitById } from '@/content/traits';
 import { innRenovations, renovationIcon, villageNames, workshopGate } from '@/content/village';
 import { heroFamilyTags } from '@/game/families/families';
 import { innCellar } from '@/game/locations';
-import { claimRecruit, hireRecruit, hireWanderer, recruitCost, rosterCap, rosterFull } from '@/game/profile';
+import { claimRecruit, hireRecruit, recruitCost, rosterCap, rosterFull } from '@/game/profile';
 import type { Recruit } from '@/game/roster/recruit';
 import { markCardSeen } from '@/game/story';
 import { anyWounded, canWashUp, sinkTeaseLine } from '@/game/taverns/dishes';
+import { cookNeed } from '@/game/taverns/kitchen';
 import { deliverLarder, larderNeed } from '@/game/taverns/larder';
 import { healAll, healAllCost, healAllProvisions, healAllProvisionsCost, woundCounts } from '@/game/taverns/heal';
 import { heroStats } from '@/game/team/team';
@@ -73,7 +74,7 @@ export function TavernPanel({ onClose }: Props) {
 
   // Before Odda the inn is boarded up: the escape card's line. While its cellar is uncleared, the first run starts here
   // (to the squad screen, as the Dungeons card does), so a new player finds it by tapping the inn.
-  if (!bridgeOpen(profile)) {
+  if (!profile.story.flags.oddaRescued) {
     const cellar = innCellar(profile);
     return (
       <>
@@ -101,7 +102,6 @@ export function TavernPanel({ onClose }: Props) {
   }
 
   const offer = profile.freeRecruit && !profile.freeRecruit.claimed ? profile.freeRecruit.offer : null;
-  const wanderer = profile.story.recruits.wanderer;
   const full = rosterFull(profile);
   const cost = recruitCost(profile);
   const next = innRenovations.find((r) => r.toTier === profile.innTier + 1);
@@ -137,18 +137,25 @@ export function TavernPanel({ onClose }: Props) {
     woundedIds.forEach((id, i) => setTimeout(() => fx.play(`heal-${id}`, fightFx.heal), i * 60));
     fx.play('heal-spend', guildFx.spend);
   };
-  /** Hand provisions over to Odda: a brass burst over the larder meter, sized to what moves across. */
+  /** Hand meat over to Odda: a brass burst over the larder meter, sized to what moves across. */
   const give = () => {
-    const before = profile.materials.provisions ?? 0;
+    const before = profile.materials.meat ?? 0;
     updateProfile((p) => deliverLarder(p));
     const after = useGameStore.getState().profile;
-    const moved = after ? before - (after.materials.provisions ?? 0) : 0;
+    const moved = after ? before - (after.materials.meat ?? 0) : 0;
     if (moved > 0) fx.play('larder-give', actOneFx.larderGive);
     // The larder full: the kitchen opens — the renovation burst over the inn, and Odda's cards play on the hall.
     if (after && after.story.flags.kitchenOpen && !profile.story.flags.kitchenOpen) {
       fx.play('larder-done', actOneFx.larderDone);
       setKitchenCards(true);
     }
+  };
+  /** Cook all the banked meat into provisions: the larder's burst over the kitchen row. */
+  const cook = () => {
+    const before = profile.materials.meat ?? 0;
+    useGameStore.getState().cook();
+    const after = useGameStore.getState().profile;
+    if (after && before - (after.materials.meat ?? 0) > 0) fx.play('larder-give', actOneFx.larderGive);
   };
   // The heal effects waiting over the row, one anchor per wounded hero.
   const woundedFx = profile.roster.heroes
@@ -225,14 +232,14 @@ export function TavernPanel({ onClose }: Props) {
               <View style={styles.meter}>
                 <View style={[styles.meterFill, { width: `${Math.min(100, (profile.story.quests.larder.delivered / storyRules.larderGoal) * 100)}%` }]} />
               </View>
-              <Text style={styles.muted}>{`${profile.story.quests.larder.delivered} / ${storyRules.larderGoal} provisions`}</Text>
+              <Text style={styles.muted}>{`${profile.story.quests.larder.delivered} / ${storyRules.larderGoal} meat`}</Text>
             </View>
             {!larder.done && larder.give > 0 ? (
               <View>
                 <Button
                   small
-                  accessibilityLabel={`Give ${larder.give} provisions to Odda`}
-                  title={`Give ${larder.give} provisions`}
+                  accessibilityLabel={`Give ${larder.give} meat to Odda`}
+                  title={`Give ${larder.give} meat`}
                   onPress={give}
                 />
                 <View pointerEvents="none" style={styles.renoFx}>
@@ -241,6 +248,31 @@ export function TavernPanel({ onClose }: Props) {
                 </View>
               </View>
             ) : null}
+          </View>
+        </Panel>
+      ) : null}
+      {kitchen ? (
+        <Panel>
+          <View style={styles.renoRow}>
+            <View style={styles.portrait}>
+              <Image source={portraits.odda} style={styles.portraitImg} resizeMode="contain" fadeDuration={0} />
+            </View>
+            <View style={styles.renoLines}>
+              <Text style={styles.renoTitle}>Odda’s kitchen</Text>
+              <Text style={styles.muted}>{`Cook ${cookNeed(profile).meat} meat → ${cookNeed(profile).provisions} provisions`}</Text>
+            </View>
+            <View>
+              <Button
+                small
+                accessibilityLabel={`Cook ${cookNeed(profile).meat} meat into ${cookNeed(profile).provisions} provisions`}
+                title={`Cook ${cookNeed(profile).meat} meat → ${cookNeed(profile).provisions} provisions`}
+                disabled={cookNeed(profile).provisions <= 0}
+                onPress={cook}
+              />
+              <View pointerEvents="none" style={styles.renoFx}>
+                {fx.fxAt('larder-give', { style: styles.fxFoot })}
+              </View>
+            </View>
           </View>
         </Panel>
       ) : null}
@@ -316,25 +348,7 @@ export function TavernPanel({ onClose }: Props) {
           ))}
         </>
       ) : null}
-      {wanderer ? (
-        <>
-          <Text style={styles.subHeading}>A wanderer at the door</Text>
-          <RecruitRow
-            key={wanderer.hero.id}
-            recruit={wanderer}
-            button={`${cost} gold`}
-            label={`Hire ${wanderer.hero.name} for ${cost} gold`}
-            disabled={full || profile.gold < cost}
-            reason={whyNot(cost)}
-            fx={fx.fxAt('wanderer', { style: styles.fxFoot })}
-            onHire={() => {
-              updateProfile((p) => hireWanderer(p));
-              fx.play('wanderer', guildFx.hire);
-            }}
-          />
-        </>
-      ) : null}
-      {/* The regular offer opens only once the kitchen is (the bridge no longer gates hiring). */}
+      {/* The regular offer opens only once the kitchen is. */}
       {kitchen ? (
         <>
           <View>
@@ -372,7 +386,7 @@ export function TavernPanel({ onClose }: Props) {
       ) : null}
       <View style={styles.footer}>
         <Text style={styles.footerText}>{`Roster ${profile.roster.heroes.length} / ${rosterCap(profile)}`}</Text>
-        <Text style={styles.footerText}>{kitchen ? 'New faces after your next run' : 'A wanderer every so often, until the kitchen opens'}</Text>
+        <Text style={styles.footerText}>{kitchen ? 'New faces after your next run' : 'Hiring opens with the kitchen'}</Text>
       </View>
       {tease ? <StoryCard cards={[tease]} onDone={() => setTease(null)} /> : null}
       {kitchenCards ? (

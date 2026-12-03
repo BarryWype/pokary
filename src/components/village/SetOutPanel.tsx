@@ -12,7 +12,7 @@ import { familyById, familyOfThreat, familyRules } from '@/content/families';
 import { dungeonFx } from '@/content/fx';
 import { locationById, locations, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
-import { storyRules } from '@/content/story';
+import { storyRules, workshopRules } from '@/content/story';
 import { isUnlocked, locationFoes, markUnlocksSeen, newlyUnlocked, setOutLocations, squadFamilyTags } from '@/game/locations';
 import type { Profile } from '@/game/profile';
 import type { ThreatId } from '@/game/types';
@@ -88,8 +88,12 @@ function LocationCard({ location }: { location: (typeof locations)[number] }) {
           <View style={styles.meter}>
             <View style={[styles.meterFill, { width: `${Math.min(100, (profile.story.quests.larder.delivered / storyRules.larderGoal) * 100)}%` }]} />
           </View>
-          <Text style={styles.muted}>{`Odda’s larder · ${profile.story.quests.larder.delivered} / ${storyRules.larderGoal}`}</Text>
+          <Text style={styles.muted}>{`Odda’s larder · ${profile.story.quests.larder.delivered} / ${storyRules.larderGoal} meat`}</Text>
         </View>
+      ) : null}
+      {/* A torch bundle waiting at the workshop rides the next woods or ravine run (flow fixes §8). */}
+      {profile.torchBundle && (location.id === 'huntingWoods' || location.id === 'ravine') ? (
+        <Text style={styles.muted}>{`+${workshopRules.torchBundle.torches} torches on the next run`}</Text>
       ) : null}
       <Text style={styles.heading}>Threats you may meet</Text>
       {(Object.keys(location.threatWeights) as ThreatId[]).map((id) => {

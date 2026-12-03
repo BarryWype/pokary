@@ -14,7 +14,7 @@ import { familyCount, scoreBriefing } from '../threats/score';
 import { hasPotionSlot, healingPotion, partyMember } from '../team/team';
 import type { StoryState } from '../story';
 import type { ActiveThreat, BossDef, MobDef, Roster, ThreatLevel } from '../types';
-import { doorId, generateMap, neighbours, placeAllyRoom, placeGiftRoom, placeMarrowRoom } from './generate';
+import { doorId, generateMap, neighbours, placeAllyRoom, placeGiftRoom, placeMarrowRoom, placeOneEye } from './generate';
 import { bossLoot, endLoot, felledTreeLoot, fightLoot, lootRoom, rockfallLoot, sideRoomLoot, takeFinds } from './loot';
 import type { Door, Reward, Room, RunHero, RunState } from './types';
 
@@ -41,26 +41,31 @@ export function maxCharges(roster: Roster, heroId: string) {
  * (max HP minus their wounds, at least 0) with full consumables, standing at
  * the way in. On a woods run where Tamsin's been heard of but not rescued, the
  * map's furthest room becomes his; on a ravine run where Marrow waits, one
- * random eligible room becomes his (fed the story state).
+ * random eligible room becomes his (fed the story state). From the second
+ * woods run, the first band 2 fight room is old one-eye, until he's beaten
+ * once. `torchBonus` is a waiting torch bundle's torches (the workshop's).
  */
-export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}, story?: StoryState): RunState {
+export function startRun(roster: Roster, squad: SquadSlot[], locationId: string, seed: string, wounds: Record<string, number> = {}, story?: StoryState, torchBonus = 0): RunState {
   const location = locationById[locationId];
   let map = generateMap(location, seed);
   if (locationId === 'huntingWoods' && story?.flags.tamsinHeard && !story.flags.tamsinRescued) {
     map = placeAllyRoom(map, [...storyRules.tamsinEnemies], { id: 'tamsin', hp: storyRules.tamsinHp });
   }
+  const oneEyeDue = locationId === 'huntingWoods' && !!location.endless && !!story && story.flags.woodsFirstDone && !story.flags.oneEyeBeaten;
+  if (oneEyeDue) map = placeOneEye(map, location.endless!);
   if (locationId === 'ravine' && story?.flags.ravineHeard && !story.flags.marrowRescued) {
     map = placeMarrowRoom(map, createRng(`${seed}|marrow`));
   }
   // The first woods run (none banked yet): a sure piece of the gift's family near the way in.
-  if (location.endless && story && !story.recruits.firstOffered) map = placeGiftRoom(map);
+  const firstWoods = !!location.endless && !!story && !story.flags.woodsFirstDone;
+  if (firstWoods) map = placeGiftRoom(map);
   return {
     version: 1,
     seed,
     map,
     visited: [map.start],
     at: map.start,
-    torches: location.torches ?? runRules.torches,
+    torches: (location.torches ?? runRules.torches) + torchBonus,
     darkness: 0,
     keys: [],
     opened: [],
@@ -79,7 +84,7 @@ export function startRun(roster: Roster, squad: SquadSlot[], locationId: string,
     loot: { gold: 0, xp: 0, gear: [], consumables: {}, materials: {} },
     pending: null,
     status: 'exploring',
-    ...(location.endless ? { stretch: 1, depthBase: 0 } : {}),
+    ...(location.endless ? { stretch: 1, depthBase: 0, firstWoods: firstWoods || undefined, oneEyeDue: oneEyeDue || undefined } : {}),
   };
 }
 
@@ -93,34 +98,53 @@ export const atWayDeeper = (run: RunState) => run.status === 'exploring' && !run
  * deeper. Refuses unless the party stands at the way deeper.
  */
 export function goDeeper(run: RunState): RunState {
-  if (!atWayDeeper(run)) return run;
+  // The first woods run is one stretch only: its far room is a way out, not a way deeper.
+  if (!atWayDeeper(run) || run.firstWoods) return run;
   const location = locationById[run.map.locationId];
   const depthBase = run.map.rooms[run.at].depth ?? 0;
   const stretch = (run.stretch ?? 1) + 1;
-  const map = generateMap(location, `${run.seed}|stretch${stretch}`, depthBase);
+  let map = generateMap(location, `${run.seed}|stretch${stretch}`, depthBase);
+  // Old one-eye is due until beaten once: each new stretch's first band 2 fight room is his (flow fixes §9).
+  if (run.oneEyeDue && location.endless) map = placeOneEye(map, location.endless);
   return { ...run, map, visited: [map.start], at: map.start, opened: [], keys: [], stretch, depthBase, campfire: false };
 }
 
-/** What the campfire would cost and whether it can be lit now: once per way deeper, with the provisions in the run's loot. */
-export function campfireState(run: RunState) {
+/**
+ * What the campfire would cost and whether it can be lit now: once per way
+ * deeper, with the meat in the run's loot. Free while the kitchen isn't open
+ * (`freeBeforeKitchen`, flow fixes §7); never on the first woods run, whose far
+ * room is a way out.
+ */
+export function campfireState(run: RunState, kitchenOpen = false) {
   const rules = locationById[run.map.locationId].endless;
   if (!rules) return { cost: 0, heal: 0, can: false };
-  const meat = run.loot.materials.provisions ?? 0;
-  return { cost: rules.campfire.provisions, heal: rules.campfire.heal, can: atWayDeeper(run) && !run.campfire && meat >= rules.campfire.provisions };
+  const meat = run.loot.materials.meat ?? 0;
+  const cost = !kitchenOpen && rules.campfire.freeBeforeKitchen ? 0 : rules.campfire.meat;
+  return { cost, heal: rules.campfire.heal, can: atWayDeeper(run) && !run.campfire && !run.firstWoods && meat >= cost };
 }
 
 /**
- * Lights the campfire at the way deeper: the run's provisions pay for it, and
- * every standing hero gets the campfire's share of their max HP back. A hero who
- * is down stays down. Refuses when it can't be lit (see campfireState).
+ * Lights the campfire at the way deeper: the run's meat pays for it (nothing
+ * while the kitchen isn't open), and every standing hero gets the campfire's
+ * share of their max HP back. A hero who is down stays down. Refuses when it
+ * can't be lit (see campfireState).
  */
-export function lightCampfire(run: RunState, roster: Roster): RunState {
-  const { cost, heal, can } = campfireState(run);
+export function lightCampfire(run: RunState, roster: Roster, kitchenOpen = false): RunState {
+  const { cost, heal, can } = campfireState(run, kitchenOpen);
   if (!can) return run;
   const members = runParty(run, roster);
   const heroes = run.heroes.map((h, i) => (h.out ? h : { ...h, hp: Math.min(members[i].maxHp, Math.round(h.hp + heal * members[i].maxHp)) }));
-  const materials = { ...run.loot.materials, provisions: (run.loot.materials.provisions ?? 0) - cost };
+  const materials = { ...run.loot.materials, meat: (run.loot.materials.meat ?? 0) - cost };
   return { ...run, heroes, campfire: true, loot: { ...run.loot, materials } };
+}
+
+/**
+ * Heads home from the first woods run's way out (flow fixes §6): the run ends
+ * as won and banks everything. Refuses anywhere else.
+ */
+export function headHome(run: RunState): RunState {
+  if (!run.firstWoods || !atWayDeeper(run)) return run;
+  return { ...run, status: 'won', pending: null };
 }
 
 /** How many tags of a family the squad's standing heroes bring (class, gear and bonuses), as a threat of level 1 counts them. */
@@ -438,6 +462,30 @@ export const marrowHint = (run: RunState): string | null => {
   const distance = marrowDistance(run);
   return distance && distance > 0 && distance <= 3 ? (ravineText.marrowHints[distance] ?? null) : null;
 };
+
+/**
+ * Lures the wolves off Tamsin (flow fixes §4): spends `storyRules.tamsinLureMeat`
+ * from the run's loot — no fight, no timber bonus, no fight XP — and he climbs
+ * down: the room is cleared and he's rescued. The flag is set by the store as
+ * soon as he's rescued, so a wipe afterwards keeps the rescue. Refuses (returns
+ * the run unchanged) when the room isn't his or the run's meat is short.
+ */
+export function lureAlly(run: RunState, roomId: string): RunState {
+  const room = run.map.rooms[roomId];
+  if (!room?.ally || !canEnter(run, roomId)) return run;
+  const meat = run.loot.materials.meat ?? 0;
+  if (meat < storyRules.tamsinLureMeat) return run;
+  const cleared = { ...room, type: 'nothing' as const, enemies: [], threats: [] as ActiveThreat[] };
+  delete (cleared as Partial<Room>).ally;
+  return {
+    ...run,
+    rescued: room.ally.id,
+    visited: [...run.visited, roomId],
+    at: roomId,
+    map: { ...run.map, rooms: { ...run.map.rooms, [roomId]: cleared } },
+    loot: { ...run.loot, materials: { ...run.loot.materials, meat: meat - storyRules.tamsinLureMeat } },
+  };
+}
 
 /**
  * Frees Marrow from his cart: spends the torch (the dark rises if it was the

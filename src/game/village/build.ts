@@ -23,8 +23,6 @@ export type BuildingState =
  * Starts a building's work, paying its cost (gold and materials, both
  * charged). Refuses (returns the profile unchanged) when any part is short,
  * the story hasn't reached the builder (tamsinRescued), or it isn't `none`.
- * Starting the workshop is one of the cries' triggers (act-one-part-3 §2):
- * the ravine starts calling.
  */
 export function startBuilding(profile: Profile, id: BuildingId): Profile {
   const def = buildingDefs[id];
@@ -33,12 +31,7 @@ export function startBuilding(profile: Profile, id: BuildingId): Profile {
   if (id === 'workshop' && !profile.story.flags.tamsinRescued) return profile;
   if (!canAfford(profile, def.cost)) return profile;
   const paid = pay(profile, def.cost);
-  return {
-    ...paid,
-    // The cries: the first time the workshop's work starts, the ravine starts calling.
-    story: paid.story.flags.ravineCalling ? paid.story : { ...paid.story, flags: { ...paid.story.flags, ravineCalling: true } },
-    buildings: { ...paid.buildings, [id]: { state: 'building', startedAt: profile.roomsExplored } },
-  };
+  return { ...paid, buildings: { ...paid.buildings, [id]: { state: 'building', startedAt: profile.roomsExplored } } };
 }
 
 /** The work's progress in explored rooms, or null while the site is still empty. Clamped at `needed`. */
@@ -50,7 +43,11 @@ export function buildProgress(profile: Profile, id: BuildingId): { done: number;
   return { done: Math.max(0, Math.min(profile.roomsExplored - b.startedAt, def.buildRooms)), needed: def.buildRooms };
 }
 
-/** Any `building` whose time has come becomes `built`. Called at the end of `bankRun`; idempotent. */
+/**
+ * Any `building` whose time has come becomes `built`. Called at the end of
+ * `bankRun`; idempotent. The workshop standing is what makes the ravine call
+ * (flow fixes §8): the cries start when it is finished, not when it is started.
+ */
 export function settleBuildings(profile: Profile): Profile {
   let next = profile;
   for (const id of Object.keys(buildingDefs) as BuildingId[]) {
@@ -58,6 +55,9 @@ export function settleBuildings(profile: Profile): Profile {
     if (b?.state !== 'building') continue;
     if (profile.roomsExplored - b.startedAt >= buildingDefs[id].buildRooms) {
       next = { ...next, buildings: { ...next.buildings, [id]: { state: 'built' } } };
+      if (id === 'workshop' && !next.story.flags.ravineHeard) {
+        next = { ...next, story: { ...next.story, flags: { ...next.story.flags, ravineCalling: true } } };
+      }
     }
   }
   return next;

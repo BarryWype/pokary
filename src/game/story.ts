@@ -1,8 +1,9 @@
-import { escapeVoice, oddaTeaseLines, storyCards, storyRules, type StoryCardDef } from '@/content/story';
+import { escapeVoice, objectiveLines, oddaTeaseLines, storyCards, storyRules, type StoryCardDef } from '@/content/story';
+import { buildings } from '@/content/village';
 
 import { createRng } from './generation/rng';
 import type { RunState } from './dungeon/types';
-import type { Recruit } from './roster/recruit';
+import type { Profile } from './profile';
 
 // Act I's story state (doc/design/act-one-part-1-prompt.md §1, part 2 §8):
 // the beats reached, the quests underway, the recruits offered, and the story
@@ -11,22 +12,23 @@ import type { Recruit } from './roster/recruit';
 
 export type StoryState = {
   /** Beats reached; each set once. */
-  flags: { escaped: boolean; cellarCleared: boolean; oddaRescued: boolean; kitchenOpen: boolean; tamsinHeard: boolean; tamsinRescued: boolean; ravineCalling: boolean; ravineHeard: boolean; ravineLockpick: boolean; marrowRescued: boolean };
-  /** The story quests underway: Odda's larder (provisions delivered to her). */
+  flags: { escaped: boolean; cellarCleared: boolean; oddaRescued: boolean; kitchenOpen: boolean; tamsinHeard: boolean; tamsinRescued: boolean; ravineCalling: boolean; ravineHeard: boolean; ravineLockpick: boolean; marrowRescued: boolean; /** Act II's gate: nothing sets it yet but the dev menu's "Open Act II". */
+  actTwo: boolean; /** Any woods run banked (won, left or wiped): the first one is one stretch only. */
+  woodsFirstDone: boolean; /** Old one-eye has been beaten once; until then he is met for sure on run 2+. */
+  oneEyeBeaten: boolean };
+  /** The story quests underway: Odda's larder (meat delivered to her). */
   quests: { larder: { delivered: number; done: boolean } };
-  /** The story recruits: the free one after the first woods run, and the wanderers at the inn's door. */
-  recruits: { firstOffered: boolean; /** roomsExplored at which the next wanderer appears (null when none is due). */
-    wandererAt: number | null; /** The wanderer waiting at the door, until hired or replaced. */
-    wanderer: Recruit | null };
+  /** The story recruits: the free one after the first woods run. */
+  recruits: { firstOffered: boolean };
   /** Story cards already shown, so none plays twice after a restart: the id of a static card (content/story.ts), or the whole card for a generated one (the escape names the offer). */
   seenCards: string[];
 };
 
 /** A new guild's story: nothing reached, nothing seen. */
 export const newStory = (): StoryState => ({
-  flags: { escaped: false, cellarCleared: false, oddaRescued: false, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false, ravineCalling: false, ravineHeard: false, ravineLockpick: false, marrowRescued: false },
+  flags: { escaped: false, cellarCleared: false, oddaRescued: false, kitchenOpen: false, tamsinHeard: false, tamsinRescued: false, ravineCalling: false, ravineHeard: false, ravineLockpick: false, marrowRescued: false, actTwo: false, woodsFirstDone: false, oneEyeBeaten: false },
   quests: { larder: { delivered: 0, done: false } },
-  recruits: { firstOffered: false, wandererAt: null, wanderer: null },
+  recruits: { firstOffered: false },
   seenCards: [],
 });
 
@@ -60,24 +62,35 @@ export function storyAfterRun(story: StoryState, run: Pick<RunState, 'status' | 
 }
 
 /**
- * Tamsin is heard of once the provisions brought home in total — delivered to
+ * Tamsin is heard of once the meat brought home in total — delivered to
  * the larder or still banked — first reach `storyRules.tamsinAt`. Set once.
  */
-export function markTamsinHeard(story: StoryState, bankedProvisions: number): StoryState {
+export function markTamsinHeard(story: StoryState, bankedMeat: number): StoryState {
   if (story.flags.tamsinHeard || story.flags.tamsinRescued) return story;
-  if (story.quests.larder.delivered + bankedProvisions < storyRules.tamsinAt) return story;
+  if (story.quests.larder.delivered + bankedMeat < storyRules.tamsinAt) return story;
   return { ...story, flags: { ...story.flags, tamsinHeard: true } };
 }
 
 /**
- * The ravine starts calling once the provisions brought home in total —
- * delivered or banked — first reach `storyRules.criesAt` (act-one-part-3 §2;
- * starting the workshop is the other trigger, set in startBuilding). Set once.
+ * The hall's one objective line (doc/design/act-one-flow-fixes-prompt.md §10):
+ * the current goal, the first matching rule winning. Derived from the story
+ * state, so there is no save change; the wording lives in content/story.ts.
  */
-export function markRavineCalling(story: StoryState, bankedProvisions: number): StoryState {
-  if (story.flags.ravineCalling || story.flags.ravineHeard) return story;
-  if (story.quests.larder.delivered + bankedProvisions < storyRules.criesAt) return story;
-  return { ...story, flags: { ...story.flags, ravineCalling: true } };
+export function currentObjective(profile: Pick<Profile, 'story' | 'buildings'> & { roomsExplored?: number }): string {
+  const { flags, quests } = profile.story;
+  if (!flags.cellarCleared) return objectiveLines.cellar;
+  if (!flags.oddaRescued) return objectiveLines.trail;
+  if (!flags.woodsFirstDone) return objectiveLines.woods;
+  if (flags.tamsinHeard && !flags.tamsinRescued) return objectiveLines.tamsin;
+  const workshop = profile.buildings.workshop;
+  if (flags.tamsinRescued && workshop.state === 'none') return objectiveLines.workshopCost(buildings.workshop.cost.gold, buildings.workshop.cost.timber);
+  if (workshop.state === 'building') {
+    const done = Math.max(0, Math.min((profile.roomsExplored ?? 0) - workshop.startedAt, buildings.workshop.buildRooms));
+    return objectiveLines.building(buildings.workshop.buildRooms - done);
+  }
+  if (flags.ravineHeard && !flags.marrowRescued) return objectiveLines.ravine;
+  if (!quests.larder.done) return objectiveLines.larder(quests.larder.delivered, storyRules.larderGoal);
+  return objectiveLines.kitchen;
 }
 
 /**

@@ -79,9 +79,11 @@ export function InventoryPanel() {
           <Text style={styles.tipText}>
             {material.sellPrice !== undefined
               ? `Not a consumable — sell it at the store for ${material.sellPrice} gold a piece.`
-              : tip.materialId === 'provisions'
-                ? 'Food for the road. Odda takes these for her larder, and her kitchen heals with them.'
-                : 'Building stuff. Tamsin wants this for the workshop.'}
+              : tip.materialId === 'meat'
+                ? 'Raw game from the woods. Odda takes it for her larder, and her kitchen cooks it.'
+                : tip.materialId === 'provisions'
+                  ? 'Cooked at Odda’s kitchen. Her hot meals heal with them.'
+                  : 'Building stuff. Tamsin wants this for the workshop.'}
           </Text>
         </>
       );

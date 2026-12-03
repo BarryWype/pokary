@@ -45,10 +45,10 @@ function endlessPiece(rng: Rng, uid: string, location: LocationDef, weights: Rec
   return makeGearPiece(uid, item.id, rarity);
 }
 
-/** An endless location's band rules for a room: its provisions and loot-room rarity, the last band's repeating. */
+/** An endless location's band rules for a room: its meat and loot-room rarity, the last band's repeating. */
 const bandRules = (rules: EndlessRules, room: Room) => {
   const band = depthBand(rules, room.depth ?? 0);
-  return { provisions: rules.provisions[Math.min(band, rules.provisions.length - 1)], lootRarity: rules.gearRarity.loot[Math.min(band, rules.gearRarity.loot.length - 1)] };
+  return { meat: rules.meat[Math.min(band, rules.meat.length - 1)], lootRarity: rules.gearRarity.loot[Math.min(band, rules.gearRarity.loot.length - 1)] };
 };
 
 /** A consumable from the weighted pool, among those that drop at the location's tier, plus the location's own extras. */
@@ -86,13 +86,13 @@ export function fightLoot(room: Room, location: LocationDef): Reward[] {
   ];
   const endless = location.endless;
   if (endless) {
-    // An endless location: its own gear (never above uncommon), the elite's sure piece, the first run's gift, and its provisions by depth.
-    const { provisions } = bandRules(endless, room);
+    // An endless location: its own gear (never above uncommon), the elite's sure piece, the first run's gift, and its meat by depth.
+    const { meat } = bandRules(endless, room);
     if (room.elite) finds.push({ kind: 'gear', piece: endlessPiece(rng, `${room.seed}|elitegear`, location, endless.gearRarity.fight, { rarity: endless.elite.rarity }) });
     else if (rng.chance(lootRules.fightGearChance)) finds.push({ kind: 'gear', piece: endlessPiece(rng, `${room.seed}|fightgear`, location, endless.gearRarity.fight) });
     if (room.gift) finds.push({ kind: 'gear', piece: endlessPiece(rng, `${room.seed}|gift`, location, endless.gearRarity.fight, endless.firstRunGift) });
     if (rng.chance(lootRules.fightConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
-    finds.push({ kind: 'material', id: 'provisions', amount: roll(rng, room.elite ? endless.elite.provisions : provisions.fight) });
+    finds.push({ kind: 'material', id: 'meat', amount: roll(rng, room.elite ? endless.elite.meat : meat.fight) });
     for (const { id, range } of materialsOf(location, room.type)) finds.push({ kind: 'material', id, amount: roll(rng, range) });
     return finds;
   }
@@ -108,11 +108,11 @@ export function lootRoom(room: Room, location: LocationDef): Reward[] {
   const finds: Reward[] = [{ kind: 'gold', amount: roll(rng, goldOf(location, 'loot')) }];
   const endless = location.endless;
   if (endless) {
-    const { provisions, lootRarity } = bandRules(endless, room);
+    const { meat, lootRarity } = bandRules(endless, room);
     if (rng.chance(lootRules.lootGearChance)) finds.push({ kind: 'gear', piece: endlessPiece(rng, `${room.seed}|gear`, location, lootRarity) });
     if (room.gift) finds.push({ kind: 'gear', piece: endlessPiece(rng, `${room.seed}|gift`, location, lootRarity, endless.firstRunGift) });
     if (rng.chance(lootRules.lootConsumableChance)) finds.push({ kind: 'consumable', itemId: consumable(rng, location) });
-    finds.push({ kind: 'material', id: 'provisions', amount: roll(rng, provisions.loot) });
+    finds.push({ kind: 'material', id: 'meat', amount: roll(rng, meat.loot) });
     for (const { id, range } of materialsOf(location, 'loot')) finds.push({ kind: 'material', id, amount: roll(rng, range) });
     return finds;
   }

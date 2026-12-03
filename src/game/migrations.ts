@@ -7,7 +7,7 @@ import type { Recruit } from './roster/recruit';
 import type { GearInstance, HeroState, InnTier } from './types';
 
 /** The saved state's shape version; bump it, with a migration step here, when the saved state changes. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 export type Save = { offer: Recruit[] | null; profile: Profile | null; run: RunState | null; pendingSeen: string[] };
 
@@ -126,7 +126,7 @@ export function migrateV6toV7(save: SaveV6): Save {
     profile: {
       ...save.profile,
       cleared: save.profile.cleared ?? {},
-      materials: { ore: 0, provisions: 0, timber: 0, stone: 0, ...save.profile.materials },
+      materials: { ore: 0, meat: 0, provisions: 0, timber: 0, stone: 0, ...save.profile.materials },
       seenUnlocks: save.profile.seenUnlocks ?? [],
     },
   };
@@ -218,8 +218,88 @@ export function migrateV12toV13(save: Save): Save {
   return { ...save, run: { ...run, map: { ...run.map, rooms }, pending, stretch: run.stretch ?? 1, depthBase: run.depthBase ?? 0 } };
 }
 
+/** The saved state as version 13 wrote it: provisions were the woods' only food, the story still had wanderers, and no actTwo / woodsFirstDone / oneEyeBeaten flags or torchBundle. */
+type SaveV13 = Omit<Save, 'profile' | 'run'> & {
+  profile: (Omit<Profile, 'materials' | 'story' | 'torchBundle'> & {
+    materials?: Partial<Record<MaterialId, number>> & { provisions?: number };
+    story?: Omit<Profile['story'], 'flags' | 'recruits'> & {
+      flags?: Partial<Profile['story']['flags']>;
+      recruits?: { firstOffered: boolean; wandererAt?: number | null; wanderer?: Recruit | null };
+    };
+    torchBundle?: boolean;
+  }) | null;
+  run: (Omit<NonNullable<Save['run']>, 'loot' | 'pending' | 'firstWoods' | 'oneEyeDue'> & {
+    loot?: { materials?: Partial<Record<MaterialId, number>> & { provisions?: number } };
+    pending?: NonNullable<Save['run']>['pending'];
+    firstWoods?: boolean;
+    oneEyeDue?: boolean;
+  }) | null;
+};
+
+/**
+ * v13 → v14 (doc/design/act-one-flow-fixes-prompt.md §0): the woods' food
+ * split into meat (raw, banked from the woods) and provisions (cooked at
+ * Odda's kitchen), so banked provisions become meat and provisions start at
+ * 0. The wanderers at the door are gone: a pending one is simply dropped. The
+ * new story flags (actTwo, woodsFirstDone, oneEyeBeaten) default to false,
+ * and the profile gains `torchBundle` (false). A woods run in progress keeps
+ * its carried loot (provisions become meat, in the loot and any pending
+ * finds) and is marked as a first run when no woods run was banked yet.
+ */
+export function migrateV13toV14(save: SaveV13): Save {
+  const profile = save.profile
+    ? (() => {
+        const old = save.profile!.materials ?? {};
+        const materials: Record<MaterialId, number> = {
+          ore: old.ore ?? 0,
+          meat: (old.meat ?? 0) + (old.provisions ?? 0),
+          provisions: 0,
+          timber: old.timber ?? 0,
+          stone: old.stone ?? 0,
+        };
+        const story = save.profile!.story;
+        return {
+          ...save.profile!,
+          materials,
+          torchBundle: save.profile!.torchBundle ?? false,
+          story: story
+            ? {
+                ...story,
+                flags: { actTwo: false, woodsFirstDone: false, oneEyeBeaten: false, ...story.flags },
+                recruits: { firstOffered: story.recruits?.firstOffered ?? false },
+              }
+            : story,
+        } as Profile;
+      })()
+    : null;
+  const run = save.run
+    ? (() => {
+        const materials = save.run!.loot?.materials ? { ...save.run!.loot.materials } : undefined;
+        if (materials && materials.provisions !== undefined) {
+          materials.meat = (materials.meat ?? 0) + materials.provisions;
+          delete materials.provisions;
+        }
+        const pending =
+          save.run!.pending?.kind === 'loot'
+            ? { ...save.run!.pending, finds: save.run!.pending.finds.map((f) => (f.kind === 'material' && f.id === 'provisions' ? { ...f, id: 'meat' as const } : f)), ...(save.run!.pending.stolen ? { stolen: save.run!.pending.stolen.map((f) => (f.kind === 'material' && f.id === 'provisions' ? { ...f, id: 'meat' as const } : f)) } : {}) }
+            : save.run!.pending;
+        const flags = (profile?.story as Profile['story'] | undefined)?.flags;
+        const firstWoods = save.run!.map?.locationId === 'huntingWoods' && profile !== null && !flags?.woodsFirstDone ? true : (save.run!.firstWoods ?? undefined);
+        const oneEyeDue = save.run!.map?.locationId === 'huntingWoods' && !!flags?.woodsFirstDone && !flags?.oneEyeBeaten ? true : (save.run!.oneEyeDue ?? undefined);
+        return {
+          ...save.run!,
+          ...(materials ? { loot: { ...save.run!.loot!, materials } } : {}),
+          ...(pending !== save.run!.pending ? { pending } : {}),
+          ...(firstWoods !== undefined ? { firstWoods } : {}),
+          ...(oneEyeDue !== undefined ? { oneEyeDue } : {}),
+        } as NonNullable<Save['run']>;
+      })()
+    : null;
+  return { ...save, profile, run, pendingSeen: save.pendingSeen ?? [] } as Save;
+}
+
 /** The migration steps, in order: step i lifts version i + 1 to i + 2. */
-const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12, migrateV12toV13];
+const steps = [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12, migrateV12toV13, migrateV13toV14];
 
 /** Applies the steps from the save's version up to the current one. */
 export function migrateSave(persisted: unknown, version: number): Save {

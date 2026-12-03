@@ -159,7 +159,7 @@ function endlessRuns(locId: string, level: number) {
         run = closeRoom(run);
       }
       if (!alive || !atWayDeeper(run)) { alive = false; break; }
-      reached[stretch]++; meatAt[stretch] += run.loot.materials.provisions ?? 0;
+      reached[stretch]++; meatAt[stretch] += run.loot.materials.meat ?? 0;
       const up = run.heroes.filter((h) => !h.out);
       const avg = up.reduce((sum, h) => sum + h.hp, 0) / Math.max(1, up.length);
       const max = roomFight({ ...run, pending: null }, r, run.at).party.reduce((sum, p) => sum + p.member.maxHp, 0) / 3;

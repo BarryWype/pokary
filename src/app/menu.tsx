@@ -152,6 +152,18 @@ export default function Menu() {
                         <Button small title="Replay the story so far" onPress={() => setReplay(replayCards)} />
                       </Item>
                     ) : null}
+                    {__DEV__ ? (
+                      <Item frameKey="act-two">
+                        <Button
+                          small
+                          title="Open Act II"
+                          onPress={() => {
+                            updateProfile((p) => ({ ...p, story: { ...p.story, flags: { ...p.story.flags, actTwo: true } } }));
+                            setNote('Act II is open: the caves show on the Dungeons list.');
+                          }}
+                        />
+                      </Item>
+                    ) : null}
                     {note ? <Text style={styles.note}>{note}</Text> : null}
                   </>
                 ) : null}

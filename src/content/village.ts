@@ -293,6 +293,12 @@ export const sitePanel = {
   buildingLine: "Builders need time. Explore dungeon rooms and they'll keep working.",
   roomsExplored: (done: number, needed: number) => `${done} / ${needed} rooms explored`,
   builtText: 'The guild has its workshop: tools, a bench and room to work.',
+  /** The workshop's first use (flow fixes §8): a torch bundle for the next woods or ravine run. */
+  torchBundle: {
+    title: 'Torch bundle',
+    line: (torches: number) => `+${torches} torches on your next woods or ravine run.`,
+    button: (timber: number) => `Torch bundle · ${timber} timber`,
+  },
   builtUnlocks: [
     { name: 'Inn renovations', where: 'at the tavern' },
     { name: 'Shop upgrades', where: `at ${villageNames.shop}` },
@@ -332,7 +338,6 @@ export const hallNav = {
 /** The hall's default lower panel: the guild at a glance. */
 export const hallOverview = {
   title: 'The Guild Hall',
-  hint: 'Tap a lit building in the village above: the inn, the shop, an empty site.',
   /** While the inn's cellar is uncleared (the first run starts at the inn). */
   cellarHint: 'Something stirs under the dark inn: tap it above to explore the cellar.',
 } as const;

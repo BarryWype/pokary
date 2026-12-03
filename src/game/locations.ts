@@ -1,6 +1,6 @@
 import { dungeonById } from '@/content/dungeons';
 import type { FamilyId } from '@/content/families';
-import { bridgeOpen, dungeonsHint, storyLocationDone } from '@/content/story';
+import { dungeonsHint, storyLocationDone } from '@/content/story';
 import { locations, type LocationDef } from '@/content/locations';
 
 import { answersMemberOf } from './expeditions/simulate';
@@ -33,13 +33,14 @@ export const isStoryDone = (profile: Pick<Profile, 'story'>, location: LocationD
 };
 
 /**
- * The Set Out list per story stage. Before Odda (the bridge closed) only the
- * open story places show — locked locations aren't shown at all. After Odda
- * the list is as it has always been: every location, the locked ones dimmed
- * behind their padlocks. Done story locations never show.
+ * The Set Out list per story stage. Before Act II (`actTwo` unset) only open
+ * locations show — locked ones aren't shown at all, so no padlocked cards sit
+ * in Act I (flow fixes §1): the cellar, the trail, the woods and the ravine.
+ * Once Act II opens, the list is every location, the locked ones dimmed behind
+ * their padlocks. Done story locations never show.
  */
 export function setOutLocations(profile: Profile): LocationDef[] {
-  if (!bridgeOpen(profile)) return unlockedLocations(profile).filter((l) => !isStoryDone(profile, l));
+  if (!profile.story.flags.actTwo) return unlockedLocations(profile).filter((l) => !isStoryDone(profile, l));
   return locations.filter((l) => !isStoryDone(profile, l));
 }
 

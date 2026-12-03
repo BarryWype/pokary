@@ -19,7 +19,7 @@ import { heroClasses } from '@/content/heroes';
 import { locationById, runRules } from '@/content/locations';
 import { threatById } from '@/content/lookup';
 import { familyRules } from '@/content/families';
-import { portraits, ravineText, storyCards, storyRules, storySequences, woodsText, type StoryCardDef } from '@/content/story';
+import { portraits, ravineText, storyCards, storyRules, storySequences, tamsinText, woodsText, type StoryCardDef } from '@/content/story';
 import { markCardSeen } from '@/game/story';
 import { enemyLooks, mapArt, roomMarkHints, roomMarks } from '@/content/ui';
 import { StoryCard } from '@/components/StoryCard';
@@ -205,6 +205,7 @@ export default function RunMap() {
   const updateProfile = useGameStore((s) => s.updateProfile);
   const enterRoom = useGameStore((s) => s.enterRoom);
   const freeMarrow = useGameStore((s) => s.freeMarrow);
+  const lureAlly = useGameStore((s) => s.lureAlly);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
@@ -301,22 +302,27 @@ export default function RunMap() {
   }, [run]);
   const tamsinRoom = run ? Object.values(run.map.rooms).find((room) => room.ally) : undefined;
   const seenCards = profile?.story.seenCards ?? [];
-  const tamsinFoundDue = !!tamsinRoom && known[tamsinRoom.id] === 'frontier' && !seenCards.includes('tamsin-found-1');
-  // The cry only before he's been seen: once the captain has spotted him, it would come too late.
-  const tamsinCryDue = !!run && !!tamsinRoom && run.visited.length >= 2 && known[tamsinRoom.id] !== 'visited' && !seenCards.includes('tamsin-cry') && !seenCards.includes('tamsin-found-1');
-  // The endless woods' family tips (doc/design/endless-woods.md), once each: the woods' threats and their families on the
-  // first woods run, then Wild's first level the first time the squad brings enough Wild tags for it.
+  // Tamsin is found by sight: his cards play at the run's start, not when his room comes into view (flow fixes §4).
+  const tamsinFoundDue = !!run && !!tamsinRoom && run.visited.length <= 1 && !seenCards.includes('tamsin-found-1');
+  // The endless woods' family tips (doc/design/endless-woods.md), once each: from the second woods run on (flow fixes §6),
+  // then Wild's first level the first time the squad brings enough Wild tags for it.
   const endlessRun = !!run && !!locationById[run.map.locationId].endless;
-  const woodsFamiliesDue = endlessRun && !seenCards.includes('woods-families-1');
+  const woodsFamiliesDue = endlessRun && !run.firstWoods && !seenCards.includes('woods-families-1');
   const woodsWildDue = endlessRun && !!profile && !seenCards.includes('woods-wild-1') && rules.squadFamilyCount(run, profile.roster, 'wild') >= familyRules.levels[0];
+  // The first time the way deeper shows (from the second woods run): one captain card, then the way-deeper card (flow fixes §6).
+  const woodsDeeperDue = !!run && rules.atWayDeeper(run) && !run.firstWoods && !seenCards.includes('woods-deeper-1');
+  // The first time old one-eye's tracks show on the map, one captain line under it, once (flow fixes §9).
+  const oneEyeRoom = run ? Object.values(run.map.rooms).find((room) => room.elite && room.enemies.includes('oldOneEye')) : undefined;
+  const oneEyeDue = !!oneEyeRoom && known[oneEyeRoom.id] !== 'dark' && !seenCards.includes('one-eye-1');
   // Every card due now plays as one sequence: a story card's modal opening as another closes can't be tapped or closed.
-  if (focused && !tamsinCards && (tamsinCryDue || tamsinFoundDue || woodsFamiliesDue || woodsWildDue)) {
+  if (focused && !tamsinCards && (tamsinFoundDue || woodsFamiliesDue || woodsWildDue || woodsDeeperDue || oneEyeDue)) {
     setTamsinCards(
       [
-        ...(tamsinCryDue ? storySequences.tamsinCry : []),
         ...(tamsinFoundDue ? storySequences.tamsinFound : []),
         ...(woodsFamiliesDue ? storySequences.woodsFamilies : []),
         ...(woodsWildDue ? storySequences.woodsWild : []),
+        ...(woodsDeeperDue ? storySequences.woodsDeeper : []),
+        ...(oneEyeDue ? storySequences.oneEye : []),
       ].map((id) => storyCards[id]),
     );
   }
@@ -391,8 +397,10 @@ export default function RunMap() {
   const here = run.map.rooms[run.at];
   // Marrow's room, when the party stands in it and he's still pinned (act-one-part-3 §4).
   const marrow = here.marrow ? here : null;
-  // The endless woods' campfire at the way deeper: its cost, its heal, and whether it can be lit now.
-  const fire = rules.campfireState(run);
+  // The endless woods' campfire at the way deeper: its cost, its heal, and whether it can be lit now (free before the kitchen).
+  const fire = rules.campfireState(run, profile.story.flags.kitchenOpen);
+  // The selected room, when it's Tamsin's: the card offers a fight or a lure (flow fixes §4).
+  const selectedAlly = selected && run.map.rooms[selected]?.ally ? run.map.rooms[selected] : null;
 
   return (
     <View style={styles.screen}>
@@ -487,8 +495,27 @@ export default function RunMap() {
                   })}
                   {Object.values(run.map.rooms).map((room) => {
                     const state = known[room.id];
-                    // The dungeon is blind: unlit rooms and their doors are not drawn at all.
-                    if (state === 'dark') return null;
+                    // The dungeon is blind: unlit rooms and their doors are not drawn at all — except Tamsin's room,
+                    // whose door preview (the wolves and his portrait) shows from anywhere on the map (flow fixes §4).
+                    if (state === 'dark') {
+                      if (!room.ally) return null;
+                      const place = { left: originX + room.x * cell + pad, top: originY + room.y * cell + pad, width: tile, height: tile };
+                      return (
+                        <View key={room.id} accessibilityLabel="A figure up a broken tree" style={[styles.tileAt, styles.unknownTile, place]}>
+                          <View style={styles.previewRow}>
+                            {[...new Set(room.enemies)].slice(0, 3).map((id) => {
+                              const def = mobById[id] ?? bossById[id];
+                              const look = enemyLooks[def.tags[0]] ?? enemyLooks.default;
+                              return <GameIcon key={id} emoji={look.emoji} icon={look.icon} size={Math.max(14, Math.round(tile * 0.22))} />;
+                            })}
+                            <View style={styles.allyBadge}>
+                              <Image source={portraits.tamsin} style={styles.allyPortrait} resizeMode="contain" fadeDuration={0} />
+                            </View>
+                          </View>
+                          <Text style={styles.allyCaption}>{tamsinText.treeCaption}</Text>
+                        </View>
+                      );
+                    }
                     const here = run.at === room.id;
                     const mark = roomMarks[roomMark(room)];
                     const place = { left: originX + room.x * cell + pad, top: originY + room.y * cell + pad, width: tile, height: tile };
@@ -539,7 +566,7 @@ export default function RunMap() {
                             ) : null}
                           </View>
                         ) : null}
-                        {room.ally ? <Text style={styles.allyCaption}>Up a broken tree</Text> : null}
+                        {room.ally ? <Text style={styles.allyCaption}>{tamsinText.treeCaption}</Text> : null}
                         {/* The endless woods' roaming elite leaves its tracks at the door: the player picks the fight. */}
                         {room.elite ? <Text style={styles.allyCaption}>{woodsText.eliteCaption}</Text> : null}
                         {/* The way deeper shows as such before the party gets there: the stretch's goal. */}
@@ -637,8 +664,49 @@ export default function RunMap() {
           </BronzeFrame>
         ) : null}
 
+        {/* Tamsin's room, selected: fight the wolves or lure them off with meat (flow fixes §4). */}
+        {selectedAlly && known[selectedAlly.id] === 'frontier' ? (
+          <BronzeFrame size="small" frameKey="map|tamsin">
+            <View style={styles.card}>
+              <View style={styles.marrowHead}>
+                <Image source={portraits.tamsin} style={styles.marrowPortrait} resizeMode="contain" fadeDuration={0} />
+                <View style={styles.marrowLines}>
+                  <Text style={styles.sheetTitle}>{tamsinText.room.title}</Text>
+                  <Text style={styles.muted}>{tamsinText.room.line}</Text>
+                </View>
+              </View>
+              <View style={styles.row}>
+                <Button small title={tamsinText.fight} onPress={() => enterRoom(selectedAlly.id)} />
+                <Button
+                  small
+                  accessibilityLabel={(run.loot.materials.meat ?? 0) >= storyRules.tamsinLureMeat ? tamsinText.lure(storyRules.tamsinLureMeat) : tamsinText.lureShort(storyRules.tamsinLureMeat)}
+                  title={(run.loot.materials.meat ?? 0) >= storyRules.tamsinLureMeat ? tamsinText.lure(storyRules.tamsinLureMeat) : tamsinText.lureShort(storyRules.tamsinLureMeat)}
+                  disabled={(run.loot.materials.meat ?? 0) < storyRules.tamsinLureMeat}
+                  onPress={() => {
+                    lureAlly(selectedAlly.id);
+                    setSelected(null);
+                  }}
+                />
+              </View>
+            </View>
+          </BronzeFrame>
+        ) : null}
+
+        {/* The first woods run's far room is a way out, not a way deeper (flow fixes §6). */}
+        {rules.atWayDeeper(run) && run.firstWoods ? (
+          <BronzeFrame size="small" frameKey="map|wayout">
+            <View style={styles.card}>
+              <Text style={styles.sheetTitle}>{woodsText.firstWayOut.title}</Text>
+              <Text style={styles.muted}>{woodsText.firstWayOut.line}</Text>
+              <View style={styles.row}>
+                <Button small title={woodsText.headHome} color={ui.blood} onPress={() => updateRun(rules.headHome)} />
+              </View>
+            </View>
+          </BronzeFrame>
+        ) : null}
+
         {/* The endless woods' way deeper: the campfire, then the next stretch. */}
-        {rules.atWayDeeper(run) ? (
+        {rules.atWayDeeper(run) && !run.firstWoods ? (
           <BronzeFrame size="small" frameKey="map|deeper">
             <View style={styles.card}>
               <Text style={styles.sheetTitle}>{woodsText.deeper.title}</Text>
@@ -648,11 +716,11 @@ export default function RunMap() {
                   small
                   title={run.campfire ? woodsText.campfireLit : woodsText.campfire(fire.cost, fire.heal)}
                   disabled={!fire.can}
-                  onPress={() => updateRun((r, p) => rules.lightCampfire(r, p.roster))}
+                  onPress={() => updateRun((r, p) => rules.lightCampfire(r, p.roster, p.story.flags.kitchenOpen))}
                 />
                 <Button small title={woodsText.goDeeper} color={ui.blood} onPress={() => updateRun(rules.goDeeper)} />
               </View>
-              {!run.campfire && !fire.can ? <Text style={styles.muted}>{woodsText.campfireShort(fire.cost)}</Text> : null}
+              {!run.campfire && !fire.can && fire.cost > 0 ? <Text style={styles.muted}>{woodsText.campfireShort(fire.cost)}</Text> : null}
             </View>
           </BronzeFrame>
         ) : null}
@@ -713,7 +781,7 @@ export default function RunMap() {
         </View>
       </ScrollView>
       {legend ? <Legend onClose={closeLegend} exhaustName={exhaustThreat.name} /> : null}
-      {/* Tamsin's cards: his cry in the woods, then the first sight of him up his tree, over the map. */}
+      {/* The map's story cards: the first sight of Tamsin up his tree at the run's start, the family tips, the way deeper, one-eye's tracks — over the map. */}
       {tamsinCards ? (
         <StoryCard
           cards={tamsinCards}

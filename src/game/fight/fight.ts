@@ -11,6 +11,7 @@ import {
   type EncounterResult,
   type FightEvent,
   type FightRun,
+  type IntentPreview,
   type PartyMember,
   type PlayerAction,
   type Row,
@@ -125,6 +126,8 @@ export type FightView = {
     actionTime: number;
     /** The committed target: a hero index, or 'all' for a sweep. Null before the first roll. */
     intent: { hero: number } | 'all' | null;
+    /** What the committed move will do: its kind, damage type and the average hit on each hero it aims at (no dice). */
+    preview: IntentPreview | null;
     /** Seconds of wind-up left before a big hit lands, or null. */
     windUp: number | null;
     /** The wind-up attack's name, for the ticker. */
@@ -281,6 +284,7 @@ export function view(state: FightState): FightView {
         gauge: enemy.gauge,
         actionTime: actionTimeOf(clockSpeedOf(enemy.def, state.tier, isBossEnemy), 'enemy', hasteNow(enemy.fx, state.tick)),
         intent: intent === 'all' ? 'all' : intent ? { hero: state.world.heroes.findIndex((h) => h.member.heroId === intent.heroId) } : null,
+        preview: live?.intentOf(enemy) ?? null,
         windUp: enemy.windUp,
         windUpName: enemy.windUpName,
         mound: enemy.mound,

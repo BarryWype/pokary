@@ -65,13 +65,13 @@ describe('the cries on a woods run', () => {
   it('taking the marker ends the run as left and banks the loot', () => {
     const story = calling();
     const run = startRun(profile().roster, profile().squad, 'huntingWoods', 'cries-left', {}, story);
-    const withLoot = { ...explored(run, storyRules.criesAfterRooms), cries: true, loot: { gold: 12, xp: 3, gear: [], consumables: {}, materials: { provisions: 2 } } } as RunState;
+    const withLoot = { ...explored(run, storyRules.criesAfterRooms), cries: true, loot: { gold: 12, xp: 3, gear: [], consumables: {}, materials: { meat: 2 } } } as RunState;
     const left = leave(withLoot);
     expect(left.status).toBe('left');
     const heard: StoryState = { ...story, flags: { ...story.flags, ravineHeard: true } };
     const banked = bankRun({ ...profile(), story: heard }, left);
     expect(banked.gold).toBe(12);
-    expect(banked.materials.provisions).toBe(2);
+    expect(banked.materials.meat).toBe(2);
     expect(banked.story.flags.ravineHeard).toBe(true);
   });
 });
