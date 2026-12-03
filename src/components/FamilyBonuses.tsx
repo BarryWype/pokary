@@ -50,6 +50,8 @@ type Props = {
   testID?: string;
   /** Shown under the chips. */
   children?: ReactNode;
+  /** Icon-only chips, for tight screens: the name is in the tap dialog. */
+  compact?: boolean;
 };
 
 /**
@@ -57,7 +59,7 @@ type Props = {
  * the level it reaches and the tags missing for the next. Tap a family for
  * what it answers.
  */
-export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, emptyText, testID, children }: Props) {
+export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, emptyText, testID, children, compact }: Props) {
   const [open, setOpen] = useState<FamilyProgress | null>(null);
   const entries = familyProgress(partyFamilies(roster, heroIds));
   return (
@@ -79,7 +81,7 @@ export function FamilyBonuses({ roster, heroIds, title, who, frameKey, edges, em
                 <GameIcon emoji={def.emoji} icon={def.icon} size={22} />
                 <View style={styles.chipBody}>
                   <View style={styles.chipTop}>
-                    <Text style={[styles.name, entry.level === 0 && styles.muted]}>{def.name}</Text>
+                    {compact ? null : <Text style={[styles.name, entry.level === 0 && styles.muted]}>{def.name}</Text>}
                     <Pips level={entry.level} />
                   </View>
                   <FamilyMeterBar count={entry.count} />

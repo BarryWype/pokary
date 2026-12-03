@@ -40,6 +40,7 @@ export default function Squad() {
         edges={{ top: true, bottom: true, left: false, right: false }}
         emptyText="Pick heroes to see the families they carry."
         testID="squad-bonuses"
+        compact
       />
       <ScrollView contentContainerStyle={styles.page}>
         <Text style={styles.muted}>{`Up to ${squadSize} heroes. While anyone stands in the front row, only the front row can be struck; the back row's melee strikes at 60% strength, ranged and magic at full.`}</Text>

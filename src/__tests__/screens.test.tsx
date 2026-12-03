@@ -1167,7 +1167,7 @@ describe('family tags in view', () => {
     for (const change of changes) expect(shown[0].findAll((n) => n.props.accessibilityLabel === changeLabel(change)).length).toBeGreaterThan(0);
   });
 
-  it('shows a squad family as its name and a count against the next level', () => {
+  it('shows a squad family as its icon and a count against the next level, its name only on tap', () => {
     act(() => {
       useGameStore.setState({ profile, run: null });
     });
@@ -1178,7 +1178,8 @@ describe('family tags in view', () => {
     expect(Object.keys(counts).length).toBeGreaterThan(0);
     for (const [family, count] of Object.entries(counts) as [FamilyId, number][]) {
       const chip = strip.findAll((n) => n.props.accessibilityLabel?.startsWith(`${familyById[family].name}:`))[0];
-      expect(words(chip)).toEqual(expect.arrayContaining([familyById[family].name, `${count}/${familyMeter(count).target}`]));
+      expect(words(chip)).toContain(`${count}/${familyMeter(count).target}`);
+      expect(words(chip)).not.toContain(familyById[family].name);
     }
   });
 
