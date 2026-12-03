@@ -803,7 +803,7 @@ describe('the screens', () => {
   });
 
   it('shows a hero’s sheet — stats, passive and active, equipment — and equips a stash piece', () => {
-    const banked = { ...profile, gold: 30, roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] } };
+    const banked = { ...profile, gold: 30, consumables: { firebomb: 1 }, roster: { ...profile.roster, gear: [...profile.roster.gear, offer[1].gear[0]] } };
     act(() => {
       useGameStore.setState({ profile: banked, run: null });
     });
@@ -824,18 +824,25 @@ describe('the screens', () => {
     const old = banked.roster.heroes[0].equipment.weapon!;
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].props.onPress());
     expect(textOf(tree)).toContain('Equipped');
+    // The bag holds only gear nobody wears: no other hero's armour in it.
+    const othersArmour = banked.roster.gear.find((g) => g.uid === banked.roster.heroes[1].equipment.armor)!;
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(othersArmour) })).toHaveLength(0);
     // A first tap compares it, a second equips it; the old weapon goes back to the bag.
     act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[0].equipment.weapon).toBe(old);
+    // Picked but not equipped: the slot still shows the worn weapon, the pick only in the compare bar.
+    const pickedEmoji = itemById[offer[1].gear[0].itemId].emoji;
+    const slotIcons = tree.root.findAllByProps({ accessibilityLabel: 'Weapon slot' })[0].findAllByType(GameIcon).map((icon) => icon.props.emoji);
+    expect(slotIcons).toContain(weaponEmoji);
+    if (pickedEmoji !== weaponEmoji) expect(slotIcons).not.toContain(pickedEmoji);
     expect(textOf(tree)).toContain('Tap an item to compare');
     act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
     const after = useGameStore.getState().profile!;
     expect(after.roster.heroes[0].equipment.weapon).toBe(offer[1].gear[0].uid);
     expect(tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === old)!) }).length).toBeGreaterThan(0);
-    // An armour piece of another hero is greyed: selecting it shows why, and Equip stays off.
-    const armour = after.roster.heroes[1].equipment.armor!;
-    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(after.roster.gear.find((g) => g.uid === armour)!) })[0].props.onPress());
-    expect(textOf(tree)).toContain('Goes in the armour slot');
+    // A piece for another slot is greyed: selecting it shows why, and Equip stays off.
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' })[0].props.onPress());
+    expect(textOf(tree)).toContain('Goes in the consumable slot');
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Equip' })[0].props.disabled).toBe(true);
     // Unequip empties the slot; the close button closes the drawer.
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Unequip' })[0].props.onPress());
@@ -879,7 +886,7 @@ describe('the screens', () => {
     expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Firebomb' }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Lockpick' }).length).toBeGreaterThan(0);
-    const filled = banked.roster.gear.length + 2; // gear + Firebomb + lockpick
+    const filled = 1 + 2; // the one piece nobody wears + Firebomb + lockpick
     // Empty cells pad the grid out to whole rows of 6, three rows at least.
     const total = Math.max(3 * 6, Math.ceil(filled / 6) * 6);
     const empty = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Empty cell').length;
@@ -898,9 +905,8 @@ describe('the screens', () => {
     const give = tree.root.findAllByProps({ accessibilityLabel: `Equip on ${hero.name}` })[0];
     act(() => give.props.onPress());
     expect(useGameStore.getState().profile!.roster.heroes[1].equipment.weapon).toBe(offer[1].gear[0].uid);
-    // The grid stays bare; the tooltip now says who wears it.
-    act(() => tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })[0].props.onPress());
-    expect(textOf(tree)).toContain(`worn by ${hero.name}`);
+    // Worn, it leaves the inventory: a piece is worn or in the inventory, never both.
+    expect(tree.root.findAllByProps({ accessibilityLabel: gearName(offer[1].gear[0]) })).toHaveLength(0);
   });
 
   it('shows the store between runs and buys a stocked consumable with banked gold', () => {

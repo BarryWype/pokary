@@ -19,12 +19,16 @@ const isConsumableSlot = (slot: SheetSlot): slot is 'consumable' | 'potion' => s
 /** Who wears a piece, if anyone. */
 export const wornBy = (profile: Profile, uid: string) => profile.roster.heroes.find((h) => Object.values(h.equipment).includes(uid));
 
-/** A hero's bag, in grid order: the gear they don't wear, the consumable stock, then the lockpicks. */
-export function heroBag(profile: Profile, heroId: string): BagEntry[] {
-  const hero = profile.roster.heroes.find((h) => h.id === heroId);
-  const own = new Set(hero ? Object.values(hero.equipment) : []);
+/** The guild's gear nobody wears: a piece is either worn or in the bag, never both. */
+export const bagGear = (profile: Profile) => {
+  const worn = new Set(profile.roster.heroes.flatMap((h) => Object.values(h.equipment)));
+  return profile.roster.gear.filter((g) => !worn.has(g.uid));
+};
+
+/** The bag, in grid order: the gear nobody wears, the consumable stock, then the lockpicks. */
+export function heroBag(profile: Profile): BagEntry[] {
   return [
-    ...profile.roster.gear.filter((g) => !own.has(g.uid)).map((g): BagEntry => ({ kind: 'gear', uid: g.uid })),
+    ...bagGear(profile).map((g): BagEntry => ({ kind: 'gear', uid: g.uid })),
     ...Object.entries(profile.consumables)
       .filter(([, count]) => count > 0)
       .map(([itemId]): BagEntry => ({ kind: 'consumable', itemId })),
