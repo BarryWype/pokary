@@ -44,7 +44,7 @@ const PULSE_MS = 300;
 
 /** The round's events, summed per hero and enemy: damage taken, healing, falls. */
 function flashesOf(events: FightEvent[]) {
-  const sums = new Map<string, { hurt: number; heal: number; down: boolean; mound: boolean; dodge: boolean }>();
+  const sums = new Map<string, { hurt: number; heal: number; down: boolean; mound: boolean; dodge: boolean; stole?: string }>();
   const at = (key: string) => sums.get(key) ?? sums.set(key, { hurt: 0, heal: 0, down: false, mound: false, dodge: false }).get(key)!;
   for (const e of events) {
     if (e.kind === 'hit') at(`e${e.enemy}`).hurt += e.amount;
@@ -54,10 +54,13 @@ function flashesOf(events: FightEvent[]) {
     else if (e.kind === 'undeadDown') at(`e${e.enemy}`).mound = true;
     else if (e.kind === 'heroDown') at(`h${e.hero}`).down = true;
     else if (e.kind === 'dodge') at(`h${e.hero}`).dodge = true;
+    else if (e.kind === 'stole') at(`h${e.hero}`).stole = e.itemId ? '+1 item' : `+${e.gold} gold`;
   }
   const flashes: Record<string, Flash> = {};
   for (const [key, s] of sums) {
     if (s.down) flashes[key] = s.mound ? { text: 'mound', color: ui.keyword } : { text: 'down', color: ui.danger };
+    // A Steal's haul floats over the thief, ahead of a scratch taken the same moment.
+    else if (s.stole) flashes[key] = { text: s.stole, color: ui.gild };
     else if (s.hurt > 0) flashes[key] = { text: `-${Math.round(s.hurt)}`, color: ui.danger };
     else if (s.heal > 0) flashes[key] = { text: `+${Math.round(s.heal)}`, color: ui.goodText };
     else if (s.dodge) flashes[key] = { text: 'dodge', color: ui.gild };
@@ -72,6 +75,8 @@ function linesOf(events: FightEvent[], names: string[], enemyNames: string[]) {
       ? [`${names[e.hero]}: ${specials[e.specialId].name}`]
       : e.kind === 'specialFailed'
         ? [`${names[e.hero]}: ${specials[e.specialId].name} failed`]
+        : e.kind === 'stole'
+          ? [`${names[e.hero]} steals ${e.itemId ? `a ${itemById[e.itemId].name}` : `${e.gold} gold`} from ${enemyNames[e.enemy]}`]
         : e.kind === 'consumable'
           ? [`${names[e.hero]} uses ${itemById[e.itemId].name}`]
           : e.kind === 'revive'

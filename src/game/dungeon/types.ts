@@ -86,7 +86,8 @@ export type RunLoot = { gold: number; xp: number; gear: GearInstance[]; consumab
 /** A choice the run waits on: a room's fight, or the finds of a loot room or a won fight to look over. */
 export type Pending =
   | { kind: 'fight'; roomId: string; from: string; inputs: InputLog; tick: number }
-  | { kind: 'loot'; roomId: string; finds: Reward[] };
+  /** `stolen`: what a Steal robbed in the fight, shown apart from the drops (already in the loot like them). */
+  | { kind: 'loot'; roomId: string; finds: Reward[]; stolen?: Reward[] };
 
 export type Reward = { kind: 'gear'; piece: GearInstance } | { kind: 'gold'; amount: number } | { kind: 'xp'; amount: number } | { kind: 'consumable'; itemId: string } | { kind: 'material'; id: MaterialId; amount: number };
 

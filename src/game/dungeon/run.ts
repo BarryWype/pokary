@@ -369,7 +369,7 @@ export function resolveFight(run: RunState, result: FightOutcome): RunState {
     if (location.endLoot) return { ...won, status: 'won' };
     return { ...won, status: 'won', loot: takeFinds(won.loot, bossLoot(room, location)) };
   }
-  return { ...won, pending: { kind: 'loot', roomId, finds } };
+  return { ...won, pending: { kind: 'loot', roomId, finds, ...(stolen.length > 0 ? { stolen } : {}) } };
 }
 
 /** Plays the room's fight to its end with no player input (every hero as the squad set them). */

@@ -70,6 +70,8 @@ export type FightEvent =
   | { kind: 'special'; hero: number; specialId: SpecialId }
   /** A special left to chance that didn't happen; its use is spent all the same. */
   | { kind: 'specialFailed'; hero: number; specialId: SpecialId }
+  /** A Steal robbed an enemy: gold or a consumable, into the run's loot. */
+  | { kind: 'stole'; hero: number; enemy: number; gold: number; itemId?: string }
   | { kind: 'consumable'; hero: number; itemId: string }
   | { kind: 'row'; hero: number; row: Row }
   | { kind: 'focus'; enemy: number | null }
@@ -1551,9 +1553,14 @@ export function createWorld(prepared: PreparedSimulation, seed: string, carry?: 
           if (!ctx.robbed.has(foe)) {
             ctx.robbed.add(foe);
             const roll = specialRng.next();
-            if (roll < stealRules.goldChance) stolen.gold += stealRules.gold;
-            else if (roll < stealRules.goldChance + stealRules.consumableChance) stolen.consumables.push(stealRules.consumables[specialRng.int(0, stealRules.consumables.length - 1)]);
-            else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
+            if (roll < stealRules.goldChance) {
+              stolen.gold += stealRules.gold;
+              events.push({ kind: 'stole', hero: heroIndex(hero), enemy: enemies.indexOf(foe), gold: stealRules.gold });
+            } else if (roll < stealRules.goldChance + stealRules.consumableChance) {
+              const itemId = stealRules.consumables[specialRng.int(0, stealRules.consumables.length - 1)];
+              stolen.consumables.push(itemId);
+              events.push({ kind: 'stole', hero: heroIndex(hero), enemy: enemies.indexOf(foe), gold: 0, itemId });
+            } else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
           } else events.push({ kind: 'specialFailed', hero: heroIndex(hero), specialId: def.id });
           log();
           break;

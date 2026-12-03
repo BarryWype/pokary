@@ -987,6 +987,16 @@ describe('the screens', () => {
     }
   });
 
+  it('lists a Steal’s haul among a won fight’s finds, marked as stolen', () => {
+    const run = inFight();
+    const roomId = run.pending!.kind === 'fight' ? run.pending!.roomId : '';
+    act(() => {
+      useGameStore.setState({ profile, run: { ...run, pending: { kind: 'loot', roomId, finds: [{ kind: 'gold', amount: 7 }], stolen: [{ kind: 'consumable', itemId: 'firebomb' }] } } });
+    });
+    const text = textOf(render(<RoomChoice />));
+    for (const shown of ['7 gold', 'Firebomb', 'Stolen']) expect(text).toContain(shown);
+  });
+
   it('shows a won fight’s finds, gear and all, then goes back to the map', () => {
     const run = inFight();
     const roomId = run.pending!.kind === 'fight' ? run.pending!.roomId : '';

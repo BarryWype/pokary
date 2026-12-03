@@ -197,6 +197,12 @@ describe('walking in', () => {
     const finds = after.pending!.kind === 'loot' ? after.pending!.finds : [];
     expect(finds.filter((f) => f.kind === 'gold').map((f) => f.kind === 'gold' && f.amount)).toEqual([after.loot.gold]);
     expect(closeRoom(after).pending).toBeNull();
+    expect(after.pending).not.toHaveProperty('stolen');
+    // A Steal's haul joins the loot and is listed apart from the drops.
+    const robbed = resolveFight(entered, { ...won(entered), stolen: { gold: 1, consumables: ['firebomb'] } });
+    expect(robbed.loot.gold).toBe(after.loot.gold + 1);
+    expect(robbed.loot.consumables.firebomb ?? 0).toBe((after.loot.consumables.firebomb ?? 0) + 1);
+    expect(robbed.pending).toMatchObject({ kind: 'loot', stolen: [{ kind: 'gold', amount: 1 }, { kind: 'consumable', itemId: 'firebomb' }] });
   });
 
   it('falls back to the room it came from on a timeout, and wipes when every hero falls', () => {
