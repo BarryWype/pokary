@@ -23,6 +23,8 @@ type Props = {
   roster: Pick<Roster, 'gear'>;
   selected?: boolean;
   onPress?: () => void;
+  /** Holding the card (e.g. opening the hero's sheet). Works on a dimmed card too. */
+  onLongPress?: () => void;
   /** Greyed out (e.g. knocked out on the squad screen). */
   dimmed?: boolean;
   /** Shown under the card's lines: toggles, badges. */
@@ -41,7 +43,7 @@ function tagInfo(family: FamilyId, count: number): { title: string; body: string
 }
 
 /** A hero: class, level badge, tappable family tags, icon stats, special and passive. */
-export function HeroCard({ hero, roster, selected, onPress, dimmed, children }: Props) {
+export function HeroCard({ hero, roster, selected, onPress, onLongPress, dimmed, children }: Props) {
   const heroClass = heroClasses[hero.classId];
   const stats = heroStats(roster, hero);
   const special = specials[hero.special];
@@ -50,7 +52,13 @@ export function HeroCard({ hero, roster, selected, onPress, dimmed, children }: 
   const [openTag, setOpenTag] = useState<{ family: FamilyId; count: number } | null>(null);
   const openInfo = openTag ? tagInfo(openTag.family, openTag.count) : null;
   return (
-    <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} disabled={!onPress} style={[styles.card, selected && styles.selected, dimmed && styles.dimmed]}>
+    <Pressable
+      accessibilityRole={onPress || onLongPress ? 'button' : undefined}
+      accessibilityHint={onLongPress ? 'Hold for the hero’s sheet' : undefined}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      disabled={!onPress && !onLongPress}
+      style={[styles.card, selected && styles.selected, dimmed && styles.dimmed]}>
       {/* The bronze level badge overlaps the card's top-left corner. */}
       <View style={styles.levelBadge}>
         <Text style={styles.levelText}>{String(hero.level)}</Text>

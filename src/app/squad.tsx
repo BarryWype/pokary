@@ -43,7 +43,7 @@ export default function Squad() {
         compact
       />
       <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.muted}>{`Up to ${squadSize} heroes. While anyone stands in the front row, only the front row can be struck; the back row's melee strikes at 60% strength, ranged and magic at full.`}</Text>
+        <Text style={styles.muted}>{`Up to ${squadSize} heroes. While anyone stands in the front row, only the front row can be struck; the back row's melee strikes at 60% strength, ranged and magic at full. Hold a hero for their sheet.`}</Text>
         {profile.roster.heroes.map((hero) => {
           const slot = inSquad(hero.id);
           const ko = isKnockedOut(profile, hero.id);
@@ -51,12 +51,19 @@ export default function Squad() {
           const choices = choicesFor(profile.consumables, own);
           const next = choices[(choices.indexOf(own) + 1) % choices.length];
           return (
-            <HeroCard key={hero.id} hero={hero} roster={profile.roster} selected={!!slot} onPress={ko ? undefined : () => updateProfile((p) => setSquad(p, hero.id, !slot))} dimmed={ko}>
+            <HeroCard
+              key={hero.id}
+              hero={hero}
+              roster={profile.roster}
+              selected={!!slot}
+              onPress={ko ? undefined : () => updateProfile((p) => setSquad(p, hero.id, !slot))}
+              onLongPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })}
+              dimmed={ko}
+            >
               {ko ? <IconLabel emoji="🩹" label="Knocked out · heal at the inn" labelStyle={styles.bad} /> : null}
               {slot ? (
                 <View style={styles.controls}>
                   <Button small title={slot.row === 'front' ? 'Front row' : 'Back row'} onPress={() => updateProfile((p) => setSlot(p, hero.id, { row: slot.row === 'front' ? 'back' : 'front' }))} />
-                  <Button small title="Sheet" onPress={() => router.push({ pathname: '/hero', params: { id: hero.id } })} />
                   <Button
                     small
                     emoji={own ? itemById[own].emoji : '🫙'}

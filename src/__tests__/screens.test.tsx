@@ -378,6 +378,18 @@ describe('the screens', () => {
     mockPathname = '/';
   });
 
+  it('opens a hero’s sheet by holding their card on the squad screen, with no Sheet button', () => {
+    act(() => {
+      useGameStore.setState({ profile, run: null });
+    });
+    const tree = render(<Squad />);
+    expect(tree.root.findAllByProps({ title: 'Sheet' })).toHaveLength(0);
+    const hero = profile.roster.heroes[0];
+    const card = tree.root.findAll((n) => typeof n.props.onLongPress === 'function' && n.props.accessibilityHint === 'Hold for the hero’s sheet')[0];
+    act(() => card.props.onLongPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/hero', params: { id: hero.id } });
+  });
+
   it('shows the squad bonuses over the hero list, and empties them with the squad', () => {
     act(() => {
       useGameStore.setState({ profile, run: null });
