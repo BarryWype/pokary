@@ -304,16 +304,21 @@ export default function RunMap() {
   const tamsinFoundDue = !!tamsinRoom && known[tamsinRoom.id] === 'frontier' && !seenCards.includes('tamsin-found-1');
   // The cry only before he's been seen: once the captain has spotted him, it would come too late.
   const tamsinCryDue = !!run && !!tamsinRoom && run.visited.length >= 2 && known[tamsinRoom.id] !== 'visited' && !seenCards.includes('tamsin-cry') && !seenCards.includes('tamsin-found-1');
-  if (focused && !tamsinCards && (tamsinCryDue || tamsinFoundDue)) {
-    setTamsinCards([...(tamsinCryDue ? storySequences.tamsinCry : []), ...(tamsinFoundDue ? storySequences.tamsinFound : [])].map((id) => storyCards[id]));
-  }
   // The endless woods' family tips (doc/design/endless-woods.md), once each: the woods' threats and their families on the
   // first woods run, then Wild's first level the first time the squad brings enough Wild tags for it.
   const endlessRun = !!run && !!locationById[run.map.locationId].endless;
   const woodsFamiliesDue = endlessRun && !seenCards.includes('woods-families-1');
-  const woodsWildDue = endlessRun && !!profile && !woodsFamiliesDue && !seenCards.includes('woods-wild-1') && rules.squadFamilyCount(run, profile.roster, 'wild') >= familyRules.levels[0];
-  if (focused && !tamsinCards && !(tamsinCryDue || tamsinFoundDue) && (woodsFamiliesDue || woodsWildDue)) {
-    setTamsinCards((woodsFamiliesDue ? storySequences.woodsFamilies : storySequences.woodsWild).map((id) => storyCards[id]));
+  const woodsWildDue = endlessRun && !!profile && !seenCards.includes('woods-wild-1') && rules.squadFamilyCount(run, profile.roster, 'wild') >= familyRules.levels[0];
+  // Every card due now plays as one sequence: a story card's modal opening as another closes can't be tapped or closed.
+  if (focused && !tamsinCards && (tamsinCryDue || tamsinFoundDue || woodsFamiliesDue || woodsWildDue)) {
+    setTamsinCards(
+      [
+        ...(tamsinCryDue ? storySequences.tamsinCry : []),
+        ...(tamsinFoundDue ? storySequences.tamsinFound : []),
+        ...(woodsFamiliesDue ? storySequences.woodsFamilies : []),
+        ...(woodsWildDue ? storySequences.woodsWild : []),
+      ].map((id) => storyCards[id]),
+    );
   }
   const ambienceId = run?.map.locationId;
   useEffect(() => {

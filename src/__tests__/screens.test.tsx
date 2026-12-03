@@ -7,6 +7,7 @@ import { gearName, itemById } from '@/content/lookup';
 import { roomMarks } from '@/content/ui';
 import { GameIcon } from '@/components/GameIcon';
 import { HeroCard } from '@/components/HeroCard';
+import { StoryCard } from '@/components/StoryCard';
 import { PixelFx } from '@/components/fx/PixelFx';
 import { BottomNav } from '@/components/village/BottomNav';
 import { TavernPanel } from '@/components/village/TavernPanel';
@@ -15,7 +16,7 @@ import { doorId, neighbours } from '@/game/dungeon/generate';
 import { changeLabel } from '@/components/FamilyTags';
 import { equipFromBag } from '@/game/equipment/bag';
 import { equipFamilyChanges, familyMeter, gearFamilyTags, heroFamilyTags, partyFamilies, previewHeroIds } from '@/game/families/families';
-import { canEnter, enterRoom, knowledge, startRun } from '@/game/dungeon/run';
+import { canEnter, enterRoom, knowledge, squadFamilyCount, startRun } from '@/game/dungeon/run';
 import { migrateV4toV5 } from '@/game/migrations';
 import { newProfile, startingOffer } from '@/game/profile';
 import type { GearDef } from '@/game/types';
@@ -499,6 +500,27 @@ describe('the screens', () => {
     expect(useGameStore.getState().run!.campfire).toBe(true);
     act(() => at.root.findAllByProps({ accessibilityLabel: 'Go deeper' })[0].props.onPress());
     expect(useGameStore.getState().run!.stretch).toBe(2);
+  });
+
+  it('plays the woods’ family tips and Wild’s first level as one sequence, so no card opens as another closes', () => {
+    const o = startingOffer('woods-tips');
+    const druid = o.find((r) => r.hero.classId === 'druid')!;
+    const base = newProfile(o, [o[0].hero.id, o[1].hero.id, druid.hero.id], 'woods-tips');
+    const prof = { ...base, seenTutorial: true, seenMapLegend: true, story: { ...base.story, flags: { ...base.story.flags, escaped: true, cellarCleared: true, oddaRescued: true } } };
+    const woods = startRun(prof.roster, prof.squad, 'huntingWoods', 'woods-tips');
+    expect(squadFamilyCount(woods, prof.roster, 'wild')).toBeGreaterThanOrEqual(2);
+    act(() => {
+      useGameStore.setState({ profile: prof, run: woods });
+    });
+    const tree = render(<RunMap />);
+    // One story card on screen, holding all three cards in order.
+    const cards = tree.root.findAllByType(StoryCard);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].props.cards.map((c: { id: string }) => c.id)).toEqual(['woods-families-1', 'woods-families-2', 'woods-wild-1']);
+    // Tapping through closes it for good, every card kept as seen.
+    for (let i = 0; i < 3; i++) act(() => tree.root.findAllByProps({ accessibilityLabel: 'Go on' })[0].props.onPress());
+    expect(tree.root.findAllByType(StoryCard)).toHaveLength(0);
+    expect(useGameStore.getState().profile!.story.seenCards).toEqual(expect.arrayContaining(['woods-families-1', 'woods-families-2', 'woods-wild-1']));
   });
 
   it('draws the map, and sends a fight in progress to the fight screen', () => {
